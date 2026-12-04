@@ -8,7 +8,9 @@ using Microsoft.Extensions.Caching.Memory;
 namespace Chat.Service;
 
 public record CourseSectionRef(string? Content, int Order);
-public record CourseRef(Guid Id, string Title, string Subject, string? Description, string? ExtractedText, List<CourseSectionRef>? Sections)
+public record CourseSourceRef(int Kind, string Title, string? Url, string? Attribution, string? ExtractedText, string? Content);
+public record CourseRef(Guid Id, string Title, string Subject, string? Description, string? ExtractedText,
+    List<CourseSectionRef>? Sections, List<CourseSourceRef>? Sources = null)
 {
     /// <summary>
     /// Texte entier du cours (sections, sinon texte extrait du PDF). S'il est trop long pour le modèle,
@@ -19,6 +21,18 @@ public record CourseRef(Guid Id, string Title, string Subject, string? Descripti
         var text = Sections is { Count: > 0 }
             ? string.Join("\n\n", Sections.OrderBy(s => s.Order).Select(s => s.Content))
             : ExtractedText ?? "";
+        if (Sources is { Count: > 0 })
+        {
+            var sourceText = Sources.Select(source =>
+            {
+                if (source.Kind == 1 && string.IsNullOrWhiteSpace(source.ExtractedText)) return null;
+                var content = !string.IsNullOrWhiteSpace(source.ExtractedText) ? source.ExtractedText : source.Content;
+                if (string.IsNullOrWhiteSpace(content)) return null;
+                var attribution = source.Url ?? source.Attribution ?? "Document importé";
+                return $"[Source : {source.Title} — {attribution}]\n{content}";
+            }).Where(source => source is not null);
+            text = string.Join("\n\n", new[] { text, string.Join("\n\n", sourceText) }.Where(part => !string.IsNullOrWhiteSpace(part)));
+        }
         // Le tuteur n'a pas besoin de la description technique d'un laboratoire
         text = System.Text.RegularExpressions.Regex.Replace(text, @"```simulation[\s\S]*?```", "[Laboratoire interactif dans le cours]");
         return string.IsNullOrWhiteSpace(text) ? Description ?? "" : text;

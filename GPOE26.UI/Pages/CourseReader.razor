@@ -111,6 +111,48 @@ else
             {
                 <p class="ga-small ga-muted" style="font-family:var(--ga-font)">Source : <a href="@source" target="_blank" rel="noopener noreferrer">@(new Uri(source).Host)</a></p>
             }
+            @if (_course.Sources is { Count: > 0 } sources)
+            {
+                <section class="ga-card" aria-labelledby="course-source-list">
+                    <h2 id="course-source-list" class="ga-h3">Documents sources (@sources.Count)</h2>
+                    <ul>
+                        @foreach (var item in sources.OrderBy(source => source.ImportedAt))
+                        {
+                            <li>
+                                <strong>@item.Title</strong>
+                                @if (!string.IsNullOrWhiteSpace(item.Attribution))
+                                {
+                                    <span class="ga-small ga-muted"> · @item.Attribution</span>
+                                }
+                                @if (item.TranscriptionStatus == "Pending")
+                                {
+                                    <span class="ga-small ga-muted"> · Transcription en cours</span>
+                                }
+                                else if (item.TranscriptionStatus == "Unavailable")
+                                {
+                                    <span class="ga-small ga-muted"> · Transcription indisponible : la photo reste consultable</span>
+                                }
+                                else if (item.TranscriptionStatus == "Failed")
+                                {
+                                    <span class="ga-small ga-muted"> · Transcription impossible : la photo reste consultable</span>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(item.Url))
+                                {
+                                    <a class="ga-small" href="@item.Url" target="_blank" rel="noopener noreferrer">Ouvrir la source</a>
+                                }
+                                else if (item.Kind == CourseSourceKind.Pdf)
+                                {
+                                    <button type="button" class="ga-small" @onclick="() => DownloadSourcePdfAsync(item.Id, item.Title)">Télécharger le PDF privé</button>
+                                }
+                                @if (item.Kind == CourseSourceKind.Photos && !string.IsNullOrWhiteSpace(item.Content))
+                                {
+                                    <SecureCourseMarkdown CourseId="_course.Id" Markdown="item.Content" />
+                                }
+                            </li>
+                        }
+                    </ul>
+                </section>
+            }
 
             @if (string.IsNullOrWhiteSpace(_html))
             {
@@ -127,7 +169,7 @@ else
             }
             else
             {
-                <div class="rd-content">@((MarkupString)_html)</div>
+                <SecureCourseMarkdown CourseId="_course.Id" Markdown="_course.ToMarkdown()" />
             }
 
             <div class="ga-row between" style="margin-top:28px; padding-top:18px; border-top:1px solid #ECEAE3; font-family:var(--ga-font)">
@@ -205,6 +247,23 @@ else
     private int _analysisVersion;
     private const int StudyTickMinutes = 2;
     private IJSObjectReference? _module;
+
+    private async Task DownloadSourcePdfAsync(Guid sourceId, string title)
+    {
+        var dataUrl = await Courses.SourcePdfAsync(Id, sourceId);
+        if (dataUrl is null)
+        {
+            _error = "Le PDF source ne peut pas être téléchargé.";
+            return;
+        }
+
+        try
+        {
+            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/GPOE26.UI/gpoe-app.js");
+            await _module.InvokeVoidAsync("downloadDataUrl", dataUrl, $"{title}.pdf");
+        }
+        catch (JSDisconnectedException) { }
+    }
 
     private int ReadingMinutes => Math.Max(1, (_course?.ToMarkdown().Split(' ', StringSplitOptions.RemoveEmptyEntries).Length ?? 0) / 200);
 

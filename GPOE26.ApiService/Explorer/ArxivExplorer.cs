@@ -1,0 +1,198 @@
+using System.Globalization;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+using Microsoft.Extensions.Options;
+
+namespace GPOE26.ApiService.Explorer;
+
+public sealed record ArxivPaper(
+    string Id,
+    string Title,
+    IReadOnlyList<string> Authors,
+    string Abstract,
+    DateTimeOffset PublishedAt,
+    string Url);
+
+public sealed record ArxivRankRequest(
+    string Query,
+    string? Level,
+    string? Goal,
+    IReadOnlyList<string> Subjects,
+    bool UseHistory,
+    IReadOnlyList<string> History,
+    IReadOnlyList<ArxivPaper> Papers);
+
+public sealed record ArxivRankedPaper(string Id, string Reason);
+public sealed record ArxivRankResult(IReadOnlyList<ArxivRankedPaper>? Papers, string? Error);
+public sealed record ArxivSearchRequest(
+    string Query,
+    string Mode,
+    string? Level,
+    string? Goal,
+    IReadOnlyList<string>? Subjects,
+    bool UseHistory,
+    IReadOnlyList<string>? History,
+    int? Limit = null);
+
+public sealed record ArxivSearchResult(
+    IReadOnlyList<ArxivPaper> Papers,
+    string Mode,
+    string? Notice,
+    IReadOnlyDictionary<string, string> Reasons);
+
+public sealed class ArxivExplorerOptions
+{
+    public string? RankerEndpoint { get; set; }
+    public bool RankerLicenseVerified { get; set; }
+    public bool RankerHostedByGpoe { get; set; }
+}
+
+public interface IArxivRanker
+{
+    Task<ArxivRankResult> RankAsync(ArxivRankRequest request, CancellationToken cancellationToken);
+}
+
+public sealed class HostedArxivRanker(HttpClient client, IOptions<ArxivExplorerOptions> options) : IArxivRanker
+{
+    public async Task<ArxivRankResult> RankAsync(ArxivRankRequest request, CancellationToken cancellationToken)
+    {
+        var settings = options.Value;
+        if (!settings.RankerHostedByGpoe)
+            return new ArxivRankResult(null, "Le service de classement GPOE26 n'est pas configuré.");
+        if (!settings.RankerLicenseVerified)
+            return new ArxivRankResult(null, "Le classement personnalisé est indisponible : la licence du modèle n'est pas vérifiée.");
+        if (!Uri.TryCreate(settings.RankerEndpoint, UriKind.Absolute, out var endpoint)
+            || endpoint.Scheme is not ("http" or "https"))
+            return new ArxivRankResult(null, "Le service de classement personnalisé n'est pas configuré.");
+
+        var safeRequest = request with
+        {
+            History = request.UseHistory ? request.History.Take(20).ToArray() : [],
+            Subjects = request.Subjects.Take(20).ToArray(),
+            Papers = request.Papers.Take(50).ToArray()
+        };
+
+        try
+        {
+            using var response = await client.PostAsJsonAsync(endpoint, safeRequest, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+                return new ArxivRankResult(null, $"Le service de classement a répondu HTTP {(int)response.StatusCode}.");
+            var papers = await response.Content.ReadFromJsonAsync<List<ArxivRankedPaper>>(cancellationToken);
+            return papers is { Count: > 0 }
+                ? new ArxivRankResult(papers, null)
+                : new ArxivRankResult(null, "Le service de classement n'a retourné aucun classement exploitable.");
+        }
+        catch (HttpRequestException)
+        {
+            return new ArxivRankResult(null, "Le service de classement est injoignable.");
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return new ArxivRankResult(null, "Le service de classement a dépassé le délai autorisé.");
+        }
+        catch (JsonException)
+        {
+            return new ArxivRankResult(null, "La réponse du service de classement est invalide.");
+        }
+    }
+}
+
+public sealed class ArxivExplorerService(HttpClient client, IArxivRanker ranker)
+{
+    private static readonly XNamespace Atom = "http://www.w3.org/2005/Atom";
+    private static readonly Regex VersionSuffix = new(@"v\d+$", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    public async Task<ArxivSearchResult> SearchAsync(ArxivSearchRequest request, CancellationToken cancellationToken)
+    {
+        var query = request.Query.Trim();
+        if (query.Length is 0 or > 200)
+            throw new ArgumentException("Saisissez une recherche de 1 à 200 caractères.", nameof(request));
+
+        var limit = Math.Clamp(request.Limit ?? 20, 1, 50);
+        var uri = $"api/query?search_query=all:{Uri.EscapeDataString(query)}&start=0&max_results={limit}&sortBy=submittedDate&sortOrder=descending";
+        using var response = await client.GetAsync(uri, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        var xml = await response.Content.ReadAsStringAsync(cancellationToken);
+        var papers = ParseFeed(xml)
+            .GroupBy(paper => paper.Id, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.OrderByDescending(paper => paper.PublishedAt).First())
+            .OrderByDescending(paper => paper.PublishedAt)
+            .ToList();
+
+        if (!string.Equals(request.Mode, "recommended", StringComparison.OrdinalIgnoreCase))
+            return new ArxivSearchResult(papers, "latest", null,
+                papers.ToDictionary(paper => paper.Id, _ => "Tri chronologique par date de publication."));
+
+        var rankResult = await ranker.RankAsync(new ArxivRankRequest(
+            query,
+            request.Level,
+            request.Goal,
+            request.Subjects ?? [],
+            request.UseHistory,
+            request.UseHistory ? request.History ?? [] : [],
+            papers), cancellationToken);
+
+        if (rankResult.Papers is not { Count: > 0 } ranked)
+            return new ArxivSearchResult(papers, "latest",
+                rankResult.Error ?? "Le classement personnalisé est indisponible; affichage chronologique.",
+                papers.ToDictionary(paper => paper.Id, _ => "Affiché par date de publication; classement indisponible."));
+
+        var byId = papers.ToDictionary(paper => paper.Id, StringComparer.OrdinalIgnoreCase);
+        var ordered = new List<ArxivPaper>(papers.Count);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var reasons = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in ranked)
+        {
+            if (byId.TryGetValue(item.Id, out var paper) && seen.Add(paper.Id))
+            {
+                ordered.Add(paper);
+                reasons[paper.Id] = string.IsNullOrWhiteSpace(item.Reason)
+                    ? "Classé selon votre contexte et votre recherche."
+                    : item.Reason;
+            }
+        }
+
+        foreach (var paper in papers)
+        {
+            if (seen.Add(paper.Id))
+            {
+                ordered.Add(paper);
+                reasons[paper.Id] = "Complément chronologique; le modèle ne l'a pas classé.";
+            }
+        }
+
+        return new ArxivSearchResult(ordered, "recommended", null, reasons);
+    }
+
+    public static IReadOnlyList<ArxivPaper> ParseFeed(string xml)
+    {
+        var feed = XDocument.Parse(xml);
+        return feed.Root?.Elements(Atom + "entry")
+            .Select(entry =>
+            {
+                var link = entry.Element(Atom + "id")?.Value.Trim() ?? "";
+                var identifier = link.Split('/').LastOrDefault() ?? "";
+                identifier = VersionSuffix.Replace(identifier, "");
+                var published = entry.Element(Atom + "published")?.Value;
+                return new ArxivPaper(
+                    identifier,
+                    Normalize(entry.Element(Atom + "title")?.Value),
+                    entry.Elements(Atom + "author")
+                        .Select(author => Normalize(author.Element(Atom + "name")?.Value))
+                        .Where(name => name.Length > 0)
+                        .ToArray(),
+                    Normalize(entry.Element(Atom + "summary")?.Value),
+                    DateTimeOffset.TryParse(published, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date)
+                        ? date
+                        : DateTimeOffset.MinValue,
+                    link);
+            })
+            .Where(paper => paper.Id.Length > 0 && Uri.TryCreate(paper.Url, UriKind.Absolute, out _))
+            .ToArray() ?? [];
+    }
+
+    private static string Normalize(string? value) =>
+        string.Join(' ', (value ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+}

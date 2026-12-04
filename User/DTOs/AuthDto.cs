@@ -21,8 +21,8 @@ namespace User.DTOs;
 // ══════════════════════════════════════════════════════════════════════════════
 
 /// <summary>
-/// Inscription guidée. Seuls Email, Username et Password sont obligatoires ;
-/// les autres champs correspondent aux étapes de l'onboarding selon le rôle.
+/// Inscription universelle. Seuls Email, Username et Password sont requis ;
+/// le rôle historique est accepté pour compatibilité, mais ne confère aucune capacité.
 /// </summary>
 public record RegisterRequest(
     [Required, EmailAddress] string Email,

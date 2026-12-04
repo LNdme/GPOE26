@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using User.Data;
 using User.DTOs;
 using User.Helper;
+using User.Model;
 using User.Service;
 using GPOE26.Workspaces.Abstractions;
 
@@ -32,6 +33,68 @@ public static class WorkspaceEndpoints
         })
         .WithSummary("Lister les espaces auxquels appartient l'utilisateur connecté")
         .Produces<IReadOnlyList<WorkspaceSummaryDto>>()
+        .Produces(401);
+
+        group.MapPost("/family", async (
+            ClaimsPrincipal principal,
+            WorkspaceService workspaces,
+            CancellationToken cancellationToken) =>
+        {
+            var userId = principal.GetUserId();
+            if (userId is null)
+                return Results.Unauthorized();
+
+            await workspaces.EnsureFamilyWorkspaceAsync(userId.Value, cancellationToken: cancellationToken);
+            var familyWorkspace = (await workspaces.GetMineAsync(userId.Value, cancellationToken))
+                .Single(workspace => workspace.Kind == WorkspaceKind.Family);
+            return Results.Ok(familyWorkspace);
+        })
+        .WithSummary("Créer ou retrouver l'espace familial de l'utilisateur connecté")
+        .Produces<WorkspaceSummaryDto>()
+        .Produces(401);
+
+        group.MapPost("/organization", async (
+            CreateWorkspaceOrganizationRequest request,
+            ClaimsPrincipal principal,
+            UserContext db,
+            WorkspaceService workspaces,
+            SpaceService spaces,
+            CancellationToken cancellationToken) =>
+        {
+            var userId = principal.GetUserId();
+            if (userId is null)
+                return Results.Unauthorized();
+            if (string.IsNullOrWhiteSpace(request.Name) || request.Name.Trim().Length > 120)
+                return Results.BadRequest(new { message = "Le nom de l'organisation est obligatoire (120 caractères maximum)." });
+            if (request.City?.Trim().Length > 100)
+                return Results.BadRequest(new { message = "La ville doit contenir au maximum 100 caractères." });
+            if (!await db.AppUsers.AnyAsync(item => item.Id == userId.Value, cancellationToken))
+                return Results.NotFound();
+
+            var organization = new Organization
+            {
+                Name = request.Name.Trim(),
+                Type = OrganizationType.Institution,
+                City = string.IsNullOrWhiteSpace(request.City) ? null : request.City.Trim(),
+                ShortCode = await spaces.UniqueShortCodeAsync(request.Name.Trim())
+            };
+            db.Organizations.Add(organization);
+            await db.SaveChangesAsync(cancellationToken);
+            await spaces.GrantRoleAsync(organization.Id, userId.Value, OrganizationRole.Owner);
+            await db.SaveChangesAsync(cancellationToken);
+
+            var workspace = await workspaces.EnsureOrganizationWorkspaceAsync(organization.Id, cancellationToken);
+            var user = await db.AppUsers.FirstOrDefaultAsync(item => item.Id == userId.Value, cancellationToken);
+            if (user is null)
+                return Results.NotFound();
+            await workspaces.EnsureMembershipForRoleAsync(workspace, user.Id, WorkspaceRole.Admin, cancellationToken);
+
+            var membership = await workspaces.GetMembershipAsync(workspace.Id, user.Id, cancellationToken);
+            return membership is null ? Results.Problem("L'adhésion à l'espace n'a pas pu être créée.") : Results.Ok(membership);
+        })
+        .WithSummary("Créer un espace d'organisation sans démarrer de paiement")
+        .Produces<WorkspaceSummaryDto>()
+        .Produces(400)
         .Produces(401);
 
         group.MapGet("/{workspaceId:guid}/membership", async (
@@ -221,3 +284,5 @@ public sealed record McpGrantApprovalRequest(
     IReadOnlyList<string>? PermissionIds);
 
 public sealed record McpGrantRevocationRequest(Guid TargetUserId);
+
+public sealed record CreateWorkspaceOrganizationRequest(string Name, string? City = null);

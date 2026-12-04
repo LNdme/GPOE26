@@ -13,7 +13,13 @@
             <h1>@(IsTeacher ? "Mes cours" : "Cours de mes classes")</h1>
             <p>@(IsTeacher ? "Publiez vos cours pour vos classes : vos élèves les lisent gratuitement." : "Les cours partagés par tes enseignants et les documents que tu as importés.")</p>
         </div>
-        <a class="ga-btn" href="/app/cours/nouveau"><Icon Name="plus" /> @(IsTeacher ? "Nouveau cours" : "Ajouter un document")</a>
+        <span class="ga-actions">
+            @if (!IsTeacher)
+            {
+                <a class="ga-btn secondary" href="/app/explorer">Explorer arXiv</a>
+            }
+            <a class="ga-btn" href="/app/cours/nouveau"><Icon Name="plus" /> @(IsTeacher ? "Nouveau cours" : "Ajouter un document")</a>
+        </span>
     </div>
 
     <CourseImportLink />

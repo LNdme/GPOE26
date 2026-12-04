@@ -1,0 +1,189 @@
+@page "/app/explorer"
+@layout AppLayout
+@inherits AppPage
+@inject IHttpClientFactory HttpFactory
+
+<PageTitle>Explorer arXiv — GPOE26</PageTitle>
+
+<div class="ga-page">
+    <div class="ga-head">
+        <div>
+            <h1>Explorer arXiv</h1>
+            <p>Recherchez des publications réelles du catalogue arXiv et choisissez un fil personnalisé ou chronologique.</p>
+        </div>
+    </div>
+
+    @if (_error is not null)
+    {
+        <div class="ga-card" role="alert">@_error</div>
+    }
+
+    <section class="ga-card" aria-label="Recherche arXiv">
+        <label class="ga-label" for="arxiv-query">Sujet ou mots-clés</label>
+        <div class="ga-row">
+            <input id="arxiv-query" class="ga-input" @bind="_query" @bind:event="oninput"
+                   maxlength="200" placeholder="ex. apprentissage automatique, physique quantique" />
+            <button class="ga-btn" disabled="@_busy" @onclick="SearchAsync">Rechercher</button>
+        </div>
+        <div class="ga-row" style="margin-top:12px">
+            <button class="ga-btn @(_mode == "recommended" ? "" : "secondary")" disabled="@_busy" @onclick="@(() => ChangeModeAsync("recommended"))">
+                Pour vous
+            </button>
+            <button class="ga-btn @(_mode == "latest" ? "" : "secondary")" disabled="@_busy" @onclick="@(() => ChangeModeAsync("latest"))">
+                Plus récents
+            </button>
+            @if (_busy)
+            {
+                <span class="ga-small ga-muted" role="status">Recherche en cours…</span>
+            }
+        </div>
+    </section>
+
+    <section class="ga-card" aria-labelledby="explorer-privacy">
+        <h2 id="explorer-privacy" class="ga-h3">Personnalisation et confidentialité</h2>
+        <p class="ga-muted">Le niveau, l’objectif, les domaines choisis et votre recherche actuelle servent au classement. L’historique des recherches, ouvertures et articles enregistrés reste désactivé tant que vous ne l’autorisez pas. Il reste en mémoire de cette page et n’est transmis ni à arXiv ni à un fournisseur tiers.</p>
+        <label class="ga-row">
+            <input type="checkbox" @bind="_useHistory" />
+            <span>J’autorise l’utilisation de mon historique pour personnaliser le fil.</span>
+        </label>
+        <div class="ga-row" style="margin-top:10px">
+            <button class="ga-btn ghost small" disabled="@(_history.Count == 0)" @onclick="ClearHistory">Effacer l’historique</button>
+            <span class="ga-small ga-muted">@(_useHistory ? "Historique activé" : "Profil et recherche uniquement")</span>
+        </div>
+        @if (_useHistory && _history.Count > 0)
+        {
+            <details style="margin-top:12px">
+                <summary>Consulter l’historique utilisé (@_history.Count)</summary>
+                <ul class="ga-stack">
+                    @foreach (var entry in _history)
+                    {
+                        <li>@entry</li>
+                    }
+                </ul>
+            </details>
+        }
+    </section>
+
+    @if (_result is { } result)
+    {
+        @if (result.Notice is { Length: > 0 } notice)
+        {
+            <div class="ga-card" role="status">@notice</div>
+        }
+        @if (result.Papers.Count == 0)
+        {
+            <div class="ga-empty"><span>Aucun article arXiv trouvé pour cette recherche.</span></div>
+        }
+        else
+        {
+            <div class="ga-grid">
+                @foreach (var paper in result.Papers)
+                {
+                    <article class="ga-card">
+                        <h2 class="ga-h3">@paper.Title</h2>
+                        <p class="ga-small ga-muted">@string.Join(", ", paper.Authors)</p>
+                        <p class="ga-small ga-muted">
+                            Publié le @paper.PublishedAt.ToLocalTime().ToString("d")
+                            · arXiv:@paper.Id
+                        </p>
+                        <p>@paper.Abstract</p>
+                        <p class="ga-small ga-muted">
+                            Pourquoi cet article : @(result.Reasons.TryGetValue(paper.Id, out var reason) ? reason : "Résultat réel du catalogue arXiv.")
+                        </p>
+                        <div class="ga-row">
+                            <a class="ga-btn secondary small" href="@paper.Url" target="_blank" rel="noopener noreferrer"
+                               @onclick="@(() => TrackHistory("Article ouvert arXiv:" + paper.Id))">Ouvrir sur arXiv</a>
+                            <button class="ga-btn ghost small" @onclick="@(() => ToggleSaved(paper))">
+                                @(_saved.Contains(paper.Id) ? "Enregistré" : "Enregistrer")
+                            </button>
+                        </div>
+                    </article>
+                }
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private ExplorerApi? _api;
+    private string _query = "";
+    private string _mode = "recommended";
+    private bool _busy;
+    private bool _useHistory;
+    private string? _error;
+    private ExplorerSearchResult? _result;
+    private readonly List<string> _history = [];
+    private readonly HashSet<string> _saved = new(StringComparer.OrdinalIgnoreCase);
+
+    protected override Task LoadAsync()
+    {
+        _api = new ExplorerApi(HttpFactory, Session);
+        return Task.CompletedTask;
+    }
+
+    private async Task ChangeModeAsync(string mode)
+    {
+        _mode = mode;
+        if (!string.IsNullOrWhiteSpace(_query))
+            await SearchAsync();
+    }
+
+    private async Task SearchAsync()
+    {
+        if (_api is null) return;
+        if (string.IsNullOrWhiteSpace(_query))
+        {
+            _error = "Saisissez un sujet ou des mots-clés.";
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        try
+        {
+            var profile = Session.Profile;
+            var context = profile?.LearningContext;
+            var request = new ExplorerSearchRequest(
+                _query.Trim(),
+                _mode,
+                context?.Level ?? profile?.Level,
+                context?.Goal?.ToString(),
+                profile?.FocusSubjects ?? [],
+                _useHistory,
+                _useHistory ? _history.ToArray() : []);
+            var response = await _api.SearchAsync(request);
+            if (!response.Ok || response.Value is null)
+            {
+                _error = response.Error ?? "La recherche arXiv est momentanément indisponible.";
+                _result = null;
+                return;
+            }
+
+            _result = response.Value;
+            TrackHistory("Recherche : " + _query.Trim());
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void ToggleSaved(ExplorerPaper paper)
+    {
+        if (_saved.Add(paper.Id))
+            TrackHistory("Article enregistré arXiv:" + paper.Id);
+        else
+            _saved.Remove(paper.Id);
+    }
+
+    private void TrackHistory(string entry)
+    {
+        if (!_useHistory) return;
+        _history.Remove(entry);
+        _history.Insert(0, entry);
+        if (_history.Count > 20)
+            _history.RemoveAt(_history.Count - 1);
+    }
+
+    private void ClearHistory() => _history.Clear();
+}

@@ -1,0 +1,151 @@
+using System.Net;
+using System.Text;
+using GPOE26.ApiService.Explorer;
+
+namespace GPOE26.Logic.Tests;
+
+public class ArxivExplorerTests
+{
+    [Fact]
+    public async Task Chronological_search_deduplicates_versions_and_never_calls_the_ranker()
+    {
+        var handler = new FeedHandler();
+        var ranker = new RecordingRanker();
+        var service = new ArxivExplorerService(new HttpClient(handler)
+        {
+            BaseAddress = new Uri("https://export.arxiv.org/")
+        }, ranker);
+
+        var result = await service.SearchAsync(Request("latest"), CancellationToken.None);
+
+        Assert.Equal("latest", result.Mode);
+        Assert.Equal(["2401.00002", "2401.00001"], result.Papers.Select(paper => paper.Id));
+        var firstPaper = Assert.Single(result.Papers, paper => paper.Id == "2401.00001");
+        Assert.Equal("A paper about waves", firstPaper.Title);
+        Assert.Equal(["Ada Lovelace", "Alan Turing"], firstPaper.Authors);
+        Assert.Equal("A real abstract.", firstPaper.Abstract);
+        Assert.Equal(0, ranker.CallCount);
+        Assert.Contains("quantum", handler.LastRequestUri);
+    }
+
+    [Fact]
+    public async Task Personalized_search_sends_history_only_after_opt_in_and_filters_ranker_ids()
+    {
+        var ranker = new RecordingRanker
+        {
+            Result = new ArxivRankResult(
+                [new ArxivRankedPaper("invented-id", "fabricated"), new ArxivRankedPaper("2401.00001", "Correspond à votre objectif.")],
+                null)
+        };
+        var service = CreateService(ranker);
+
+        var withoutOptIn = await service.SearchAsync(Request("recommended") with
+        {
+            UseHistory = false,
+            History = ["private previous search"]
+        }, CancellationToken.None);
+        Assert.Empty(ranker.LastRequest!.History);
+        Assert.Equal(2, withoutOptIn.Papers.Count);
+        Assert.Equal("2401.00001", withoutOptIn.Papers[0].Id);
+        Assert.DoesNotContain(withoutOptIn.Papers, paper => paper.Id == "invented-id");
+
+        await service.SearchAsync(Request("recommended") with
+        {
+            UseHistory = true,
+            History = ["opened arXiv:2401.00001"]
+        }, CancellationToken.None);
+        Assert.Equal(["opened arXiv:2401.00001"], ranker.LastRequest!.History);
+    }
+
+    [Fact]
+    public async Task Unavailable_ranker_returns_latest_results_with_an_explicit_notice()
+    {
+        var ranker = new RecordingRanker
+        {
+            Result = new ArxivRankResult(null, "Ranker unavailable.")
+        };
+        var service = CreateService(ranker);
+
+        var result = await service.SearchAsync(Request("recommended"), CancellationToken.None);
+
+        Assert.Equal("latest", result.Mode);
+        Assert.Equal(["2401.00002", "2401.00001"], result.Papers.Select(paper => paper.Id));
+        Assert.Equal("Ranker unavailable.", result.Notice);
+    }
+
+    [Fact]
+    public async Task Search_rejects_empty_or_overlong_queries()
+    {
+        var service = CreateService(new RecordingRanker());
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.SearchAsync(Request("latest") with { Query = " " }, CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.SearchAsync(Request("latest") with { Query = new string('x', 201) }, CancellationToken.None));
+    }
+
+    private static ArxivExplorerService CreateService(IArxivRanker ranker) =>
+        new(new HttpClient(new FeedHandler())
+        {
+            BaseAddress = new Uri("https://export.arxiv.org/")
+        }, ranker);
+
+    private static ArxivSearchRequest Request(string mode) =>
+        new("quantum physics", mode, "Higher", "Curiosity", ["physics"], false, []);
+
+    private sealed class RecordingRanker : IArxivRanker
+    {
+        public ArxivRankResult Result { get; init; } = new(null, "unavailable");
+        public int CallCount { get; private set; }
+        public ArxivRankRequest? LastRequest { get; private set; }
+
+        public Task<ArxivRankResult> RankAsync(ArxivRankRequest request, CancellationToken cancellationToken)
+        {
+            CallCount++;
+            LastRequest = request;
+            return Task.FromResult(Result);
+        }
+    }
+
+    private sealed class FeedHandler : HttpMessageHandler
+    {
+        public string? LastRequestUri { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            LastRequestUri = request.RequestUri?.ToString();
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(Feed, Encoding.UTF8, "application/atom+xml")
+            });
+        }
+
+        private const string Feed = """
+            <feed xmlns="http://www.w3.org/2005/Atom">
+              <entry>
+                <id>https://arxiv.org/abs/2401.00001v2</id>
+                <title> A paper
+                  about waves </title>
+                <author><name>Ada Lovelace</name></author>
+                <author><name>Alan Turing</name></author>
+                <summary>A real
+                  abstract.</summary>
+                <published>2024-01-03T00:00:00Z</published>
+              </entry>
+              <entry>
+                <id>https://arxiv.org/abs/2401.00001v1</id>
+                <title>Older version</title>
+                <published>2024-01-02T00:00:00Z</published>
+                <summary>Old abstract</summary>
+              </entry>
+              <entry>
+                <id>https://arxiv.org/abs/2401.00002v1</id>
+                <title>A paper about waves</title>
+                <author><name>Grace Hopper</name></author>
+                <summary>A wave abstract.</summary>
+                <published>2024-01-04T00:00:00Z</published>
+              </entry>
+            </feed>
+            """;
+    }
+}

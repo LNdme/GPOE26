@@ -16,7 +16,7 @@
         <div class="ga-head">
             <div>
                 <h1>Mon profil</h1>
-                <p>Vos informations sur la plateforme. Le rôle et l'adresse e-mail ne se modifient pas ici : adressez-vous à un administrateur.</p>
+                <p>Vos informations et votre contexte d'apprentissage. Les autorisations sont accordées dans chaque espace.</p>
             </div>
         </div>
 
@@ -25,10 +25,13 @@
             <div class="ga-stack">
                 <h2 id="h-identity" class="ga-h3">@Me.Username</h2>
                 <dl class="pf-facts">
-                    <div><dt>Rôle</dt><dd>@(Me.Stage == EducationStage.Higher ? "Étudiant" : Labels.Of(Me.Role))@(Me.IsAdmin ? " · administrateur" : Me.SiteEditor ? " · éditeur du site" : "")</dd></div>
                     <div><dt>E-mail</dt><dd>@(Me.Email ?? "Aucune adresse (connexion par nom d'utilisateur)")</dd></div>
                     <div><dt>Membre depuis</dt><dd>@Me.CreatedAt.ToLocalTime().ToString("d MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("fr-FR"))</dd></div>
                     <div><dt>Abonnement</dt><dd>@(Me.IsPremium ? $"{Labels.Of(Me.Plan)}{(Me.PremiumUntil is { } until ? $" jusqu'au {until.ToLocalTime():dd/MM/yyyy}" : "")}" : "Gratuit")</dd></div>
+                    @if (Me.IsAdmin || Me.SiteEditor)
+                    {
+                        <div><dt>Accès plateforme</dt><dd>@(Me.IsAdmin ? "Administrateur" : "Éditeur du site")</dd></div>
+                    }
                     @if (Me.OrganizationName is { Length: > 0 })
                     {
                         <div><dt>Établissement</dt><dd>@Me.OrganizationName</dd></div>
@@ -180,42 +183,36 @@
                             <option value="@GradeScale.Letters">Lettres (A à F)</option>
                         </select>
                     </div>
-                    @if (Me.Role != UserRole.Parent)
-                    {
-                        <div class="ga-field">
-                            <label for="pf-system">Système d'enseignement <span class="ga-muted">(facultatif)</span></label>
-                            <input id="pf-system" class="ga-input" maxlength="100" list="pf-system-list" placeholder="ex. Sous-système anglophone" @bind="_educationSystem" />
-                            <datalist id="pf-system-list">
-                                @foreach (var system in _presets.FirstOrDefault(p => p.Code == _country)?.Systems ?? [])
-                                {
-                                    <option value="@system"></option>
-                                }
-                            </datalist>
-                        </div>
-                    }
-                    @if (Me.Role == UserRole.Student)
-                    {
-                        <div class="ga-field">
-                            <label for="pf-band">Niveau</label>
-                            <select id="pf-band" class="ga-select" @bind="_levelBand">
-                                <option value="">Non précisé</option>
-                                <option value="@LevelBand.Primary">Primaire</option>
-                                <option value="@LevelBand.LowerSecondary">Premier cycle du secondaire (collège)</option>
-                                <option value="@LevelBand.UpperSecondary">Second cycle du secondaire (lycée)</option>
-                                <option value="@LevelBand.Higher">Études supérieures</option>
-                                <option value="@LevelBand.Adult">Adulte, hors cursus</option>
-                            </select>
-                        </div>
-                        <div class="ga-field">
-                            <label for="pf-goal">J'apprends pour</label>
-                            <select id="pf-goal" class="ga-select" @bind="_goal">
-                                <option value="">Non précisé</option>
-                                <option value="@LearningGoal.Exam">Préparer un examen</option>
-                                <option value="@LearningGoal.Skill">Acquérir une compétence</option>
-                                <option value="@LearningGoal.Curiosity">Par curiosité</option>
-                            </select>
-                        </div>
-                    }
+                    <div class="ga-field">
+                        <label for="pf-system">Système d'enseignement <span class="ga-muted">(facultatif)</span></label>
+                        <input id="pf-system" class="ga-input" maxlength="100" list="pf-system-list" placeholder="ex. Sous-système anglophone" @bind="_educationSystem" />
+                        <datalist id="pf-system-list">
+                            @foreach (var system in _presets.FirstOrDefault(p => p.Code == _country)?.Systems ?? [])
+                            {
+                                <option value="@system"></option>
+                            }
+                        </datalist>
+                    </div>
+                    <div class="ga-field">
+                        <label for="pf-band">Niveau</label>
+                        <select id="pf-band" class="ga-select" @bind="_levelBand">
+                            <option value="">Non précisé</option>
+                            <option value="@LevelBand.Primary">Primaire</option>
+                            <option value="@LevelBand.LowerSecondary">Premier cycle du secondaire (collège)</option>
+                            <option value="@LevelBand.UpperSecondary">Second cycle du secondaire (lycée)</option>
+                            <option value="@LevelBand.Higher">Études supérieures</option>
+                            <option value="@LevelBand.Adult">Adulte, hors cursus</option>
+                        </select>
+                    </div>
+                    <div class="ga-field">
+                        <label for="pf-goal">J'apprends pour</label>
+                        <select id="pf-goal" class="ga-select" @bind="_goal">
+                            <option value="">Non précisé</option>
+                            <option value="@LearningGoal.Exam">Préparer un examen</option>
+                            <option value="@LearningGoal.Skill">Acquérir une compétence</option>
+                            <option value="@LearningGoal.Curiosity">Par curiosité</option>
+                        </select>
+                    </div>
                 </div>
             </fieldset>
 
@@ -369,9 +366,9 @@
             Country = _country ?? "",
             TimeZone = _timeZone?.Trim() ?? "",
             GradeScale = _gradeScale,
-            EducationSystem = Me.Role == UserRole.Parent ? null : _educationSystem?.Trim() ?? "",
-            LevelBand = student ? _levelBand : null,
-            Goal = student ? _goal : null,
+            EducationSystem = _educationSystem?.Trim() ?? "",
+            LevelBand = _levelBand,
+            Goal = _goal,
             // 0 : efface l'année
             BirthYear = _birthYear ?? 0,
         };
