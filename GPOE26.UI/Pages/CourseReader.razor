@@ -19,6 +19,7 @@ else if (_course is null)
 }
 else
 {
+    <div class="course-reader">
     <Workspace @ref="_ws">
     <WorkspacePanel Id="sommaire" Title="Sommaire" Icon="menu" StartCollapsed="true" ShortcutKey="s">
         <nav class="ws-toc" aria-label="Sur cette page">
@@ -217,6 +218,7 @@ else
         }
     </WorkspacePanel>
     </Workspace>
+    </div>
 }
 
 @code {

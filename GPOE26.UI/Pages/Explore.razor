@@ -20,7 +20,7 @@
 
     <section class="ga-card" aria-label="Recherche arXiv">
         <label class="ga-label" for="arxiv-query">Sujet ou mots-clés</label>
-        <div class="ga-row">
+        <div class="ga-row explore-search">
             <input id="arxiv-query" class="ga-input" @bind="_query" @bind:event="oninput"
                    maxlength="200" placeholder="ex. apprentissage automatique, physique quantique" />
             <button class="ga-btn" disabled="@_busy" @onclick="SearchAsync">Rechercher</button>
@@ -76,30 +76,32 @@
         }
         else
         {
-            <div class="ga-grid">
+            <section class="explore-feed" aria-label="Publications trouvées">
                 @foreach (var paper in result.Papers)
                 {
-                    <article class="ga-card">
-                        <h2 class="ga-h3">@paper.Title</h2>
-                        <p class="ga-small ga-muted">@string.Join(", ", paper.Authors)</p>
-                        <p class="ga-small ga-muted">
+                    <article class="explore-paper">
+                        <div class="explore-paper-main">
+                            <h2>@paper.Title</h2>
+                            <p class="explore-authors">@string.Join(", ", paper.Authors)</p>
+                            <p class="explore-meta">
                             Publié le @paper.PublishedAt.ToLocalTime().ToString("d")
                             · arXiv:@paper.Id
-                        </p>
-                        <p>@paper.Abstract</p>
-                        <p class="ga-small ga-muted">
+                            </p>
+                            <p class="explore-abstract">@paper.Abstract</p>
+                            <p class="explore-reason">
                             Pourquoi cet article : @(result.Reasons.TryGetValue(paper.Id, out var reason) ? reason : "Résultat réel du catalogue arXiv.")
-                        </p>
-                        <div class="ga-row">
+                            </p>
+                        </div>
+                        <div class="ga-actions explore-paper-actions">
                             <a class="ga-btn secondary small" href="@paper.Url" target="_blank" rel="noopener noreferrer"
                                @onclick="@(() => TrackHistory("Article ouvert arXiv:" + paper.Id))">Ouvrir sur arXiv</a>
-                            <button class="ga-btn ghost small" @onclick="@(() => ToggleSaved(paper))">
+                            <button class="ga-btn ghost small" aria-pressed="@Aria.State(_saved.Contains(paper.Id))" @onclick="@(() => ToggleSaved(paper))">
                                 @(_saved.Contains(paper.Id) ? "Enregistré" : "Enregistrer")
                             </button>
                         </div>
                     </article>
                 }
-            </div>
+            </section>
         }
     }
 </div>

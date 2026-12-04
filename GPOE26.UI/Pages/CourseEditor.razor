@@ -25,6 +25,7 @@ else if (IsEdit && _course is null)
 else if (UsesWorkspace)
 {
     @* Rédaction en panneaux réglables : assistant à gauche, rédaction au centre, aperçu à droite *@
+    <div class="course-editor">
     <Workspace LayoutKey="editeur">
         <WorkspacePanel Id="assistant" Title="Assistant" Icon="spark" ShortcutKey="a" StatusText="@AssistantStatus">
             <div class="ce-assist">
@@ -176,6 +177,7 @@ else if (UsesWorkspace)
             </div>
         </WorkspacePanel>
     </Workspace>
+    </div>
 }
 else
 {
