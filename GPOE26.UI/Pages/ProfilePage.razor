@@ -216,6 +216,33 @@
                 </div>
             </fieldset>
 
+            <fieldset class="ga-stack pf-context">
+                <legend class="ga-h3">Préférences arXiv</legend>
+                <p class="ga-small ga-muted" style="margin:0">
+                    Choisissez les types de documents et les sujets qui vous intéressent. Le texte des conversations avec le tuteur n'est jamais utilisé.
+                </p>
+                <div class="ga-field">
+                    <label for="pf-recommend-documents">Types de documents</label>
+                    <select id="pf-recommend-documents" class="ga-select" multiple size="6" @bind="_recommendationDocumentTypes">
+                        @foreach (var option in RecommendationDocumentTypeOptions)
+                        {
+                            <option value="@option.Value">@option.Label</option>
+                        }
+                    </select>
+                    <span class="ga-small ga-muted">Sélectionnez jusqu'à 12 types.</span>
+                </div>
+                <div class="ga-field">
+                    <label for="pf-recommend-interests">Sujets qui m'intéressent</label>
+                    <input id="pf-recommend-interests" class="ga-input" maxlength="1000"
+                           placeholder="ex. optique quantique, histoire des sciences" @bind="_recommendationInterests" />
+                    <span class="ga-small ga-muted">Séparez les sujets par des virgules; 12 sujets maximum.</span>
+                </div>
+                <label class="ga-row">
+                    <input id="pf-recommend-history" type="checkbox" @bind="_recommendationHistoryEnabled" />
+                    <span>J'autorise l'enregistrement de mes actions arXiv (consultations, enregistrements et retours) pour personnaliser mon fil. Désactiver cette option efface ces actions; les conversations avec le tuteur ne sont jamais enregistrées ici.</span>
+                </label>
+            </fieldset>
+
             <button type="submit" class="ga-btn" style="align-self:flex-start" disabled="@_savingProfile">
                 @(_savingProfile ? "Enregistrement…" : "Enregistrer")
             </button>
@@ -250,6 +277,9 @@
 @code {
     private string _username = "", _language = "fr";
     private string? _level, _filiere, _examTarget, _focusSubjects, _specialite, _teachingSubjects;
+    private string? _recommendationInterests;
+    private string[] _recommendationDocumentTypes = [];
+    private bool _recommendationHistoryEnabled;
     private SchoolSubSystem? _subSystem;
     private TeachingContext? _teachingContext;
     private DateOnly? _examDate;
@@ -271,6 +301,16 @@
     private string? _passwordError, _passwordOk;
     private bool _savingPassword;
 
+    private static readonly (string Value, string Label)[] RecommendationDocumentTypeOptions =
+    [
+        ("article", "Article scientifique"),
+        ("journal", "Journal de recherche"),
+        ("blog", "Blog scientifique"),
+        ("essay", "Essai"),
+        ("book", "Livre"),
+        ("memoir", "Mémoire"),
+    ];
+
     protected override async Task LoadAsync()
     {
         Fill(Me);
@@ -291,6 +331,11 @@
         _specialite = me.Specialite;
         _teachingSubjects = me.TeachingSubjects is { Count: > 0 } t ? string.Join(", ", t) : null;
         _teachingContext = me.TeachingContext;
+        _recommendationDocumentTypes = me.RecommendationDocumentTypes?.ToArray() ?? [];
+        _recommendationInterests = me.RecommendationInterests is { Count: > 0 } interests
+            ? string.Join(", ", interests)
+            : null;
+        _recommendationHistoryEnabled = me.RecommendationHistoryEnabled;
 
         var context = me.LearningContext;
         _country = context?.Country;
@@ -371,6 +416,9 @@
             Goal = _goal,
             // 0 : efface l'année
             BirthYear = _birthYear ?? 0,
+            RecommendationDocumentTypes = _recommendationDocumentTypes.ToList(),
+            RecommendationInterests = SplitList(_recommendationInterests),
+            RecommendationHistoryEnabled = _recommendationHistoryEnabled,
         };
 
         _savingProfile = true;

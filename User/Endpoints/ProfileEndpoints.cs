@@ -186,6 +186,14 @@ public static class ProfileEndpoints
             if (ProfileRules.Apply(user, req) is { } error)
                 return Results.BadRequest(new { message = error });
 
+            if (req.RecommendationHistoryEnabled == false)
+            {
+                var interactions = await db.RecommendationInteractions
+                    .Where(interaction => interaction.UserId == user.Id)
+                    .ToListAsync();
+                db.RecommendationInteractions.RemoveRange(interactions);
+            }
+
             await db.SaveChangesAsync();
             return Results.Ok(await profiles.ProfileAsync(user));
         })

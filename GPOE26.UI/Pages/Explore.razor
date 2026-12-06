@@ -2,6 +2,7 @@
 @layout AppLayout
 @inherits AppPage
 @inject IHttpClientFactory HttpFactory
+@inject RecommendationApi RecommendationApi
 
 <PageTitle>Explorer arXiv — GPOE26</PageTitle>
 
@@ -41,26 +42,24 @@
 
     <section class="ga-card" aria-labelledby="explorer-privacy">
         <h2 id="explorer-privacy" class="ga-h3">Personnalisation et confidentialité</h2>
-        <p class="ga-muted">Le niveau, l’objectif, les domaines choisis et votre recherche actuelle servent au classement. L’historique des recherches, ouvertures et articles enregistrés reste désactivé tant que vous ne l’autorisez pas. Il reste en mémoire de cette page et n’est transmis ni à arXiv ni à un fournisseur tiers.</p>
+        <p class="ga-muted">Le niveau, l’objectif, les matières, les types de documents et les sujets choisis dans votre profil, ainsi que cette recherche, servent au classement. Le texte des conversations avec le tuteur n'est jamais lu ni transmis au moteur de recommandation.</p>
         <label class="ga-row">
-            <input type="checkbox" @bind="_useHistory" />
-            <span>J’autorise l’utilisation de mon historique pour personnaliser le fil.</span>
+            <input type="checkbox" @bind="_useHistory" disabled="@(!CanUseRecommendationHistory)" />
+            <span>Utiliser mes actions arXiv enregistrées pour personnaliser ce fil.</span>
         </label>
         <div class="ga-row" style="margin-top:10px">
-            <button class="ga-btn ghost small" disabled="@(_history.Count == 0)" @onclick="ClearHistory">Effacer l’historique</button>
-            <span class="ga-small ga-muted">@(_useHistory ? "Historique activé" : "Profil et recherche uniquement")</span>
+            <button class="ga-btn ghost small" disabled="@(!CanUseRecommendationHistory || _clearingHistory)" @onclick="ClearHistoryAsync">
+                @(_clearingHistory ? "Effacement…" : "Effacer mes actions enregistrées")
+            </button>
+            <span class="ga-small ga-muted">
+                @(CanUseRecommendationHistory
+                    ? (_useHistory ? "Les actions enregistrées sont utilisées pour ce fil." : "Actions enregistrées exclues de ce fil.")
+                    : "L'enregistrement des actions est désactivé dans votre profil.")
+            </span>
         </div>
-        @if (_useHistory && _history.Count > 0)
+        @if (_interactionMessage is not null)
         {
-            <details style="margin-top:12px">
-                <summary>Consulter l’historique utilisé (@_history.Count)</summary>
-                <ul class="ga-stack">
-                    @foreach (var entry in _history)
-                    {
-                        <li>@entry</li>
-                    }
-                </ul>
-            </details>
+            <Alert Message="@_interactionMessage" Kind="@(_interactionFailed ? "error" : "success")" />
         }
     </section>
 
@@ -94,9 +93,15 @@
                         </div>
                         <div class="ga-actions explore-paper-actions">
                             <a class="ga-btn secondary small" href="@paper.Url" target="_blank" rel="noopener noreferrer"
-                               @onclick="@(() => TrackHistory("Article ouvert arXiv:" + paper.Id))">Ouvrir sur arXiv</a>
-                            <button class="ga-btn ghost small" aria-pressed="@Aria.State(_saved.Contains(paper.Id))" @onclick="@(() => ToggleSaved(paper))">
+                               @onclick="@(() => RecordInteractionAsync(paper.Id, RecommendationAction.Viewed))">Ouvrir sur arXiv</a>
+                            <button class="ga-btn ghost small" aria-pressed="@Aria.State(_saved.Contains(paper.Id))" @onclick="@(() => ToggleSavedAsync(paper))">
                                 @(_saved.Contains(paper.Id) ? "Enregistré" : "Enregistrer")
+                            </button>
+                            <button class="ga-btn ghost small" @onclick="@(() => RecordInteractionAsync(paper.Id, RecommendationAction.Feedback, RecommendationFeedback.Relevant))">
+                                Pertinent
+                            </button>
+                            <button class="ga-btn ghost small" @onclick="@(() => RecordInteractionAsync(paper.Id, RecommendationAction.Feedback, RecommendationFeedback.LessLikeThis))">
+                                Moins comme ça
                             </button>
                         </div>
                     </article>
@@ -112,14 +117,18 @@
     private string _mode = "recommended";
     private bool _busy;
     private bool _useHistory;
+    private bool _clearingHistory;
+    private bool _interactionFailed;
+    private string? _interactionMessage;
     private string? _error;
     private ExplorerSearchResult? _result;
-    private readonly List<string> _history = [];
     private readonly HashSet<string> _saved = new(StringComparer.OrdinalIgnoreCase);
+    private bool CanUseRecommendationHistory => Session.Profile?.RecommendationHistoryEnabled == true;
 
     protected override Task LoadAsync()
     {
         _api = new ExplorerApi(HttpFactory, Session);
+        _useHistory = CanUseRecommendationHistory;
         return Task.CompletedTask;
     }
 
@@ -151,8 +160,8 @@
                 context?.Level ?? profile?.Level,
                 context?.Goal?.ToString(),
                 profile?.FocusSubjects ?? [],
-                _useHistory,
-                _useHistory ? _history.ToArray() : []);
+                _useHistory && CanUseRecommendationHistory,
+                []);
             var response = await _api.SearchAsync(request);
             if (!response.Ok || response.Value is null)
             {
@@ -162,7 +171,6 @@
             }
 
             _result = response.Value;
-            TrackHistory("Recherche : " + _query.Trim());
         }
         finally
         {
@@ -170,22 +178,45 @@
         }
     }
 
-    private void ToggleSaved(ExplorerPaper paper)
+    private async Task ToggleSavedAsync(ExplorerPaper paper)
     {
         if (_saved.Add(paper.Id))
-            TrackHistory("Article enregistré arXiv:" + paper.Id);
+            await RecordInteractionAsync(paper.Id, RecommendationAction.Saved);
         else
+        {
             _saved.Remove(paper.Id);
+            await RecordInteractionAsync(paper.Id, RecommendationAction.Unsaved);
+        }
     }
 
-    private void TrackHistory(string entry)
+    private async Task RecordInteractionAsync(
+        string itemId,
+        RecommendationAction action,
+        RecommendationFeedback? feedback = null)
     {
-        if (!_useHistory) return;
-        _history.Remove(entry);
-        _history.Insert(0, entry);
-        if (_history.Count > 20)
-            _history.RemoveAt(_history.Count - 1);
+        if (!CanUseRecommendationHistory) return;
+
+        var result = await RecommendationApi.RecordInteractionAsync(new(
+            RecommendationCatalog.Arxiv,
+            itemId,
+            action,
+            feedback,
+            UseHistory: true));
+        _interactionFailed = !result.Ok;
+        _interactionMessage = result.Ok
+            ? "Action enregistrée pour vos recommandations."
+            : result.Error ?? "Impossible d'enregistrer cette action.";
     }
 
-    private void ClearHistory() => _history.Clear();
+    private async Task ClearHistoryAsync()
+    {
+        if (!CanUseRecommendationHistory) return;
+        _clearingHistory = true;
+        var result = await RecommendationApi.ClearInteractionsAsync();
+        _clearingHistory = false;
+        _interactionFailed = !result.Ok;
+        _interactionMessage = result.Ok
+            ? "Vos actions arXiv enregistrées ont été effacées."
+            : result.Error ?? "Impossible d'effacer vos actions enregistrées.";
+    }
 }

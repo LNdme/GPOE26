@@ -145,6 +145,43 @@ public class ArxivExplorerTests
     }
 
     [Fact]
+    public async Task Hosted_ranker_receives_only_valid_explicit_arxiv_actions()
+    {
+        var handler = new CapturingHandler();
+        var ranker = new HostedArxivRanker(
+            new HttpClient(handler),
+            Options.Create(new ArxivExplorerOptions
+            {
+                RankerHostedByGpoe = true,
+                RankerLicenseVerified = true,
+                RankerEndpoint = "https://ranker.example.test/rank"
+            }));
+
+        await ranker.RankAsync(new ArxivRankRequest(
+            "quantum physics",
+            "Higher",
+            "Curiosity",
+            ["physics"],
+            true,
+            ["private tutor conversation text"],
+            [],
+            Interactions:
+            [
+                new ArxivRecommendationInteraction("Arxiv", "2401.00001", "Viewed", null),
+                new ArxivRecommendationInteraction("Other", "2401.00002", "Saved", null),
+                new ArxivRecommendationInteraction("Arxiv", "2401.00003 extra", "Saved", null),
+                new ArxivRecommendationInteraction("Arxiv", "2401.00004", "Delete", null),
+                new ArxivRecommendationInteraction("Arxiv", "2401.00005", "Feedback", "FreeText")
+            ]), CancellationToken.None);
+
+        using var document = JsonDocument.Parse(handler.Body!);
+        var interactions = document.RootElement.GetProperty("interactions").EnumerateArray().ToArray();
+        Assert.Single(interactions);
+        Assert.Equal("2401.00001", interactions[0].GetProperty("itemId").GetString());
+        Assert.DoesNotContain("private tutor conversation text", handler.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Context_client_forwards_the_auth_token_and_current_consent_choice()
     {
         var handler = new ContextHandler();
