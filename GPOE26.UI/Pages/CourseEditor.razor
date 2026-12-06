@@ -27,7 +27,7 @@ else if (UsesWorkspace)
     @* Rédaction en panneaux réglables : assistant à gauche, rédaction au centre, aperçu à droite *@
     <div class="course-editor">
     <Workspace LayoutKey="editeur">
-        <WorkspacePanel Id="assistant" Title="Assistant" Icon="spark" ShortcutKey="a" StatusText="@AssistantStatus">
+        <WorkspacePanel Id="assistant" Title="Assistant" Icon="spark" ShortcutKey="a" StatusText="@AssistantStatus" StartCollapsed="true">
             <div class="ce-assist">
                 @if (Session.HasFeature("teacher-agent"))
                 {
@@ -160,7 +160,7 @@ else if (UsesWorkspace)
             </div>
         </WorkspacePanel>
 
-        <WorkspacePanel Id="apercu" Title="Aperçu" Icon="eye" ShortcutKey="p">
+        <WorkspacePanel Id="apercu" Title="Aperçu" Icon="eye" ShortcutKey="p" StartCollapsed="true">
             <div class="rd-article ce-ws-preview" @ref="_preview">
                 @if (!string.IsNullOrWhiteSpace(_title))
                 {
@@ -172,7 +172,7 @@ else if (UsesWorkspace)
                 }
                 else
                 {
-                    <SecureCourseMarkdown CourseId="Id" Markdown="_markdown" />
+                    <SecureCourseMarkdown CourseId="Id" Markdown="@_markdown" />
                 }
             </div>
         </WorkspacePanel>

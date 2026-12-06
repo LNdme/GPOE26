@@ -135,7 +135,7 @@ public class WorkspaceSizingTests
 
         var frais = WorkspaceSizing.Reconcile(null, ids, rail);
         Assert.True(frais.Panels["sommaire"].Collapsed);
-        Assert.Equal("52px 1fr 6px 1fr", WorkspaceSizing.BuildGridTemplate(frais, ids));
+        Assert.Equal("52px 2.4fr 6px 1.05fr", WorkspaceSizing.BuildGridTemplate(frais, ids));
 
         // L'élève déplie le sommaire : son choix prime sur le rail d'origine
         var choisi = new WorkspaceState
@@ -221,5 +221,17 @@ public class WorkspaceSizingTests
         {
             System.Globalization.CultureInfo.CurrentCulture = previous;
         }
+    }
+
+    [Fact]
+    public void Les_espaces_apprentissage_ont_une_largeur_initiale_utile()
+    {
+        var editor = WorkspaceSizing.CreateDefault(["assistant", "redaction", "apercu"]);
+        Assert.Equal(2.5, editor.Panels["redaction"].Part);
+        Assert.True(editor.Panels["redaction"].Part > editor.Panels["assistant"].Part);
+
+        var reader = WorkspaceSizing.CreateDefault(["sommaire", "lecture", "tuteur"]);
+        Assert.Equal(2.4, reader.Panels["lecture"].Part);
+        Assert.True(reader.Panels["tuteur"].Part < reader.Panels["lecture"].Part);
     }
 }

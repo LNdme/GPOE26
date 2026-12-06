@@ -147,7 +147,7 @@ else
                                 }
                                 @if (item.Kind == CourseSourceKind.Photos && !string.IsNullOrWhiteSpace(item.Content))
                                 {
-                                    <SecureCourseMarkdown CourseId="_course.Id" Markdown="item.Content" />
+                                    <SecureCourseMarkdown CourseId="@_course.Id" Markdown="@item.Content" />
                                 }
                             </li>
                         }
@@ -170,7 +170,7 @@ else
             }
             else
             {
-                <SecureCourseMarkdown CourseId="_course.Id" Markdown="_course.ToMarkdown()" />
+                <SecureCourseMarkdown CourseId="@_course.Id" Markdown="@_course.ToMarkdown()" />
             }
 
             <div class="ga-row between" style="margin-top:28px; padding-top:18px; border-top:1px solid #ECEAE3; font-family:var(--ga-font)">

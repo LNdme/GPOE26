@@ -491,6 +491,10 @@ label.ga-btn { cursor: pointer; }
 .ws-panel.collapsed .ws-rail { display: flex; }
 .ws-panel.ws-hidden { display: none !important; }
 .tu.docked { height: 100%; border: 0; border-radius: 0; }
+.tu.docked { min-width: 0; max-width: 100%; }
+.tu.docked .tu-scroll,
+.tu.docked .tu-msg,
+.tu.docked .tu-input { min-width: 0; max-width: 100%; }
 .tu-status { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 7px; border-radius: 999px; background: #FFF8DB; border: 1px solid #F0E3A4; color: #7A5C00; font: 600 12px var(--ga-font); white-space: nowrap; }
 .tu-dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 999px; background: #E0A800; animation: ws-pulse 1.15s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .tu-dot { animation: none; } }
@@ -798,6 +802,10 @@ pre.lab-host > code { display: none; }
 .explore-abstract { max-width: 76ch; line-height: 1.65; }
 .explore-reason { margin-top: 12px !important; color: var(--ga-muted); font-size: 14px; }
 .explore-paper-actions { align-items: flex-start; }
+.explore-paper-main { overflow-wrap: anywhere; }
+.explore-authors { line-height: 1.5; }
+.explore-abstract { margin-top: 10px !important; }
+.explore-reason { display: flex; flex-wrap: wrap; gap: 4px; }
 
 .course-reader, .course-editor { min-width: 0; }
 .course-reader, .course-editor { overflow-x: clip; }
