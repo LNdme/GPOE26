@@ -166,15 +166,11 @@ app.UseAuthorization();
 var auth = app.MapGroup("/auth").WithTags("Auth");
 
 // ── POST /auth/register ───────────────────────────────────────────────────────
-// Inscription guidée (élève, enseignant ou parent). Les clés et codes sont vérifiés
-// AVANT la création du compte : une clé invalide ne laisse pas de compte à moitié créé.
+// Inscription universelle : les capacités sont attribuées après l'inscription dans les espaces.
 auth.MapPost("/register", async (RegisterRequest req, UserContext db, Jwtservice jwt, ProfileService profiles,
-    SubscriptionService subs, ClassroomService classrooms, SpaceService spaces, WorkspaceService workspaces) =>
+    SubscriptionService subs, WorkspaceService workspaces) =>
 {
-    // L'administration est un droit donné par un administrateur, jamais un rôle choisi à l'inscription.
-    // Un rôle inconnu (ancien « Admin » envoyé en nombre, par exemple) est refusé.
-    if (!Enum.IsDefined(req.Role))
-        return Results.BadRequest(new { message = "Rôle inconnu : choisissez élève, enseignant ou parent." });
+    var role = RegistrationRules.ResolveNewAccountRole(req.Role);
 
     // Vérifications unicité
     if (await db.AppUsers.AnyAsync(u => u.Email == req.Email.ToLower()))
@@ -183,54 +179,45 @@ auth.MapPost("/register", async (RegisterRequest req, UserContext db, Jwtservice
     if (await db.AppUsers.AnyAsync(u => u.Username == req.Username))
         return Results.Conflict(new { message = "Ce nom d'utilisateur est déjà pris." });
 
-    // Cohérence métier : un élève ne doit pas avoir de spécialité, un enseignant pas de filière
-    if (req.Role == UserRole.Student && req.Specialite is not null)
-        return Results.BadRequest(new { message = "Un élève ne peut pas avoir de spécialité." });
-
-    if (req.Role == UserRole.Teacher && req.Filiere is not null)
-        return Results.BadRequest(new { message = "Un enseignant ne peut pas avoir de filière." });
-
     // Les classes se rejoignent avec un code personnel (page « J'ai un code »), plus avec un code de classe commun
     if (!string.IsNullOrWhiteSpace(req.InviteCode))
         return Results.BadRequest(new { message = "Les codes de classe ne servent plus : entrez avec le code personnel (GP-…) que vous a donné votre établissement ou votre enseignant, sur la page « J'ai un code »." });
 
-    if (req.StartTrial && req.Role != UserRole.Teacher)
-        return Results.BadRequest(new { message = "L'essai gratuit est réservé aux enseignants." });
+    if (req.StartTrial)
+        return Results.BadRequest(new { message = "L'accès d'un espace doit être activé après l'inscription." });
 
     Guid? keyOrganizationId = null;
     if (req.SubscriptionKey is not null)
     {
-        var (error, key) = await subs.CheckKeyAsync(req.SubscriptionKey, req.Role);
+        var (error, key) = await subs.CheckKeyAsync(req.SubscriptionKey, role);
         if (error != RedeemError.None)
             return Results.BadRequest(new { message = SubscriptionService.Message(error) });
         keyOrganizationId = key?.Subscription.OrganizationId;
     }
 
 
-    var teachingSubjects = req.TeachingSubjects ?? new();
     var user = new AppUser
     {
         Email = req.Email.ToLower(),
         Username = req.Username,
         PasswordHash = BCrypt.Net.BCrypt.HashPassword(req.Password),
-        Role = req.Role,
+        Role = role,
         Level = req.Level,
-        // La spécialité (claim JWT lu par le LLM) reprend les matières enseignées
-        Specialite = req.Specialite ?? (teachingSubjects.Count > 0 ? string.Join(", ", teachingSubjects) : null),
+        Specialite = null,
         Filiere = req.Filiere,
-        Stage = req.Role == UserRole.Student ? req.Stage ?? EducationStage.Secondary : null,
+        Stage = req.Stage,
         Language = req.Language,
         SubSystem = req.SubSystem,
         ExamTarget = req.ExamTarget,
         ExamDate = req.ExamDate,
         FocusSubjects = req.FocusSubjects ?? new(),
         DailyStudyMinutes = req.DailyStudyMinutes,
-        TeachingSubjects = teachingSubjects,
-        TeachingContext = req.TeachingContext,
-        OrganizationName = req.TeachingContext == TeachingContext.Independent ? null : req.OrganizationName,
+        TeachingSubjects = new(),
+        TeachingContext = null,
+        OrganizationName = null,
         // Établissement de la clé, connu dès maintenant (la clé est activée plus bas)
         OrganizationId = keyOrganizationId,
-        LinkCode = req.Role == UserRole.Student ? await ParentEndpoints.UniqueLinkCodeAsync(db) : null,
+        LinkCode = await ParentEndpoints.UniqueLinkCodeAsync(db),
         LastLoginAt = DateTime.UtcNow   // l'inscription ouvre la première session
     };
     LearningContextRules.ApplyAtRegistration(user, req.Country, req.TimeZone, req.EducationSystem, req.LevelBand, req.Goal);
@@ -241,43 +228,11 @@ auth.MapPost("/register", async (RegisterRequest req, UserContext db, Jwtservice
     if (req.SubscriptionKey is not null)
         await subs.RedeemAsync(user, req.SubscriptionKey);
 
-    if (req.StartTrial)
-        await subs.StartTrialAsync(user.Id, SubscriptionPlan.Teacher);
-
-    if (user.Role == UserRole.Parent)
-    {
-        await workspaces.EnsureFamilyWorkspaceAsync(user.Id);
-        activeWorkspace = (await workspaces.GetMineAsync(user.Id))
-            .Single(workspace => workspace.Kind == WorkspaceKind.Family);
-    }
-    else if (user.OrganizationId is { } organizationId)
+    if (user.OrganizationId is { } organizationId)
     {
         activeWorkspace = (await workspaces.GetMineAsync(user.Id))
             .FirstOrDefault(workspace => workspace.OrganizationId == organizationId)
             ?? activeWorkspace;
-    }
-
-    // Enseignant indépendant : son espace existe dès l'inscription (« Mes élèves et codes »), même sans classe
-    if (req.Role == UserRole.Teacher && req.TeachingContext == TeachingContext.Independent)
-        await spaces.PersonalSpaceAsync(user);
-
-    // Enseignant : une classe (ou un groupe) par niveau choisi pendant l'inscription
-    if (req.Role == UserRole.Teacher && req.InitialClasses is { Count: > 0 })
-    {
-        var isSchool = req.TeachingContext != TeachingContext.Institution;
-        foreach (var name in req.InitialClasses.Where(n => !string.IsNullOrWhiteSpace(n)).Distinct())
-        {
-            // Sous-système déduit du nom de la classe : seulement au Cameroun (lot B5)
-            var subSystem = !isSchool || !LearningContextRules.UsesCameroonSubSystems(user) ? (SchoolSubSystem?)null
-                : name.StartsWith("Form", StringComparison.OrdinalIgnoreCase) || name.EndsWith("Sixth", StringComparison.OrdinalIgnoreCase)
-                    ? SchoolSubSystem.Anglophone : SchoolSubSystem.Francophone;
-            await classrooms.CreateAsync(
-                user,
-                activeWorkspace.Id,
-                name,
-                isSchool ? name.Trim() : null,
-                subSystem);
-        }
     }
 
     await db.SaveChangesAsync();
@@ -372,6 +327,7 @@ app.MapSharingEndpoints();   // lot J3 : /me/history, /me/sharing
 app.MapSubscriptionEndpoints();
 app.MapAdminEndpoints();
 app.MapProfileEndpoints();
+app.MapRecommendationEndpoints();
 app.MapOrganizationEndpoints();
 app.MapStudentEndpoints();
 app.MapAccessCodeEndpoints();

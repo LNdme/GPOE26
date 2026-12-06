@@ -73,6 +73,9 @@ public record EditProfileRequest
     public LearningGoal? Goal { get; init; }
     /// <summary>Lot J3 : année de naissance facultative ; 0 l'efface.</summary>
     public int? BirthYear { get; init; }
+    public List<string>? RecommendationDocumentTypes { get; init; }
+    public List<string>? RecommendationInterests { get; init; }
+    public bool? RecommendationHistoryEnabled { get; init; }
 }
 
 /// <summary>
@@ -117,7 +120,10 @@ public record UserProfile(
     bool MustChangePassword = false,
     LearningContext? LearningContext = null,
     List<string>? Hats = null,
-    int? BirthYear = null
+    int? BirthYear = null,
+    List<string>? RecommendationDocumentTypes = null,
+    List<string>? RecommendationInterests = null,
+    bool RecommendationHistoryEnabled = false
 )
 {
     /// <summary>Peut gérer le contenu du site de l'établissement (administrateur ou éditeur).</summary>

@@ -11,6 +11,7 @@ namespace GPOE26.UI.Models;
 public enum CourseContentType { Text, Pdf }
 public enum CourseSectionType { Heading, Paragraph, Image }
 public enum CourseStatus { Draft, Published }
+public enum CourseSourceKind { Pdf, Photos, Link }
 
 public record CourseSummary(Guid Id, string Title, string Subject, string? Description, CourseContentType ContentType,
     DateTime CreatedAt, CourseStatus Status, List<Guid>? ClassroomIds, Guid OwnerId,
@@ -24,7 +25,7 @@ public record CourseFeedback(bool? Mine, int? Useful, int? NotUseful);
 public record CourseDetail(Guid Id, string Title, string Subject, string? Description, CourseContentType ContentType,
     string? ExtractedText, string? PdfPath, List<CourseSection>? Sections, DateTime CreatedAt, DateTime UpdatedAt,
     CourseStatus Status, List<Guid>? ClassroomIds, Guid OwnerId, string? StructuringStatus = null, string? SourceUrl = null,
-    List<Guid>? LibraryOrganizationIds = null, Guid? SourceCourseId = null)
+    List<Guid>? LibraryOrganizationIds = null, Guid? SourceCourseId = null, List<CourseSourceInfo>? Sources = null)
 {
     /// <summary>Contenu Markdown du cours, reconstitué à partir de ses sections.</summary>
     public string ToMarkdown()
@@ -50,6 +51,18 @@ public record CourseDetail(Guid Id, string Title, string Subject, string? Descri
         return sb.ToString();
     }
 }
+
+public record CourseSourceInfo(
+    Guid Id,
+    CourseSourceKind Kind,
+    string Title,
+    string? Identifier,
+    string? Url,
+    string? ExtractedText,
+    string? Content,
+    string? Attribution,
+    string? TranscriptionStatus,
+    DateTime ImportedAt);
 
 public record ShareCourseRequest(bool Publish, List<Guid> ClassroomIds);
 

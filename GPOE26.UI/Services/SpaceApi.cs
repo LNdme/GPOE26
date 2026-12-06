@@ -9,6 +9,7 @@ namespace GPOE26.UI.Services;
 public interface ISpaceApi
 {
     Task<ApiResult<List<MySpace>>> MineAsync();
+    Task<ApiResult<WorkspaceSummary>> CreateOrganizationWorkspaceAsync(string name, string? city);
     Task<ApiResult<SpaceOverview>> OverviewAsync(Guid id);
 
     Task<ApiResult<List<SchoolYear>>> YearsAsync(Guid id);
@@ -61,6 +62,8 @@ public class SpaceApi(IHttpClientFactory f, SessionState s) : ApiBase(f, s, ApiC
     }
 
     public Task<ApiResult<List<MySpace>>> MineAsync() => GetAsync<List<MySpace>>("/organizations/mine");
+    public Task<ApiResult<WorkspaceSummary>> CreateOrganizationWorkspaceAsync(string name, string? city) =>
+        PostAsync<WorkspaceSummary>("/workspaces/organization", new { name, city });
     public Task<ApiResult<SpaceOverview>> OverviewAsync(Guid id) => GetAsync<SpaceOverview>($"/organizations/{id}");
 
     public Task<ApiResult<List<SchoolYear>>> YearsAsync(Guid id) => GetAsync<List<SchoolYear>>($"/organizations/{id}/years");

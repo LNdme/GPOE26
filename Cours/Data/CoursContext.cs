@@ -7,6 +7,7 @@ namespace Cours.Data
     {
         public DbSet<Course> Courses => Set<Course>();
         public DbSet<CourseSection> CourseSections => Set<CourseSection>();
+        public DbSet<CourseSource> CourseSources => Set<CourseSource>();
         public DbSet<CourseLabSuggestion> LabSuggestions => Set<CourseLabSuggestion>();
         public DbSet<CourseFeedback> Feedback => Set<CourseFeedback>();
 
@@ -33,6 +34,17 @@ namespace Cours.Data
                       .WithOne(s => s.Course)
                       .HasForeignKey(s => s.CourseId)
                       .OnDelete(DeleteBehavior.Cascade);
+                entity.HasMany(c => c.Sources)
+                      .WithOne(s => s.Course)
+                      .HasForeignKey(s => s.CourseId)
+                      .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<CourseSource>(entity =>
+            {
+                entity.Property(source => source.Kind).HasConversion<string>();
+                entity.Property(source => source.Title).HasMaxLength(200);
+                entity.HasIndex(source => new { source.CourseId, source.ImportedAt });
             });
 
             modelBuilder.Entity<CourseLabSuggestion>(entity =>

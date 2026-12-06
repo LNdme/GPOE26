@@ -16,6 +16,7 @@ public interface IAccountApi
     Task<ApiResult<bool>> FirstPasswordAsync(string newPassword);
     Task<ApiResult<AuthResponse>> RegisterAsync(RegisterRequest request);
     Task<ApiResult<List<WorkspaceSummary>>> WorkspacesAsync();
+    Task<ApiResult<WorkspaceSummary>> CreateFamilyWorkspaceAsync();
     Task<ApiResult<AuthResponse>> SelectWorkspaceAsync(Guid workspaceId);
     Task<ApiResult<UserProfile>> MeAsync();
     Task<ApiResult<UserProfile>> UpdateProfileAsync(EditProfileRequest request);
@@ -92,11 +93,16 @@ public interface ICourseApi
     Task<ApiResult<List<CourseSummary>>> MineAsync();
     Task<ApiResult<List<CourseSummary>>> SharedWithMeAsync();
     Task<ApiResult<CourseDetail>> GetAsync(Guid id);
+    Task<string?> SourcePdfAsync(Guid id, Guid sourceId);
+    Task<string?> CourseImageAsync(Guid id, Guid folderId, string file);
     Task<ApiResult<CourseSummary>> ShareAsync(Guid id, bool publish, List<Guid> classroomIds);
     Task<ApiResult<CourseDetail>> CreateAsync(CourseInput course);
     Task<ApiResult<bool>> UpdateAsync(Guid id, CourseInput course);
     Task<ApiResult<bool>> DeleteAsync(Guid id);
     Task<ApiResult<CourseDetail>> UploadPdfAsync(Guid id, ImageUpload pdf);
+    Task<ApiResult<CourseDetail>> AddPdfSourceAsync(Guid id, ImageUpload pdf);
+    Task<ApiResult<CourseDetail>> AddLinkSourceAsync(Guid id, string url);
+    Task<ApiResult<CourseDetail>> AddPhotoSourceAsync(Guid id, IEnumerable<ImageUpload> photos);
     Task<ApiResult<CourseDetail>> RestructureAsync(Guid id);
     Task<ApiResult<CourseDetail>> ImportLinkAsync(string url);
     Task<ApiResult<CourseDetail>> ImportPhotosAsync(IEnumerable<ImageUpload> photos);
@@ -215,6 +221,8 @@ public class AccountApi(IHttpClientFactory f, SessionState s) : ApiBase(f, s, Ap
     public Task<ApiResult<AuthResponse>> RegisterAsync(RegisterRequest request) => PostAsync<AuthResponse>("/auth/register", request);
     public Task<ApiResult<List<WorkspaceSummary>>> WorkspacesAsync() =>
         GetAsync<List<WorkspaceSummary>>("/workspaces/mine");
+    public Task<ApiResult<WorkspaceSummary>> CreateFamilyWorkspaceAsync() =>
+        PostAsync<WorkspaceSummary>("/workspaces/family");
     public Task<ApiResult<AuthResponse>> SelectWorkspaceAsync(Guid workspaceId) =>
         PostAsync<AuthResponse>($"/workspaces/{workspaceId}/select");
     public Task<ApiResult<UserProfile>> MeAsync() => GetAsync<UserProfile>("/auth/me");
@@ -289,12 +297,20 @@ public class CourseApi(IHttpClientFactory f, SessionState s) : ApiBase(f, s, Api
     public Task<ApiResult<List<CourseSummary>>> MineAsync() => GetAsync<List<CourseSummary>>("/cours");
     public Task<ApiResult<List<CourseSummary>>> SharedWithMeAsync() => GetAsync<List<CourseSummary>>("/cours/shared");
     public Task<ApiResult<CourseDetail>> GetAsync(Guid id) => GetAsync<CourseDetail>($"/cours/{id}");
+    public Task<string?> SourcePdfAsync(Guid id, Guid sourceId) =>
+        DataUrlAsync($"/cours/{id}/sources/{sourceId}/file");
+    public Task<string?> CourseImageAsync(Guid id, Guid folderId, string file) =>
+        DataUrlAsync($"/cours/{id}/images/{folderId}/{Uri.EscapeDataString(file)}");
     public Task<ApiResult<CourseSummary>> ShareAsync(Guid id, bool publish, List<Guid> classroomIds) =>
         PutAsync<CourseSummary>($"/cours/{id}/sharing", new ShareCourseRequest(publish, classroomIds));
     public Task<ApiResult<CourseDetail>> CreateAsync(CourseInput course) => PostAsync<CourseDetail>("/cours", course);
     public Task<ApiResult<bool>> UpdateAsync(Guid id, CourseInput course) => PutAsync<bool>($"/cours/{id}", course);
     public Task<ApiResult<bool>> DeleteAsync(Guid id) => DeleteAsync<bool>($"/cours/{id}");
     public Task<ApiResult<CourseDetail>> UploadPdfAsync(Guid id, ImageUpload pdf) => UploadAsync<CourseDetail>($"/cours/{id}/upload", pdf);
+    public Task<ApiResult<CourseDetail>> AddPdfSourceAsync(Guid id, ImageUpload pdf) => UploadAsync<CourseDetail>($"/cours/{id}/sources/pdf", pdf);
+    public Task<ApiResult<CourseDetail>> AddLinkSourceAsync(Guid id, string url) => PostAsync<CourseDetail>($"/cours/{id}/sources/link", new { url });
+    public Task<ApiResult<CourseDetail>> AddPhotoSourceAsync(Guid id, IEnumerable<ImageUpload> photos) =>
+        UploadManyAsync<CourseDetail>($"/cours/{id}/sources/photos", photos);
     public Task<ApiResult<CourseDetail>> RestructureAsync(Guid id) => PostAsync<CourseDetail>($"/cours/{id}/restructure");
     public Task<ApiResult<CourseDetail>> ImportLinkAsync(string url) => PostAsync<CourseDetail>("/cours/import-link", new { url });
     public Task<ApiResult<CourseDetail>> ImportPhotosAsync(IEnumerable<ImageUpload> photos) => UploadManyAsync<CourseDetail>("/cours/import-photos", photos);

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text;
 using GPOE26.ApiService.Data;
+using GPOE26.ApiService.Explorer;
 using GPOE26.ApiService.Model;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -17,6 +18,21 @@ var lyceeConnStr = builder.Configuration.GetConnectionString("LyceeDB")
 builder.Services.AddDbContext<ApiServiceContext>(options =>
     options.UseNpgsql(lyceeConnStr));
 
+builder.Services.Configure<ArxivExplorerOptions>(builder.Configuration.GetSection("ArxivExplorer"));
+builder.Services.AddHttpClient<ArxivExplorerService>(client =>
+{
+    client.BaseAddress = new Uri("https://export.arxiv.org/");
+    client.Timeout = TimeSpan.FromSeconds(30);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("GPOE26-Explorer/1.0");
+});
+builder.Services.AddHttpClient<IArxivRanker, HostedArxivRanker>(client =>
+    client.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddHttpClient<ArxivRecommendationContextClient>(client =>
+{
+    if (Uri.TryCreate(builder.Configuration["Services:User"], UriKind.Absolute, out var userEndpoint))
+        client.BaseAddress = userEndpoint;
+    client.Timeout = TimeSpan.FromSeconds(5);
+});
 
 // âœ… AJOUT: Configuration CORS
 builder.Services.AddCors(options =>
@@ -205,6 +221,43 @@ var activities = app.MapGroup("/api/activities");
 var hierarchy = app.MapGroup("/api/hierarchy");
 var contacts = app.MapGroup("/api/contact");
 var plans = app.MapGroup("/api/plans");
+var explorer = app.MapGroup("/api/explore").RequireAuthorization();
+
+explorer.MapPost("/search", async Task<IResult> (
+    ArxivSearchRequest request,
+    ArxivExplorerService service,
+    ArxivRecommendationContextClient recommendationContext,
+    HttpContext httpContext,
+    CancellationToken cancellationToken) =>
+{
+    try
+    {
+        var bearerToken = httpContext.Request.Headers.Authorization
+            .ToString()
+            .Split(' ', 2, StringSplitOptions.RemoveEmptyEntries)
+            .ElementAtOrDefault(1);
+        var context = string.Equals(request.Mode, "recommended", StringComparison.OrdinalIgnoreCase)
+            ? await recommendationContext.GetAsync(bearerToken, request.UseHistory, cancellationToken)
+            : new ArxivRecommendationContextResult(null, null);
+        return Results.Ok(await service.SearchAsync(request, context.Context, context.Error, cancellationToken));
+    }
+    catch (ArgumentException ex)
+    {
+        return Results.BadRequest(new { message = ex.Message });
+    }
+    catch (HttpRequestException)
+    {
+        return Results.Problem("Le catalogue arXiv est momentanément indisponible.", statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+    catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+    {
+        return Results.Problem("La recherche arXiv a dépassé le délai autorisé.", statusCode: StatusCodes.Status504GatewayTimeout);
+    }
+    catch (System.Xml.XmlException)
+    {
+        return Results.Problem("Le catalogue arXiv a renvoyé une réponse invalide.", statusCode: StatusCodes.Status502BadGateway);
+    }
+});
 
 // FORMULES D'ABONNEMENT (lecture seule : ce service n'a pas d'authentification)
 plans.MapGet("", async (ApiServiceContext db) =>
