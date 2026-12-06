@@ -27,6 +27,12 @@ builder.Services.AddHttpClient<ArxivExplorerService>(client =>
 });
 builder.Services.AddHttpClient<IArxivRanker, HostedArxivRanker>(client =>
     client.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddHttpClient<ArxivRecommendationContextClient>(client =>
+{
+    if (Uri.TryCreate(builder.Configuration["Services:User"], UriKind.Absolute, out var userEndpoint))
+        client.BaseAddress = userEndpoint;
+    client.Timeout = TimeSpan.FromSeconds(5);
+});
 
 // âœ… AJOUT: Configuration CORS
 builder.Services.AddCors(options =>
@@ -220,11 +226,20 @@ var explorer = app.MapGroup("/api/explore").RequireAuthorization();
 explorer.MapPost("/search", async Task<IResult> (
     ArxivSearchRequest request,
     ArxivExplorerService service,
+    ArxivRecommendationContextClient recommendationContext,
+    HttpContext httpContext,
     CancellationToken cancellationToken) =>
 {
     try
     {
-        return Results.Ok(await service.SearchAsync(request, cancellationToken));
+        var bearerToken = httpContext.Request.Headers.Authorization
+            .ToString()
+            .Split(' ', 2, StringSplitOptions.RemoveEmptyEntries)
+            .ElementAtOrDefault(1);
+        var context = string.Equals(request.Mode, "recommended", StringComparison.OrdinalIgnoreCase)
+            ? await recommendationContext.GetAsync(bearerToken, request.UseHistory, cancellationToken)
+            : new ArxivRecommendationContextResult(null, null);
+        return Results.Ok(await service.SearchAsync(request, context.Context, context.Error, cancellationToken));
     }
     catch (ArgumentException ex)
     {

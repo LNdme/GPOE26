@@ -327,6 +327,7 @@ app.MapSharingEndpoints();   // lot J3 : /me/history, /me/sharing
 app.MapSubscriptionEndpoints();
 app.MapAdminEndpoints();
 app.MapProfileEndpoints();
+app.MapRecommendationEndpoints();
 app.MapOrganizationEndpoints();
 app.MapStudentEndpoints();
 app.MapAccessCodeEndpoints();

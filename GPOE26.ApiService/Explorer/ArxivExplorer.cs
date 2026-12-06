@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -22,7 +23,28 @@ public sealed record ArxivRankRequest(
     IReadOnlyList<string> Subjects,
     bool UseHistory,
     IReadOnlyList<string> History,
-    IReadOnlyList<ArxivPaper> Papers);
+    IReadOnlyList<ArxivPaper> Papers,
+    string? LevelBand = null,
+    IReadOnlyList<string>? DocumentTypes = null,
+    IReadOnlyList<string>? Interests = null,
+    IReadOnlyList<ArxivRecommendationInteraction>? Interactions = null);
+
+public sealed record ArxivRecommendationInteraction(
+    string Catalog,
+    string ItemId,
+    string Action,
+    string? Feedback);
+
+public sealed record ArxivRecommendationContext(
+    string? Level,
+    string? LevelBand,
+    string? Goal,
+    IReadOnlyList<string> Subjects,
+    IReadOnlyList<string> DocumentTypes,
+    IReadOnlyList<string> Interests,
+    IReadOnlyList<ArxivRecommendationInteraction> Interactions);
+
+public sealed record ArxivRecommendationContextResult(ArxivRecommendationContext? Context, string? Error);
 
 public sealed record ArxivRankedPaper(string Id, string Reason);
 public sealed record ArxivRankResult(IReadOnlyList<ArxivRankedPaper>? Papers, string? Error);
@@ -69,8 +91,22 @@ public sealed class HostedArxivRanker(HttpClient client, IOptions<ArxivExplorerO
 
         var safeRequest = request with
         {
-            History = request.UseHistory ? request.History.Take(20).ToArray() : [],
-            Subjects = request.Subjects.Take(20).ToArray(),
+            // Legacy string history can contain arbitrary user text, including tutor conversation text.
+            History = [],
+            Subjects = SafeValues(request.Subjects, 20, 80),
+            DocumentTypes = SafeValues(request.DocumentTypes ?? [], 12, 32),
+            Interests = SafeValues(request.Interests ?? [], 12, 80),
+            Interactions = request.UseHistory
+                ? (request.Interactions ?? [])
+                    .Where(interaction => interaction.Catalog == "Arxiv"
+                        && interaction.ItemId.Length is > 0 and <= 128
+                        && !interaction.ItemId.Any(char.IsControl)
+                        && !interaction.ItemId.Any(char.IsWhiteSpace)
+                        && interaction.Action is "Viewed" or "Saved" or "Unsaved" or "Feedback"
+                        && (interaction.Feedback is null || interaction.Feedback is "Relevant" or "NotRelevant" or "MoreLikeThis" or "LessLikeThis"))
+                    .Take(20)
+                    .ToArray()
+                : [],
             Papers = request.Papers.Take(50).ToArray()
         };
 
@@ -97,6 +133,55 @@ public sealed class HostedArxivRanker(HttpClient client, IOptions<ArxivExplorerO
             return new ArxivRankResult(null, "La réponse du service de classement est invalide.");
         }
     }
+
+    private static IReadOnlyList<string> SafeValues(IEnumerable<string> values, int maxItems, int maxLength) =>
+        values.Where(value => !string.IsNullOrWhiteSpace(value))
+            .Select(value => value.Trim())
+            .Where(value => value.Length <= maxLength)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(maxItems)
+            .ToArray();
+}
+
+public sealed class ArxivRecommendationContextClient(HttpClient client)
+{
+    public async Task<ArxivRecommendationContextResult> GetAsync(
+        string? bearerToken,
+        bool includeHistory,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(bearerToken) || client.BaseAddress is null)
+            return new ArxivRecommendationContextResult(null, "Le profil de recommandation est indisponible; affichage chronologique.");
+
+        using var request = new HttpRequestMessage(
+            HttpMethod.Get,
+            $"auth/me/recommendations/context?includeHistory={includeHistory.ToString().ToLowerInvariant()}");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearerToken);
+
+        try
+        {
+            using var response = await client.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+                return new ArxivRecommendationContextResult(null, "Le profil de recommandation est indisponible; affichage chronologique.");
+
+            var context = await response.Content.ReadFromJsonAsync<ArxivRecommendationContext>(cancellationToken);
+            return context is null
+                ? new ArxivRecommendationContextResult(null, "Le profil de recommandation est invalide; affichage chronologique.")
+                : new ArxivRecommendationContextResult(context, null);
+        }
+        catch (HttpRequestException)
+        {
+            return new ArxivRecommendationContextResult(null, "Le profil de recommandation est indisponible; affichage chronologique.");
+        }
+        catch (JsonException)
+        {
+            return new ArxivRecommendationContextResult(null, "Le profil de recommandation est invalide; affichage chronologique.");
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return new ArxivRecommendationContextResult(null, "Le profil de recommandation a dépassé le délai autorisé; affichage chronologique.");
+        }
+    }
 }
 
 public sealed class ArxivExplorerService(HttpClient client, IArxivRanker ranker)
@@ -104,7 +189,11 @@ public sealed class ArxivExplorerService(HttpClient client, IArxivRanker ranker)
     private static readonly XNamespace Atom = "http://www.w3.org/2005/Atom";
     private static readonly Regex VersionSuffix = new(@"v\d+$", RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
-    public async Task<ArxivSearchResult> SearchAsync(ArxivSearchRequest request, CancellationToken cancellationToken)
+    public async Task<ArxivSearchResult> SearchAsync(
+        ArxivSearchRequest request,
+        ArxivRecommendationContext? context,
+        string? contextError,
+        CancellationToken cancellationToken)
     {
         var query = request.Query.Trim();
         if (query.Length is 0 or > 200)
@@ -125,14 +214,23 @@ public sealed class ArxivExplorerService(HttpClient client, IArxivRanker ranker)
             return new ArxivSearchResult(papers, "latest", null,
                 papers.ToDictionary(paper => paper.Id, _ => "Tri chronologique par date de publication."));
 
+        if (context is null)
+            return new ArxivSearchResult(papers, "latest",
+                contextError ?? "Le profil de recommandation est indisponible; affichage chronologique.",
+                papers.ToDictionary(paper => paper.Id, _ => "Affiché par date de publication; profil indisponible."));
+
         var rankResult = await ranker.RankAsync(new ArxivRankRequest(
             query,
-            request.Level,
-            request.Goal,
-            request.Subjects ?? [],
+            context.Level,
+            context.Goal,
+            context.Subjects,
             request.UseHistory,
-            request.UseHistory ? request.History ?? [] : [],
-            papers), cancellationToken);
+            [],
+            papers,
+            context.LevelBand,
+            context.DocumentTypes,
+            context.Interests,
+            request.UseHistory ? context.Interactions : []), cancellationToken);
 
         if (rankResult.Papers is not { Count: > 0 } ranked)
             return new ArxivSearchResult(papers, "latest",

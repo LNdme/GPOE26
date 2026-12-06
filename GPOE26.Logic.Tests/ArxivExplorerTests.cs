@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using GPOE26.ApiService.Explorer;
+using Microsoft.Extensions.Options;
 
 namespace GPOE26.Logic.Tests;
 
@@ -16,7 +18,7 @@ public class ArxivExplorerTests
             BaseAddress = new Uri("https://export.arxiv.org/")
         }, ranker);
 
-        var result = await service.SearchAsync(Request("latest"), CancellationToken.None);
+        var result = await service.SearchAsync(Request("latest"), null, null, CancellationToken.None);
 
         Assert.Equal("latest", result.Mode);
         Assert.Equal(["2401.00002", "2401.00001"], result.Papers.Select(paper => paper.Id));
@@ -29,7 +31,7 @@ public class ArxivExplorerTests
     }
 
     [Fact]
-    public async Task Personalized_search_sends_history_only_after_opt_in_and_filters_ranker_ids()
+    public async Task Personalized_search_uses_profile_signals_and_never_forwards_free_form_history()
     {
         var ranker = new RecordingRanker
         {
@@ -39,12 +41,19 @@ public class ArxivExplorerTests
         };
         var service = CreateService(ranker);
 
+        var context = RecommendationContext();
         var withoutOptIn = await service.SearchAsync(Request("recommended") with
         {
             UseHistory = false,
-            History = ["private previous search"]
-        }, CancellationToken.None);
+            History = ["private tutor conversation text"]
+        }, context, null, CancellationToken.None);
         Assert.Empty(ranker.LastRequest!.History);
+        Assert.Empty(ranker.LastRequest.Interactions!);
+        Assert.Equal("Higher", ranker.LastRequest.Level);
+        Assert.Equal("Higher", ranker.LastRequest.LevelBand);
+        Assert.Equal(["article", "memoir"], ranker.LastRequest.DocumentTypes);
+        Assert.Equal(["quantum physics"], ranker.LastRequest.Interests);
+        Assert.Equal(["physics"], ranker.LastRequest.Subjects);
         Assert.Equal(2, withoutOptIn.Papers.Count);
         Assert.Equal("2401.00001", withoutOptIn.Papers[0].Id);
         Assert.DoesNotContain(withoutOptIn.Papers, paper => paper.Id == "invented-id");
@@ -52,9 +61,11 @@ public class ArxivExplorerTests
         await service.SearchAsync(Request("recommended") with
         {
             UseHistory = true,
-            History = ["opened arXiv:2401.00001"]
-        }, CancellationToken.None);
-        Assert.Equal(["opened arXiv:2401.00001"], ranker.LastRequest!.History);
+            History = ["private tutor conversation text"]
+        }, context, null, CancellationToken.None);
+        Assert.Empty(ranker.LastRequest!.History);
+        Assert.Equal([new ArxivRecommendationInteraction("Arxiv", "2401.00001", "Viewed", null)],
+            ranker.LastRequest.Interactions);
     }
 
     [Fact]
@@ -66,7 +77,7 @@ public class ArxivExplorerTests
         };
         var service = CreateService(ranker);
 
-        var result = await service.SearchAsync(Request("recommended"), CancellationToken.None);
+        var result = await service.SearchAsync(Request("recommended"), RecommendationContext(), null, CancellationToken.None);
 
         Assert.Equal("latest", result.Mode);
         Assert.Equal(["2401.00002", "2401.00001"], result.Papers.Select(paper => paper.Id));
@@ -79,9 +90,75 @@ public class ArxivExplorerTests
         var service = CreateService(new RecordingRanker());
 
         await Assert.ThrowsAsync<ArgumentException>(() =>
-            service.SearchAsync(Request("latest") with { Query = " " }, CancellationToken.None));
+            service.SearchAsync(Request("latest") with { Query = " " }, null, null, CancellationToken.None));
         await Assert.ThrowsAsync<ArgumentException>(() =>
-            service.SearchAsync(Request("latest") with { Query = new string('x', 201) }, CancellationToken.None));
+            service.SearchAsync(Request("latest") with { Query = new string('x', 201) }, null, null, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Recommended_search_without_authoritative_profile_falls_back_to_latest()
+    {
+        var ranker = new RecordingRanker();
+        var service = CreateService(ranker);
+
+        var result = await service.SearchAsync(
+            Request("recommended"),
+            null,
+            "Le profil de recommandation est indisponible; affichage chronologique.",
+            CancellationToken.None);
+
+        Assert.Equal("latest", result.Mode);
+        Assert.Equal("Le profil de recommandation est indisponible; affichage chronologique.", result.Notice);
+        Assert.Equal(0, ranker.CallCount);
+    }
+
+    [Fact]
+    public async Task Hosted_ranker_never_receives_legacy_free_form_history()
+    {
+        var handler = new CapturingHandler();
+        var ranker = new HostedArxivRanker(
+            new HttpClient(handler),
+            Options.Create(new ArxivExplorerOptions
+            {
+                RankerHostedByGpoe = true,
+                RankerLicenseVerified = true,
+                RankerEndpoint = "https://ranker.example.test/rank"
+            }));
+
+        await ranker.RankAsync(new ArxivRankRequest(
+            "quantum physics",
+            "Higher",
+            "Curiosity",
+            ["physics"],
+            true,
+            ["private tutor conversation text"],
+            [],
+            "Higher",
+            ["article"],
+            ["quantum physics"],
+            [new ArxivRecommendationInteraction("Arxiv", "2401.00001", "Viewed", null)]), CancellationToken.None);
+
+        using var document = JsonDocument.Parse(handler.Body!);
+        Assert.Empty(document.RootElement.GetProperty("history").EnumerateArray());
+        Assert.DoesNotContain("private tutor conversation text", handler.Body, StringComparison.Ordinal);
+        Assert.Contains("2401.00001", handler.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Context_client_forwards_the_auth_token_and_current_consent_choice()
+    {
+        var handler = new ContextHandler();
+        var provider = new ArxivRecommendationContextClient(new HttpClient(handler)
+        {
+            BaseAddress = new Uri("https://user.example.test/")
+        });
+
+        var result = await provider.GetAsync("verified-token", true, CancellationToken.None);
+
+        Assert.NotNull(result.Context);
+        Assert.Equal("Bearer", handler.AuthorizationScheme);
+        Assert.Equal("verified-token", handler.AuthorizationParameter);
+        Assert.Contains("includeHistory=true", handler.RequestUri);
     }
 
     private static ArxivExplorerService CreateService(IArxivRanker ranker) =>
@@ -92,6 +169,10 @@ public class ArxivExplorerTests
 
     private static ArxivSearchRequest Request(string mode) =>
         new("quantum physics", mode, "Higher", "Curiosity", ["physics"], false, []);
+
+    private static ArxivRecommendationContext RecommendationContext() =>
+        new("Higher", "Higher", "Curiosity", ["physics"], ["article", "memoir"], ["quantum physics"],
+            [new ArxivRecommendationInteraction("Arxiv", "2401.00001", "Viewed", null)]);
 
     private sealed class RecordingRanker : IArxivRanker
     {
@@ -147,5 +228,40 @@ public class ArxivExplorerTests
               </entry>
             </feed>
             """;
+    }
+
+    private sealed class CapturingHandler : HttpMessageHandler
+    {
+        public string? Body { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Body = await request.Content!.ReadAsStringAsync(cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("[]", Encoding.UTF8, "application/json")
+            };
+        }
+    }
+
+    private sealed class ContextHandler : HttpMessageHandler
+    {
+        public string? AuthorizationScheme { get; private set; }
+        public string? AuthorizationParameter { get; private set; }
+        public string? RequestUri { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            AuthorizationScheme = request.Headers.Authorization?.Scheme;
+            AuthorizationParameter = request.Headers.Authorization?.Parameter;
+            RequestUri = request.RequestUri?.ToString();
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    """{"level":"Higher","levelBand":"Higher","goal":"Curiosity","subjects":[],"documentTypes":[],"interests":[],"interactions":[]}""",
+                    Encoding.UTF8,
+                    "application/json")
+            });
+        }
     }
 }

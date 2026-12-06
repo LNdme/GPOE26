@@ -23,3 +23,14 @@ public sealed record ExplorerSearchResult(
     string Mode,
     string? Notice,
     IReadOnlyDictionary<string, string> Reasons);
+
+public enum RecommendationCatalog { Arxiv }
+public enum RecommendationAction { Viewed, Saved, Unsaved, Feedback }
+public enum RecommendationFeedback { Relevant, NotRelevant, MoreLikeThis, LessLikeThis }
+
+public sealed record RecordRecommendationInteractionRequest(
+    RecommendationCatalog Catalog,
+    string ItemId,
+    RecommendationAction Action,
+    RecommendationFeedback? Feedback,
+    bool UseHistory);
