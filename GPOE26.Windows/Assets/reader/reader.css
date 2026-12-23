@@ -185,3 +185,61 @@ details.solution > summary { color: var(--good); }
 .row.plan.course { border-left: 3px solid var(--accent); }
 .bar { display: block; height: 5px; background: var(--line); border-radius: 999px; overflow: hidden; margin-top: 4px; }
 .bar i { display: block; height: 100%; background: var(--accent); }
+
+/* ── Découverte d'articles, lecteur PDF et bibliothèque hors connexion ──────── */
+.btn.danger { color: var(--low); border-color: color-mix(in srgb, var(--low) 45%, var(--line)); }
+.btn.danger:hover { background: color-mix(in srgb, var(--low) 12%, transparent); }
+
+.discover-bar { display: grid; gap: 10px; margin: 0 0 16px; }
+.search-row { display: flex; gap: 8px; }
+.search-input {
+  flex: 1; min-width: 0; font: inherit; color: var(--fg); background: var(--bubble);
+  border: 1px solid var(--line); border-radius: 999px; padding: 8px 14px; outline: none;
+}
+.search-input:focus { border-color: var(--accent); background: var(--bg); }
+.pill-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.pill-tab {
+  font: 600 0.88em var(--sans); color: var(--muted); background: var(--bubble);
+  border: 1px solid var(--line); border-radius: 999px; padding: 5px 13px; cursor: pointer;
+}
+.pill-tab.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+
+.paper-card { display: grid; gap: 7px; }
+.paper-kicker { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.82em; color: var(--muted); }
+.paper-title {
+  font-family: "Fraunces", Georgia, serif; font-size: 1.24em; font-weight: 600;
+  line-height: 1.28; color: var(--fg); text-decoration: none; cursor: pointer;
+}
+.paper-title:hover { color: var(--accent); }
+.paper-authors { margin: 0; color: var(--muted); font-size: 0.88em; }
+.paper-snippet { margin: 0; color: var(--fg); font-size: 0.94em; line-height: 1.56; }
+.paper-thumb { display: block; margin-top: 4px; padding: 10px; border-radius: 10px; background: var(--bubble); border: 1px solid var(--line); text-align: center; cursor: pointer; }
+.paper-thumb img { max-height: 240px; object-fit: contain; background: #fff; border: 0; }
+
+.badge-ok, .badge-sync, .badge-local {
+  font-size: 0.84em; font-weight: 600; border-radius: 999px; padding: 1px 8px;
+}
+.badge-ok { color: var(--good); border: 1px solid var(--good); }
+.badge-sync { color: var(--mid); border: 1px solid var(--mid); }
+.badge-local { color: var(--accent); border: 1px solid var(--accent); }
+
+.article-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 0 0 16px; }
+.paper-detail h1 { font-family: "Fraunces", Georgia, serif; font-size: 1.65em; line-height: 1.2; margin: 8px 0; }
+.paper-figure { margin: 14px 0; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bubble); text-align: center; }
+.paper-figure img { max-height: 360px; object-fit: contain; background: #fff; border: 0; }
+.paper-section { margin-top: 18px; }
+.paper-abstract { font-family: "Source Serif 4", Georgia, serif; font-size: 1.06em; line-height: 1.72; }
+.pdf-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.pdf-frame { width: 100%; height: 72vh; min-height: 460px; border: 1px solid var(--line); border-radius: 12px; background: var(--bubble); }
+.pdf-frame.dark-invert { filter: invert(.90) hue-rotate(180deg) contrast(.95); background: #fff; }
+
+.offline-stats { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 16px; }
+.stat-pill {
+  display: inline-flex; align-items: baseline; gap: 6px; padding: 6px 12px;
+  border-radius: 10px; background: var(--bubble); border: 1px solid var(--line);
+}
+.stat-pill strong { font-size: 1.05em; color: var(--fg); }
+.stat-pill span { font-size: 0.86em; color: var(--muted); }
+.offline-card { display: grid; gap: 4px; }
+.offline-title { font-size: 1.04em; color: var(--fg); }
+

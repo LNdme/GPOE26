@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using GPOE26.UI.Services.Offline;
 using Microsoft.Data.Sqlite;
 
 namespace GPOE26.Desktop.Services;
@@ -9,11 +10,11 @@ public sealed record StoredValue<T>(T Value, DateTime SavedAt);
 
 /// <summary>
 /// Mémoire locale de l'application : une base SQLite dans %LOCALAPPDATA%\GPOE26.
-/// - <c>cache</c> : la dernière réponse reçue de chaque API (cours, discussions…), par utilisateur,
-///   pour relire son travail hors connexion. Deux élèves sur le même poste ne voient jamais les données de l'autre.
+/// - <c>cache</c> : la dernière réponse reçue de chaque API (cours, discussions, articles…), par utilisateur,
+///   pour relire son travail hors connexion. Deux comptes sur le même poste ne voient jamais les données de l'autre.
 /// - <c>settings</c> : réglages de l'application (disposition des panneaux, modèle choisi, session chiffrée).
 /// </summary>
-public sealed class LocalStore
+public sealed class LocalStore : IOfflineKeyValueStore
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -31,7 +32,7 @@ public sealed class LocalStore
         _connectionString = new SqliteConnectionStringBuilder { DataSource = Path.Combine(Folder, "gpoe26.db") }.ToString();
     }
 
-    /// <summary>Dossier de données de l'application (base locale, pages de lecture).</summary>
+    /// <summary>Dossier de données de l'application (base locale, pages de lecture, fichiers hors connexion).</summary>
     public string Folder { get; }
 
     public async Task<StoredValue<T>?> GetAsync<T>(Guid userId, string key)
@@ -68,6 +69,51 @@ public sealed class LocalStore
         cmd.Parameters.AddWithValue("$t", DateTime.UtcNow.ToString("O"));
         await cmd.ExecuteNonQueryAsync();
     }
+
+    public async Task DeleteAsync(Guid userId, string key)
+    {
+        await using var db = await OpenAsync();
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = "DELETE FROM cache WHERE user_id = $u AND key = $k";
+        cmd.Parameters.AddWithValue("$u", userId.ToString());
+        cmd.Parameters.AddWithValue("$k", key);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task<IReadOnlyList<string>> ListKeysByPrefixAsync(Guid userId, string prefix)
+    {
+        await using var db = await OpenAsync();
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT key FROM cache WHERE user_id = $u AND key LIKE $p ESCAPE '\\'";
+        cmd.Parameters.AddWithValue("$u", userId.ToString());
+        cmd.Parameters.AddWithValue("$p", EscapeLike(prefix) + "%");
+        var list = new List<string>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync()) list.Add(reader.GetString(0));
+        return list;
+    }
+
+    public async Task DeleteByPrefixAsync(Guid userId, string prefix)
+    {
+        await using var db = await OpenAsync();
+        await using var cmd = db.CreateCommand();
+        cmd.CommandText = "DELETE FROM cache WHERE user_id = $u AND key LIKE $p ESCAPE '\\'";
+        cmd.Parameters.AddWithValue("$u", userId.ToString());
+        cmd.Parameters.AddWithValue("$p", EscapeLike(prefix) + "%");
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    async Task<OfflineRecord<T>?> IOfflineKeyValueStore.GetRecordAsync<T>(Guid userId, string key)
+    {
+        var found = await GetAsync<T>(userId, key);
+        return found is null ? null : new OfflineRecord<T>(found.Value, found.SavedAt);
+    }
+
+    Task IOfflineKeyValueStore.PutRecordAsync<T>(Guid userId, string key, T value) => PutAsync(userId, key, value);
+    Task IOfflineKeyValueStore.DeleteRecordAsync(Guid userId, string key) => DeleteAsync(userId, key);
+
+    private static string EscapeLike(string value) =>
+        value.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
 
     /// <summary>Efface toute la copie locale d'un utilisateur (« Oublier ce poste »).</summary>
     public async Task ClearUserAsync(Guid userId)

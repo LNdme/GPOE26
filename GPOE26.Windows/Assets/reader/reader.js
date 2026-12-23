@@ -44,8 +44,22 @@
     if (!target) return;
     e.preventDefault();
     e.stopPropagation();
+    if (target.dataset.action === "toggle-pdf-dark") {
+      document.querySelectorAll(".pdf-frame").forEach((f) => f.classList.toggle("dark-invert"));
+      target.classList.toggle("primary");
+      return;
+    }
     const scope = target.closest("[data-form]") || document;
     post({ type: "action", action: target.dataset.action, value: target.dataset.value ?? null, values: collect(scope) });
+  }, true);
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    const input = e.target.closest("input[data-submit-action]");
+    if (!input) return;
+    e.preventDefault();
+    const scope = input.closest("[data-form]") || document;
+    post({ type: "action", action: input.dataset.submitAction, value: input.value ?? null, values: collect(scope) });
   }, true);
 
   // Liens : jamais de navigation dans la page de lecture ; les adresses web s'ouvrent dans le navigateur.
