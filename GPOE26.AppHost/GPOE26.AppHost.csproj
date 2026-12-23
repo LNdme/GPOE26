@@ -27,6 +27,7 @@
 		<PackageReference Include="CommunityToolkit.Aspire.Hosting.PostgreSQL.Extensions" Version="13.6.1" />
 		<PackageReference Include="Npgsql" Version="10.0.3" />
 		<PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
+		<PackageReference Include="YamlDotNet" Version="18.1.2" />
 	</ItemGroup>
 
 </Project>

@@ -106,11 +106,11 @@ public class PdfStructuringService(ILogger<PdfStructuringService> logger)
 
             foreach (var image in page.GetImages())
             {
-                if (image.Bounds.Width < MinImageSize || image.Bounds.Height < MinImageSize) continue;
+                if (image.BoundingBox.Width < MinImageSize || image.BoundingBox.Height < MinImageSize) continue;
                 var data = ReadImage(image, rendered, page, out var extension, out var captured);
                 if (data is null) continue;
-                figures.Add((image.Bounds, data, extension, captured));
-                regions.Add(image.Bounds);
+                figures.Add((image.BoundingBox, data, extension, captured));
+                regions.Add(image.BoundingBox);
             }
 
             // Les équations déjà lues ne sont pas des légendes : le schéma voisin ne doit pas les avaler
@@ -277,7 +277,7 @@ public class PdfStructuringService(ILogger<PdfStructuringService> logger)
         PdfFormulaBuilder.InlineLine(line.Words.SelectMany(w => w.Letters).Select(ToGlyph).ToList());
 
     private static PdfGlyph ToGlyph(Letter letter) => new(
-        letter.Value, letter.GlyphRectangle.Left, letter.GlyphRectangle.Right, letter.StartBaseLine.Y, letter.PointSize, letter.FontName ?? "");
+        letter.Value, letter.BoundingBox.Left, letter.BoundingBox.Right, letter.StartBaseLine.Y, letter.PointSize, letter.FontName ?? "");
 
     private static bool IsBold(Letter letter)
     {
@@ -301,9 +301,9 @@ public class PdfStructuringService(ILogger<PdfStructuringService> logger)
         {
             var host = words.Where(w => w != script && !absorbed.Contains(w)
                                      && Size(script) < Size(w) * 0.88
-                                     && script.BoundingBox.Left - hosts[w].Max(l => l.GlyphRectangle.Right) is > -3 and < 3
+                                     && script.BoundingBox.Left - hosts[w].Max(l => l.BoundingBox.Right) is > -3 and < 3
                                      && Math.Abs(script.Letters[0].StartBaseLine.Y - w.Letters[0].StartBaseLine.Y) <= Size(w) * 0.6)
-                .OrderBy(w => Math.Abs(script.BoundingBox.Left - hosts[w].Max(l => l.GlyphRectangle.Right)))
+                .OrderBy(w => Math.Abs(script.BoundingBox.Left - hosts[w].Max(l => l.BoundingBox.Right)))
                 .FirstOrDefault();
             if (host is null) continue;
             hosts[host].AddRange(script.Letters);
@@ -323,7 +323,7 @@ public class PdfStructuringService(ILogger<PdfStructuringService> logger)
         }
 
         return words.Where(w => !absorbed.Contains(w))
-            .Select(w => hosts[w].Count == w.Letters.Count ? w : new Word(hosts[w].OrderBy(l => l.GlyphRectangle.Left).ToList()))
+            .Select(w => hosts[w].Count == w.Letters.Count ? w : new Word(hosts[w].OrderBy(l => l.BoundingBox.Left).ToList()))
             .ToList();
     }
 
@@ -351,7 +351,7 @@ public class PdfStructuringService(ILogger<PdfStructuringService> logger)
 
         extension = "png";
         captured = true;
-        return rendered.Capture(image.Bounds);
+        return rendered.Capture(image.BoundingBox);
     }
 
     /// <summary>Tracés de la page, sans l'en-tête ni le pied de page, ni les doublons (un trait dessiné deux fois).</summary>
@@ -359,7 +359,7 @@ public class PdfStructuringService(ILogger<PdfStructuringService> logger)
     {
         var top = page.Height * 0.95;
         var bottom = page.Height * 0.08;
-        return page.ExperimentalAccess.Paths
+        return page.Paths
             .Where(p => !p.IsClipping && (p.IsFilled || p.IsStroked)) // les zones de découpage ne se voient pas : ce ne sont pas des dessins
             .Select(p => p.GetBoundingRectangle())
             .Where(r => r is not null)
@@ -385,8 +385,8 @@ public class PdfStructuringService(ILogger<PdfStructuringService> logger)
             var connected = rects.Any(o => o != r && (TouchesEnd(r, o) || (o.Width > 2 && o.Height > 2 && Near(r, o, 3))));
             if (connected) continue;
 
-            var inSpan = page.Letters.Where(l => (l.GlyphRectangle.Left + l.GlyphRectangle.Right) / 2 >= r.Left - 1
-                                               && (l.GlyphRectangle.Left + l.GlyphRectangle.Right) / 2 <= r.Right + 1).ToList();
+            var inSpan = page.Letters.Where(l => (l.BoundingBox.Left + l.BoundingBox.Right) / 2 >= r.Left - 1
+                                               && (l.BoundingBox.Left + l.BoundingBox.Right) / 2 <= r.Right + 1).ToList();
             var above = inSpan.Where(l => l.StartBaseLine.Y > y && l.StartBaseLine.Y - y <= FractionReach).ToList();
             var below = inSpan.Where(l => l.StartBaseLine.Y < y && y - l.StartBaseLine.Y <= FractionReach).ToList();
             if (above.Count == 0 || below.Count == 0) continue;

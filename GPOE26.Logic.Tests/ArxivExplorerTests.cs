@@ -228,9 +228,11 @@ public class ArxivExplorerTests
     private sealed class FeedHandler : HttpMessageHandler
     {
         public string? LastRequestUri { get; private set; }
+        public int CallCount { get; private set; }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            CallCount++;
             LastRequestUri = request.RequestUri?.ToString();
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
@@ -300,5 +302,29 @@ public class ArxivExplorerTests
                     "application/json")
             });
         }
+    }
+
+    [Fact]
+    public async Task SearchReusesCachedFeedWithinTtl()
+    {
+        var handler = new FeedHandler();
+        var client = new HttpClient(handler) { BaseAddress = new Uri("https://export.arxiv.org/") };
+        var cache = new ArxivFeedCache();
+        var service = new ArxivExplorerService(client, new RecordingRanker(), cache);
+
+        var first = await service.SearchAsync(new ArxivSearchRequest("waves", "latest", null, null, null, false, null, 20), null, null, CancellationToken.None);
+        var second = await service.SearchAsync(new ArxivSearchRequest("waves", "latest", null, null, null, false, null, 20), null, null, CancellationToken.None);
+
+        Assert.Equal(1, handler.CallCount);
+        Assert.Equal(first.Papers.Count, second.Papers.Count);
+    }
+
+    [Fact]
+    public void ExploreRateRuleProtectsSearchEndpoint()
+    {
+        var rule = GPOE26.ServiceDefaults.RateLimits.RateRules.Explore;
+        Assert.Contains(rule, GPOE26.ServiceDefaults.RateLimits.RateRules.All);
+        Assert.Matches(rule.Path, "/api/explore/search");
+        Assert.Equal("POST", rule.Method);
     }
 }

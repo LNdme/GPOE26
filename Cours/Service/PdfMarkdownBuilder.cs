@@ -83,7 +83,6 @@ public static partial class PdfMarkdownBuilder
         var sb = new StringBuilder();
 
         void Emit(string text) => sb.Append(text).Append("\n\n");
-        void EmitFigure(PdfFigureRef f) => Emit(FigureMarkdown(f));
 
         for (var page = 1; page <= pageCount; page++)
         {

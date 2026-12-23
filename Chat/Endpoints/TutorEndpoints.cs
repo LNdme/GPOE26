@@ -92,7 +92,7 @@ public static class TutorEndpoints
                     manifest.Capabilities.Select(capability => new McpCapabilityCatalogDto(
                         capability.Id,
                         capability.Description,
-                        capability.RequiredPermissionIds)).ToArray(),
+                        capability.RequiredPermissionIds ?? [])).ToArray(),
                     manifest.RequestedPermissions.Select(permission => new McpPermissionCatalogDto(
                         permission.Id,
                         permission.Description,

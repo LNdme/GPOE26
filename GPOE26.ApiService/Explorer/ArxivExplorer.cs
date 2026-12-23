@@ -184,7 +184,42 @@ public sealed class ArxivRecommendationContextClient(HttpClient client)
     }
 }
 
-public sealed class ArxivExplorerService(HttpClient client, IArxivRanker ranker)
+public sealed class ArxivFeedCache(TimeProvider? time = null)
+{
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTimeOffset ExpiresAt, IReadOnlyList<ArxivPaper> Papers)> _entries = new(StringComparer.OrdinalIgnoreCase);
+    private const int MaxEntries = 200;
+    public static readonly TimeSpan DefaultTtl = TimeSpan.FromMinutes(5);
+
+    public bool TryGet(string key, out IReadOnlyList<ArxivPaper> papers)
+    {
+        if (_entries.TryGetValue(key, out var entry) && entry.ExpiresAt > _time.GetUtcNow())
+        {
+            papers = entry.Papers;
+            return true;
+        }
+        papers = [];
+        return false;
+    }
+
+    public void Set(string key, IReadOnlyList<ArxivPaper> papers, TimeSpan? ttl = null)
+    {
+        var now = _time.GetUtcNow();
+        if (_entries.Count >= MaxEntries)
+        {
+            foreach (var pair in _entries)
+            {
+                if (pair.Value.ExpiresAt <= now)
+                    _entries.TryRemove(pair.Key, out _);
+            }
+            if (_entries.Count >= MaxEntries)
+                _entries.Clear();
+        }
+        _entries[key] = (now + (ttl ?? DefaultTtl), papers);
+    }
+}
+
+public sealed class ArxivExplorerService(HttpClient client, IArxivRanker ranker, ArxivFeedCache? cache = null)
 {
     private static readonly XNamespace Atom = "http://www.w3.org/2005/Atom";
     private static readonly Regex VersionSuffix = new(@"v\d+$", RegexOptions.CultureInvariant | RegexOptions.Compiled);
@@ -200,15 +235,25 @@ public sealed class ArxivExplorerService(HttpClient client, IArxivRanker ranker)
             throw new ArgumentException("Saisissez une recherche de 1 à 200 caractères.", nameof(request));
 
         var limit = Math.Clamp(request.Limit ?? 20, 1, 50);
-        var uri = $"api/query?search_query=all:{Uri.EscapeDataString(query)}&start=0&max_results={limit}&sortBy=submittedDate&sortOrder=descending";
-        using var response = await client.GetAsync(uri, cancellationToken);
-        response.EnsureSuccessStatusCode();
-        var xml = await response.Content.ReadAsStringAsync(cancellationToken);
-        var papers = ParseFeed(xml)
-            .GroupBy(paper => paper.Id, StringComparer.OrdinalIgnoreCase)
-            .Select(group => group.OrderByDescending(paper => paper.PublishedAt).First())
-            .OrderByDescending(paper => paper.PublishedAt)
-            .ToList();
+        var cacheKey = $"{limit}:{query}";
+        List<ArxivPaper> papers;
+        if (cache is not null && cache.TryGet(cacheKey, out var cached))
+        {
+            papers = [.. cached];
+        }
+        else
+        {
+            var uri = $"api/query?search_query=all:{Uri.EscapeDataString(query)}&start=0&max_results={limit}&sortBy=submittedDate&sortOrder=descending";
+            using var response = await client.GetAsync(uri, cancellationToken);
+            response.EnsureSuccessStatusCode();
+            var xml = await response.Content.ReadAsStringAsync(cancellationToken);
+            papers = ParseFeed(xml)
+                .GroupBy(paper => paper.Id, StringComparer.OrdinalIgnoreCase)
+                .Select(group => group.OrderByDescending(paper => paper.PublishedAt).First())
+                .OrderByDescending(paper => paper.PublishedAt)
+                .ToList();
+            cache?.Set(cacheKey, papers);
+        }
 
         if (!string.Equals(request.Mode, "recommended", StringComparison.OrdinalIgnoreCase))
             return new ArxivSearchResult(papers, "latest", null,

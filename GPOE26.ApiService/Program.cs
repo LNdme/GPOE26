@@ -19,6 +19,7 @@ builder.Services.AddDbContext<ApiServiceContext>(options =>
     options.UseNpgsql(lyceeConnStr));
 
 builder.Services.Configure<ArxivExplorerOptions>(builder.Configuration.GetSection("ArxivExplorer"));
+builder.Services.AddSingleton<ArxivFeedCache>();
 builder.Services.AddHttpClient<ArxivExplorerService>(client =>
 {
     client.BaseAddress = new Uri("https://export.arxiv.org/");

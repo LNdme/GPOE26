@@ -21,7 +21,8 @@ public sealed class UserWorkspaceSchemaTests
             throw SkipException.ForSkip("Set GPOE26_USER_TEST_CONNECTION_STRING to run PostgreSQL integration tests.");
 
         var connectionBuilder = new NpgsqlConnectionStringBuilder(connectionString);
-        if (!connectionBuilder.Database.Contains("test", StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrEmpty(connectionBuilder.Database)
+            || !connectionBuilder.Database.Contains("test", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("The PostgreSQL integration-test database name must contain 'test'.");
 
         var schemaName = $"workspace_test_{Guid.NewGuid():N}";

@@ -77,7 +77,7 @@ public static class RecommendationEndpoints
             return Results.Ok(true);
         })
         .WithSummary("Enregistrer une interaction explicite, seulement après opt-in.")
-        .Produces(204)
+        .Produces<bool>(200)
         .Produces(400);
 
         recommendations.MapDelete("/interactions", async (ClaimsPrincipal principal, UserContext db) =>
