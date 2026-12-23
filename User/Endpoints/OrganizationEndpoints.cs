@@ -110,8 +110,6 @@ public static class OrganizationEndpoints
         {
             var user = await FindAccountAsync(db, req.Email);
             if (user is null) return AccountNotFound();
-            if (user.Role == UserRole.Student)
-                return Results.BadRequest(new { message = "Un compte élève ne peut pas gérer un établissement." });
 
             await spaces.GrantRoleAsync(orgId, user.Id, OrganizationRole.Manager);
             await db.SaveChangesAsync();
@@ -133,8 +131,6 @@ public static class OrganizationEndpoints
         {
             var user = await FindAccountAsync(db, req.Email);
             if (user is null) return AccountNotFound();
-            if (user.Role != UserRole.Teacher)
-                return Results.BadRequest(new { message = "Ce compte n'est pas un compte enseignant." });
 
             if (!await spaces.HasRoleAsync(orgId, user.Id, OrganizationRole.Teacher) && !await spaces.CanAddTeacherAsync(orgId))
                 return Results.Conflict(new { message = "La licence ne couvre pas d'enseignant de plus : toutes les places sont prises." });

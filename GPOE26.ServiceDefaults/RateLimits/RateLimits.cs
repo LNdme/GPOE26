@@ -85,7 +85,12 @@ public static class RateRules
         BodyFields = ["school", "matricule"]
     };
 
-    public static readonly IReadOnlyList<RateRule> All = [Login, LoginMatricule, Codes, Ai];
+    /// <summary>Recherche Explorer arXiv : 15 recherches par minute et par compte pour respecter les limites d'arXiv.</summary>
+    public static readonly RateRule Explore = new("explorer", "POST", P("/api/explore/search"), RateKey.User,
+        15, TimeSpan.FromMinutes(1), FailuresOnly: false,
+        "Trop de recherches sur Explorer en peu de temps. Réessayez {0}.");
+
+    public static readonly IReadOnlyList<RateRule> All = [Login, LoginMatricule, Codes, Ai, Explore];
 
     /// <summary>« dans 12 minutes », « dans une minute », « dans quelques secondes ».</summary>
     public static string In(TimeSpan wait) =>

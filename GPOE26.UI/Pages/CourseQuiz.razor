@@ -8,7 +8,7 @@
 
 <PageTitle>S'entraîner — GPOE26</PageTitle>
 
-<div class="ga-page narrow" @ref="_root">
+<div class="ga-page narrow course-practice" @ref="_root">
     <a class="ga-back" href="/app/cours/@Id"><Icon Name="left" /> Retour au cours</a>
     <Alert Message="@_error" />
 
@@ -30,7 +30,7 @@
         @foreach (var (problem, index) in _problems.Problems.Select((p, i) => (p, i)))
         {
             var shown = _shownHints.GetValueOrDefault(index);
-            <section class="ga-card">
+            <section class="ga-card qz-problem">
                 <span class="ga-tag grey" style="align-self:flex-start">EXERCICE @(index + 1)</span>
                 <div class="rd-content qz-text">@Md(problem.Statement)</div>
                 @for (var h = 0; h < shown && h < problem.Hints.Count; h++)

@@ -13,7 +13,7 @@ public partial class CourseImportService(PdfStructuringService pdf, ILogger<Cour
     public const int MaxPhotos = 30;
     private const int MinimumLetters = 200;
 
-    public async Task<Course> ImportLinkAsync(CoursContext db, Guid ownerId, string? url, string webRoot, bool queueForAi, CancellationToken ct)
+    public async Task<Course> ImportLinkAsync(CoursContext db, Guid ownerId, string? url, string webRoot, bool queueForAi, CancellationToken ct, Guid? workspaceId = null)
     {
         var requested = SafeWebFetcher.ValidateUrl(url);
         var target = SafeWebFetcher.NormalizeShareLink(requested);
@@ -25,7 +25,7 @@ public partial class CourseImportService(PdfStructuringService pdf, ILogger<Cour
         if (!isPdf && resource.MediaType is not ("text/html" or "application/xhtml+xml" or ""))
             throw new CourseImportException("Ce lien ne mène ni à une page web ni à un PDF. Pour un autre format, exportez-le d'abord en PDF.");
 
-        var course = new Course { Title = "Cours importé", Subject = Course.UnclassifiedSubject, OwnerId = ownerId, SourceUrl = requested.AbsoluteUri };
+        var course = new Course { Title = "Cours importé", Subject = Course.UnclassifiedSubject, OwnerId = ownerId, WorkspaceId = workspaceId, SourceUrl = requested.AbsoluteUri };
         db.Courses.Add(course);
 
         if (isPdf)
@@ -116,7 +116,7 @@ public partial class CourseImportService(PdfStructuringService pdf, ILogger<Cour
     }
 
     /// <summary>Chaque photo devient une page à retranscrire ; sans IA, elle reste affichée telle quelle.</summary>
-    public async Task<Course> ImportPhotosAsync(CoursContext db, Guid ownerId, IFormFileCollection files, string webRoot, bool queueForAi, CancellationToken ct)
+    public async Task<Course> ImportPhotosAsync(CoursContext db, Guid ownerId, IFormFileCollection files, string webRoot, bool queueForAi, CancellationToken ct, Guid? workspaceId = null)
     {
         if (files.Count == 0) throw new CourseImportException("Ajoutez au moins une photo du cours.");
         if (files.Count > MaxPhotos) throw new CourseImportException($"{MaxPhotos} photos au maximum par cours.");
@@ -126,6 +126,7 @@ public partial class CourseImportService(PdfStructuringService pdf, ILogger<Cour
             Title = $"{Course.PhotosTitlePrefix} du {DateTime.UtcNow:dd/MM/yyyy}",
             Subject = Course.UnclassifiedSubject,
             OwnerId = ownerId,
+            WorkspaceId = workspaceId,
             ContentType = ContentType.Text,
             StructuringStatus = queueForAi ? PdfStructuringService.StatusPending : PdfStructuringService.StatusDone
         };

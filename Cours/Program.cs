@@ -108,6 +108,8 @@ using (var scope = app.Services.CreateScope())
     await db.Database.ExecuteSqlRawAsync(
         @"CREATE INDEX IF NOT EXISTS ""IX_Courses_OwnerId_Subject"" ON ""Courses"" (""OwnerId"", ""Subject"")");
     await db.Database.ExecuteSqlRawAsync(
+        @"ALTER TABLE ""Courses"" ADD COLUMN IF NOT EXISTS ""SourceUrl"" text");
+    await db.Database.ExecuteSqlRawAsync(
         @"CREATE TABLE IF NOT EXISTS ""CourseSections"" (
             ""Id"" uuid NOT NULL,
             ""CourseId"" uuid NOT NULL,
@@ -118,6 +120,34 @@ using (var scope = app.Services.CreateScope())
             CONSTRAINT ""PK_CourseSections"" PRIMARY KEY (""Id""),
             CONSTRAINT ""FK_CourseSections_Courses_CourseId"" FOREIGN KEY (""CourseId"") REFERENCES ""Courses"" (""Id"") ON DELETE CASCADE
         )");
+    await db.Database.ExecuteSqlRawAsync(
+        @"CREATE TABLE IF NOT EXISTS ""CourseSources"" (
+            ""Id"" uuid NOT NULL,
+            ""CourseId"" uuid NOT NULL REFERENCES ""Courses"" (""Id"") ON DELETE CASCADE,
+            ""Kind"" text NOT NULL,
+            ""Title"" character varying(200) NOT NULL,
+            ""Identifier"" text,
+            ""Url"" text,
+            ""FilePath"" text,
+            ""ExtractedText"" text,
+            ""Content"" text,
+            ""Attribution"" text,
+            ""TranscriptionStatus"" text,
+            ""ImportedAt"" timestamp with time zone NOT NULL,
+            CONSTRAINT ""PK_CourseSources"" PRIMARY KEY (""Id"")
+        )");
+    await db.Database.ExecuteSqlRawAsync(
+        @"ALTER TABLE ""CourseSources"" ADD COLUMN IF NOT EXISTS ""TranscriptionStatus"" text");
+    await db.Database.ExecuteSqlRawAsync(
+        @"CREATE INDEX IF NOT EXISTS ""IX_CourseSources_CourseId_ImportedAt"" ON ""CourseSources"" (""CourseId"", ""ImportedAt"")");
+    await db.Database.ExecuteSqlRawAsync(
+        @"INSERT INTO ""CourseSources"" (""Id"", ""CourseId"", ""Kind"", ""Title"", ""Identifier"", ""Url"", ""FilePath"", ""ExtractedText"", ""Content"", ""Attribution"", ""ImportedAt"")
+          SELECT gen_random_uuid(), c.""Id"", CASE WHEN c.""PdfPath"" IS NOT NULL THEN 'Pdf' ELSE 'Link' END,
+                 COALESCE(NULLIF(c.""Title"", ''), 'Document importé'), c.""SourceUrl"", c.""SourceUrl"", c.""PdfPath"",
+                 c.""ExtractedText"", NULL, c.""SourceUrl"", c.""CreatedAt""
+          FROM ""Courses"" c
+          WHERE (c.""SourceUrl"" IS NOT NULL OR c.""PdfPath"" IS NOT NULL)
+            AND NOT EXISTS (SELECT 1 FROM ""CourseSources"" s WHERE s.""CourseId"" = c.""Id"")");
     await db.Database.ExecuteSqlRawAsync(
         @"CREATE INDEX IF NOT EXISTS ""IX_CourseSections_CourseId_Order"" ON ""CourseSections"" (""CourseId"", ""Order"")");
     // Partage des cours avec les classes (phase 1 bis)
@@ -135,8 +165,6 @@ using (var scope = app.Services.CreateScope())
         @"CREATE INDEX IF NOT EXISTS ""IX_Courses_ClassroomIds"" ON ""Courses"" USING gin (""ClassroomIds"")");
     await db.Database.ExecuteSqlRawAsync(
         @"ALTER TABLE ""Courses"" ADD COLUMN IF NOT EXISTS ""StructuringStatus"" text");
-    await db.Database.ExecuteSqlRawAsync(
-        @"ALTER TABLE ""Courses"" ADD COLUMN IF NOT EXISTS ""SourceUrl"" text");
     // Bibliothèque d'établissement (phase 2, lot 8)
     await db.Database.ExecuteSqlRawAsync(
         @"ALTER TABLE ""Courses"" ADD COLUMN IF NOT EXISTS ""LibraryOrganizationIds"" uuid[] NOT NULL DEFAULT ARRAY[]::uuid[]");
@@ -183,7 +211,19 @@ if (!app.Environment.IsDevelopment())
 app.UseAuthentication();   // ← AJOUT : sans ceci, le JWT n'est jamais lu → 401
 app.UseAuthorization();
 app.MapControllers();
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/uploads/cours", StringComparison.OrdinalIgnoreCase))
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return;
+    }
+
+    await next();
+});
 app.UseStaticFiles();
+
+app.MapCourseSourceEndpoints();
 
 // ─── Groupe /cours ────────────────────────────────────────────────────────────
 var cours = app.MapGroup("/cours")
@@ -267,6 +307,7 @@ cours.MapGet("/{id:guid}", async (Guid id, ClaimsPrincipal principal, CoursConte
 
     var course = await db.Courses
         .Include(c => c.Sections.OrderBy(s => s.Order))
+        .Include(c => c.Sources)
         .FirstOrDefaultAsync(c => c.Id == id);
 
     return !await CanReadAsync(course, userId.Value, users, workspace)
@@ -275,6 +316,35 @@ cours.MapGet("/{id:guid}", async (Guid id, ClaimsPrincipal principal, CoursConte
 })
 .WithSummary("Détail d'un cours")
 .Produces<CourseDto>()
+.Produces(404);
+
+cours.MapGet("/{id:guid}/sources/{sourceId:guid}/file", async (
+    Guid id,
+    Guid sourceId,
+    ClaimsPrincipal principal,
+    CoursContext db,
+    UserDirectoryClient users,
+    IWebHostEnvironment env) =>
+{
+    var userId = ClaimsHelper.GetUserId(principal);
+    if (userId is null) return Results.Unauthorized();
+    var course = await db.Courses.Include(item => item.Sources)
+        .FirstOrDefaultAsync(item => item.Id == id);
+    if (!await CanReadAsync(course, userId.Value, users, principal.GetWorkspaceContext()))
+        return Results.NotFound(new { message = "Cours introuvable." });
+    var source = course!.Sources.FirstOrDefault(item => item.Id == sourceId && item.FilePath is not null);
+    if (source is null) return Results.NotFound(new { message = "Fichier source introuvable." });
+
+    var root = Path.GetFullPath(env.WebRootPath ?? Path.Combine(env.ContentRootPath, "wwwroot"));
+    var path = Path.GetFullPath(Path.Combine(root, source.FilePath!));
+    if (!path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
+        !File.Exists(path))
+        return Results.NotFound(new { message = "Fichier source introuvable." });
+
+    return Results.File(path, "application/pdf", fileDownloadName: $"{source.Title}.pdf");
+})
+.WithSummary("Télécharger un PDF source pour un membre autorisé à lire le cours")
+.Produces(200)
 .Produces(404);
 
 // ── Avis « Ce cours vous a-t-il été utile ? » ─────────────────────────────────
@@ -374,11 +444,11 @@ cours.MapPost("/{id:guid}/upload", async (
     IFormFile file,
     ClaimsPrincipal principal,
     CoursContext db,
-    PdfExtractorService extractor,
     PdfStructuringService structuring,
     PdfStructuringQueue queue,
     LlmClient llm,
-    IWebHostEnvironment env) =>
+    IWebHostEnvironment env,
+    CancellationToken cancellationToken) =>
 {
     var ownerId = ClaimsHelper.GetUserId(principal);
     if (ownerId is null) return Results.Unauthorized();
@@ -387,6 +457,7 @@ cours.MapPost("/{id:guid}/upload", async (
 
     var course = await db.Courses
         .Include(c => c.Sections)
+        .Include(c => c.Sources)
         .OwnedByInWorkspace(ownerId.Value, workspace)
         .FirstOrDefaultAsync(c => c.Id == id);
 
@@ -396,34 +467,62 @@ cours.MapPost("/{id:guid}/upload", async (
     if (!file.ContentType.Equals("application/pdf", StringComparison.OrdinalIgnoreCase))
         return Results.BadRequest(new { message = "Seuls les fichiers PDF sont acceptés." });
 
-    if (file.Length > 10 * 1024 * 1024)
+    if (file.Length == 0 || file.Length > 10 * 1024 * 1024)
         return Results.BadRequest(new { message = "Le fichier ne doit pas dépasser 10 Mo." });
 
     var root = env.WebRootPath ?? Path.Combine(env.ContentRootPath, "wwwroot");
-
-    // Supprimer l'ancien PDF si existant
-    if (course.PdfPath is not null)
-    {
-        var oldPath = Path.Combine(root, course.PdfPath);
-        if (File.Exists(oldPath)) File.Delete(oldPath);
-    }
-
     using var memory = new MemoryStream();
-    await file.CopyToAsync(memory);
-    course.PdfPath = await extractor.SavePdfAsync(file, Path.Combine(root, "uploads", "cours"));
+    await file.CopyToAsync(memory, cancellationToken);
+    var bytes = memory.ToArray();
+    if (!bytes.AsSpan().StartsWith("%PDF"u8))
+        return Results.BadRequest(new { message = "Le fichier ne contient pas un PDF valide." });
 
-    // Version construite d'après la mise en page, affichée tout de suite ; l'IA l'améliore ensuite
+    var sourceId = Guid.NewGuid();
+    var fingerprint = $"pdf:{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes))}";
+    if (course.Sources.Any(source => source.Identifier == fingerprint))
+        return Results.Conflict(new { message = "Ce fichier figure déjà dans le cours." });
+    var fileName = $"{sourceId:N}.pdf";
+    var fullPath = Path.Combine(root, "uploads", "cours", fileName);
+    var relativePath = $"uploads/cours/{fileName}";
+    Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+    await File.WriteAllBytesAsync(fullPath, bytes, cancellationToken);
+    var isPrimaryPdf = course.PdfPath is null && course.Sources.Count == 0 &&
+                       course.Sections.All(section => string.IsNullOrWhiteSpace(section.Content));
+
     try
     {
-        structuring.Import(db, course, memory.ToArray(), root, llm.IsConfigured);
+        PdfStructure structure;
+        if (isPrimaryPdf)
+        {
+            course.PdfPath = relativePath;
+            structure = structuring.Import(db, course, bytes, root, llm.IsConfigured);
+        }
+        else
+        {
+            structure = structuring.Analyze(bytes, sourceId, root);
+        }
+
+        course.Sources.Add(new CourseSource
+        {
+            Id = sourceId,
+            CourseId = course.Id,
+            Kind = CourseSourceKind.Pdf,
+            Title = Path.GetFileNameWithoutExtension(file.FileName),
+            Identifier = fingerprint,
+            FilePath = relativePath,
+            ExtractedText = structure.RawText,
+            Content = structure.Markdown,
+            Attribution = file.FileName,
+        });
     }
     catch (Exception ex) when (ex is not OutOfMemoryException)
     {
+        if (File.Exists(fullPath)) File.Delete(fullPath);
         return Results.BadRequest(new { message = "Ce PDF n'a pas pu être lu. Vérifiez qu'il n'est ni protégé ni endommagé." });
     }
 
     await db.SaveChangesAsync();
-    if (llm.IsConfigured) queue.Enqueue(course.Id);
+    if (isPrimaryPdf && llm.IsConfigured) queue.Enqueue(course.Id);
 
     return Results.Ok(new CourseDto(course));
 })
@@ -444,9 +543,24 @@ cours.MapPost("/import-link", async (ImportLinkRequest req, ClaimsPrincipal prin
     try
     {
         var root = env.WebRootPath ?? Path.Combine(env.ContentRootPath, "wwwroot");
-        var course = await importer.ImportLinkAsync(db, ownerId.Value, req.Url, root, llm.IsConfigured, ct);
+        var workspaceId = principal.GetWorkspaceContext().WorkspaceId;
+        var course = await importer.ImportLinkAsync(db, ownerId.Value, req.Url, root, llm.IsConfigured, ct, workspaceId);
+        course.Sources.Add(new CourseSource
+        {
+            Id = course.Id,
+            CourseId = course.Id,
+            Kind = course.PdfPath is null ? CourseSourceKind.Link : CourseSourceKind.Pdf,
+            Title = course.Title,
+            Identifier = CourseSourceRules.NormalizeUrl(course.SourceUrl),
+            Url = CourseSourceRules.NormalizeUrl(course.SourceUrl),
+            FilePath = course.PdfPath,
+            ExtractedText = course.ExtractedText,
+            Content = course.ExtractedText,
+            Attribution = course.SourceUrl,
+        });
         await db.SaveChangesAsync(ct);
-        if (llm.IsConfigured) queue.Enqueue(course.Id);
+        queue.Enqueue(course.Id);
+        queue.EnqueuePhotoSource(course.Id);
         return Results.Ok(new CourseDto(course));
     }
     catch (CourseImportException ex)
@@ -468,9 +582,26 @@ cours.MapPost("/import-photos", async (IFormFileCollection files, ClaimsPrincipa
     try
     {
         var root = env.WebRootPath ?? Path.Combine(env.ContentRootPath, "wwwroot");
-        var course = await importer.ImportPhotosAsync(db, ownerId.Value, files, root, llm.IsConfigured, ct);
+        var workspaceId = principal.GetWorkspaceContext().WorkspaceId;
+        var course = await importer.ImportPhotosAsync(db, ownerId.Value, files, root, llm.IsConfigured, ct, workspaceId);
+        var sourceContent = await db.CourseSections.Where(section => section.CourseId == course.Id)
+            .OrderBy(section => section.Order).Select(section => section.Content).ToListAsync(ct);
+        var content = string.Join("\n\n", sourceContent);
+        course.Sources.Add(new CourseSource
+        {
+            Id = course.Id,
+            CourseId = course.Id,
+            Kind = CourseSourceKind.Photos,
+            Title = course.Title,
+            Identifier = $"photos:{course.Id:N}",
+            ExtractedText = null,
+            Content = content,
+            Attribution = string.Join(", ", files.Select(file => file.FileName)),
+            TranscriptionStatus = "Pending",
+        });
         await db.SaveChangesAsync(ct);
         if (llm.IsConfigured) queue.Enqueue(course.Id);
+        queue.EnqueuePhotoSource(course.Id);
         return Results.Ok(new CourseDto(course));
     }
     catch (CourseImportException ex)
@@ -506,7 +637,8 @@ static async Task<IResult> AcceptLabsAsync(Guid id, Guid? suggestionId, ClaimsPr
     var ownerId = ClaimsHelper.GetUserId(principal);
     if (ownerId is null) return Results.Unauthorized();
 
-    var course = await db.Courses.Include(c => c.Sections).FirstOrDefaultAsync(c => c.Id == id && c.OwnerId == ownerId);
+    var course = await db.Courses.Include(c => c.Sections).Include(c => c.Sources)
+        .FirstOrDefaultAsync(c => c.Id == id && c.OwnerId == ownerId);
     var section = course?.Sections.OrderBy(s => s.Order).FirstOrDefault();
     if (course is null || section is null) return Results.NotFound(new { message = "Cours introuvable." });
 
@@ -562,6 +694,7 @@ cours.MapPost("/{id:guid}/restructure", async (
     if (ownerId is null) return Results.Unauthorized();
 
     var course = await db.Courses.Include(c => c.Sections)
+        .Include(c => c.Sources)
         .FirstOrDefaultAsync(c => c.Id == id && c.OwnerId == ownerId);
     if (course is null) return Results.NotFound(new { message = "Cours introuvable." });
 
@@ -606,6 +739,7 @@ cours.MapPut("/{id:guid}", async (
 
     var course = await db.Courses
         .Include(c => c.Sections)
+        .Include(c => c.Sources)
         .OwnedByInWorkspace(ownerId.Value, workspace)
         .FirstOrDefaultAsync(c => c.Id == id);
 
@@ -665,6 +799,7 @@ cours.MapPatch("/{id:guid}", async (
 
     var course = await db.Courses
         .Include(c => c.Sections)
+        .Include(c => c.Sources)
         .OwnedByInWorkspace(ownerId.Value, workspace)
         .FirstOrDefaultAsync(c => c.Id == id);
 
@@ -694,6 +829,7 @@ cours.MapPut("/{id:guid}/sharing", async (Guid id, ShareCourseRequest req, Claim
     if (!workspace.CanManageCourses()) return Results.Forbid();
 
     var course = await db.Courses.OwnedByInWorkspace(ownerId.Value, workspace)
+        .Include(c => c.Sources)
         .FirstOrDefaultAsync(c => c.Id == id);
     if (course is null) return Results.NotFound(new { message = "Cours introuvable." });
 
@@ -732,21 +868,29 @@ cours.MapDelete("/{id:guid}", async (
     var workspace = principal.GetWorkspaceContext();
     if (!workspace.CanManageCourses()) return Results.Forbid();
 
-    var course = await db.Courses.OwnedByInWorkspace(ownerId.Value, workspace)
+    var course = await db.Courses
+        .Include(item => item.Sources)
+        .OwnedByInWorkspace(ownerId.Value, workspace)
         .FirstOrDefaultAsync(c => c.Id == id);
 
     if (course is null)
         return Results.NotFound(new { message = "Cours introuvable." });
 
     var webRoot = env.WebRootPath ?? Path.Combine(env.ContentRootPath, "wwwroot");
-    if (course.PdfPath is not null)
+    foreach (var filePath in course.Sources.Select(source => source.FilePath).Append(course.PdfPath)
+                 .Where(path => !string.IsNullOrWhiteSpace(path)).Distinct(StringComparer.Ordinal))
     {
-        var fullPath = Path.Combine(webRoot, course.PdfPath);
+        var fullPath = Path.Combine(webRoot, filePath!);
         if (File.Exists(fullPath)) File.Delete(fullPath);
     }
     // Le dossier d'images appartient au cours, avec ou sans PDF (photos importées, copie d'un cours de la bibliothèque)
     var figures = PdfStructuringService.FiguresFolder(webRoot, course.Id);
     if (Directory.Exists(figures)) Directory.Delete(figures, recursive: true);
+    foreach (var sourceId in course.Sources.Select(source => source.Id).Where(sourceId => sourceId != course.Id))
+    {
+        var sourceFigures = PdfStructuringService.FiguresFolder(webRoot, sourceId);
+        if (Directory.Exists(sourceFigures)) Directory.Delete(sourceFigures, recursive: true);
+    }
 
     db.Courses.Remove(course);
     await db.SaveChangesAsync();
@@ -757,20 +901,47 @@ cours.MapDelete("/{id:guid}", async (
 .Produces(204)
 .Produces(404);
 
-// ── GET /uploads/cours/{id}/{fichier} ─────────────────────────────────────────
-// Images extraites d'un PDF, lues par le navigateur (sans jeton) : seuls ces fichiers sont servis, jamais le PDF.
-cours.MapLibraryEndpoints();
-
-app.MapGet("/uploads/cours/{courseId:guid}/{file}", (Guid courseId, string file, IWebHostEnvironment env) =>
+cours.MapGet("/{id:guid}/images/{folderId:guid}/{file}", async Task<IResult> (
+    Guid id,
+    Guid folderId,
+    string file,
+    ClaimsPrincipal principal,
+    CoursContext db,
+    UserDirectoryClient users,
+    IWebHostEnvironment env) =>
 {
-    if (!System.Text.RegularExpressions.Regex.IsMatch(file, @"^fig-\d+\.(png|jpg|gif|webp)$")) return Results.NotFound();
-    var root = env.WebRootPath ?? Path.Combine(env.ContentRootPath, "wwwroot");
-    var path = Path.Combine(PdfStructuringService.FiguresFolder(root, courseId), file);
-    var contentType = Path.GetExtension(file) switch { ".png" => "image/png", ".gif" => "image/gif", ".webp" => "image/webp", _ => "image/jpeg" };
-    return File.Exists(path) ? Results.File(path, contentType) : Results.NotFound();
+    if (!System.Text.RegularExpressions.Regex.IsMatch(file, @"^fig-\d+\.(png|jpg|gif|webp)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+        return Results.NotFound();
+
+    var userId = ClaimsHelper.GetUserId(principal);
+    if (userId is null) return Results.Unauthorized();
+    var course = await db.Courses.Include(item => item.Sources).FirstOrDefaultAsync(item => item.Id == id);
+    if (!await CanReadAsync(course, userId.Value, users, principal.GetWorkspaceContext()) ||
+        course is null || !CourseImageAccessRules.BelongsToCourse(course, folderId))
+        return Results.NotFound();
+
+    var root = Path.GetFullPath(env.WebRootPath ?? Path.Combine(env.ContentRootPath, "wwwroot"));
+    var folder = Path.GetFullPath(PdfStructuringService.FiguresFolder(root, folderId));
+    var path = Path.GetFullPath(Path.Combine(folder, file));
+    if (!folder.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
+        !path.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
+        !File.Exists(path))
+        return Results.NotFound();
+
+    var contentType = Path.GetExtension(file).ToLowerInvariant() switch
+    {
+        ".png" => "image/png",
+        ".gif" => "image/gif",
+        ".webp" => "image/webp",
+        _ => "image/jpeg",
+    };
+    return Results.File(path, contentType);
 })
-.AllowAnonymous()
-.WithSummary("Image extraite d'un PDF");
+.WithSummary("Image de cours pour un lecteur autorisé")
+.Produces(200)
+.Produces(404);
+
+cours.MapLibraryEndpoints();
 
 app.Run();
 
@@ -779,7 +950,7 @@ app.Run();
 // L'auteur dans l'espace de travail du cours, un membre d'une classe où il est publié, ou la bibliothèque de l'établissement
 static async Task<bool> CanReadAsync(Course? course, Guid userId, UserDirectoryClient users, WorkspaceTokenContext workspace) =>
     course is not null
-    && ((course.OwnerId == userId && course.IsInWorkspace(workspace))
+    && (CourseImageAccessRules.IsOwnedInWorkspace(course, userId, workspace)
         || (course.Status == CourseStatus.Published
             && course.ClassroomIds.Count > 0
             && (await users.MyClassroomIdsAsync()).Overlaps(course.ClassroomIds))

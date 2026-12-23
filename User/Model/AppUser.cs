@@ -67,6 +67,15 @@
         /// <summary>Matières que l'élève veut renforcer</summary>
         public List<string> FocusSubjects { get; set; } = new();
 
+        /// <summary>Types de document choisis explicitement pour les recommandations.</summary>
+        public List<string> RecommendationDocumentTypes { get; set; } = new();
+
+        /// <summary>Thèmes de lecture ou d'étude déclarés explicitement.</summary>
+        public List<string> RecommendationInterests { get; set; } = new();
+
+        /// <summary>Opt-in persistant pour l'historique d'actions de recommandation.</summary>
+        public bool RecommendationHistoryEnabled { get; set; }
+
         /// <summary>Temps d'étude quotidien visé, en minutes</summary>
         public int? DailyStudyMinutes { get; set; }
 

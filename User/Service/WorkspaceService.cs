@@ -175,6 +175,13 @@ public sealed class WorkspaceService(UserContext db)
         await EnsureMembershipAsync(workspace, user.Id, [role], cancellationToken);
     }
 
+    public Task EnsureMembershipForRoleAsync(
+        Workspace workspace,
+        Guid userId,
+        WorkspaceRole role,
+        CancellationToken cancellationToken = default) =>
+        EnsureMembershipAsync(workspace, userId, [role], cancellationToken);
+
     public async Task EnsureFamilyWorkspaceAsync(
         Guid parentId,
         Guid? activeChildId = null,

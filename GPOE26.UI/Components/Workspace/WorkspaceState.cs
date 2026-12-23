@@ -27,8 +27,24 @@ public static class WorkspaceSizing
     public static WorkspaceState CreateDefault(IReadOnlyList<string> orderedIds, IReadOnlyDictionary<string, bool>? startCollapsed = null,
         IReadOnlySet<string>? startClosed = null) => new()
     {
-        Panels = orderedIds.ToDictionary(id => id, id => NewPanel(id, startCollapsed, startClosed)),
+        Panels = orderedIds.ToDictionary(id => id, id =>
+        {
+            var panel = NewPanel(id, startCollapsed, startClosed);
+            var part = DefaultPart(id, orderedIds);
+            return panel with { Part = part };
+        }),
     };
+
+    private static double DefaultPart(string id, IReadOnlyList<string> orderedIds)
+    {
+        if (orderedIds.SequenceEqual(["assistant", "redaction", "apercu"]))
+            return id switch { "assistant" => 0.75, "redaction" => 2.5, "apercu" => 0.75, _ => 1 };
+
+        if (orderedIds.SequenceEqual(["sommaire", "lecture", "tuteur"]))
+            return id switch { "sommaire" => 0.55, "lecture" => 2.4, "tuteur" => 1.05, _ => 1 };
+
+        return 1;
+    }
 
     private static WsPanelState NewPanel(string id, IReadOnlyDictionary<string, bool>? startCollapsed, IReadOnlySet<string>? startClosed) =>
         new(Open: startClosed?.Contains(id) != true, Collapsed: startCollapsed?.TryGetValue(id, out var c) == true && c, Part: 1);

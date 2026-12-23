@@ -4,6 +4,8 @@ using System.Text.RegularExpressions;
 
 namespace Quiz.Service;
 
+public record CourseSourceText(int Kind, string Title, string? Url, string? Attribution, string? ExtractedText, string? Content);
+
 /// <summary>
 /// Texte d'un cours, lu au service Cours avec le JWT de l'utilisateur : il n'obtient que les cours auxquels il a accès.
 /// Avant, le navigateur envoyait lui-même le texte à transformer en quiz, sans limite de taille et sans lien avec un vrai cours.
@@ -14,7 +16,8 @@ public partial class CourseTextClient(HttpClient http, IHttpContextAccessor cont
     public const int MaxLength = 40_000;
 
     private record SectionRef(string? Content, int Order);
-    private record CourseRef(Guid Id, string Title, string? Description, string? ExtractedText, List<SectionRef>? Sections);
+    private record CourseRef(Guid Id, string Title, string? Description, string? ExtractedText,
+        List<SectionRef>? Sections, List<CourseSourceText>? Sources = null);
 
     public record CourseText(string Title, string Text);
 
@@ -40,17 +43,30 @@ public partial class CourseTextClient(HttpClient http, IHttpContextAccessor cont
             if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden) return null;
             if (!response.IsSuccessStatusCode) throw new CoursServiceUnavailableException(new HttpRequestException($"Cours a répondu {(int)response.StatusCode}"));
             var course = await response.Content.ReadFromJsonAsync<CourseRef>(JsonDefaults.Options, ct);
-            return course is null ? null : new CourseText(course.Title, Build(course.Sections?.OrderBy(s => s.Order).Select(s => s.Content), course.ExtractedText, course.Description));
+            return course is null ? null : new CourseText(
+                course.Title,
+                Build(course.Sections?.OrderBy(s => s.Order).Select(s => s.Content), course.ExtractedText, course.Description, course.Sources));
         }
     }
 
     /// <summary>Sections du cours (sinon texte extrait du PDF, sinon description), sans les blocs de laboratoire, borné à MaxLength.</summary>
-    public static string Build(IEnumerable<string?>? sections, string? extracted, string? description)
+    public static string Build(IEnumerable<string?>? sections, string? extracted, string? description,
+        IEnumerable<CourseSourceText>? sources = null)
     {
         var parts = sections?.Where(s => !string.IsNullOrWhiteSpace(s)).ToList() ?? [];
         var text = parts.Count > 0 ? string.Join("\n\n", parts) : extracted ?? "";
         text = SimulationBlock().Replace(text, "[Laboratoire interactif]");
         if (string.IsNullOrWhiteSpace(text)) text = description ?? "";
+        var sourceText = sources?.Select(source =>
+        {
+            if (source.Kind == 1 && string.IsNullOrWhiteSpace(source.ExtractedText)) return null;
+            var content = !string.IsNullOrWhiteSpace(source.ExtractedText) ? source.ExtractedText : source.Content;
+            if (string.IsNullOrWhiteSpace(content)) return null;
+            var attribution = source.Url ?? source.Attribution ?? "Document importé";
+            return $"[Source : {source.Title} — {attribution}]\n{SimulationBlock().Replace(content, "[Laboratoire interactif]")}";
+        }).Where(source => source is not null).ToList() ?? [];
+        if (sourceText.Count > 0)
+            text = string.Join("\n\n", new[] { text, string.Join("\n\n", sourceText) }.Where(part => !string.IsNullOrWhiteSpace(part)));
         return Limit(text);
     }
 

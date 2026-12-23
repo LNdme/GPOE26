@@ -60,6 +60,10 @@ var userService = builder.AddProject<Projects.User>("user")
     .WaitFor(userDb)         // ← ajoute
     .WaitFor(apiService);
 
+apiService
+    .WithEnvironment("Services__User", userService.GetEndpoint("http"))
+    .WithReference(userService);
+
 var coursService = builder.AddProject<Projects.Cours>("cours")
     .WithEnvironment("LLM__ApiKey", llmApiKey)   // mise en forme des PDF
     .WithEnvironment("Jwt__Key", jwtKeyValue)

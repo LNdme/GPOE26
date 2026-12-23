@@ -52,6 +52,9 @@ namespace Cours.Model
         /// </summary>
         public List<CourseSection> Sections { get; set; } = new();
 
+        /// <summary>Documents d'origine rattachés au cours, sans remplacer son contenu éditorial.</summary>
+        public List<CourseSource> Sources { get; set; } = new();
+
         // ─── Propriétaire ─────────────────────────────────────────────────────────
 
         /// <summary>
@@ -99,8 +102,33 @@ namespace Cours.Model
                 sb.AppendLine(System.Text.RegularExpressions.Regex.Replace(s.Content, @"```simulation[\s\S]*?```|!\[[^\]]*\]\([^)]+\)", ""));
                 sb.AppendLine();
             }
+
             ExtractedText = sb.ToString().Trim();
         }
+    }
+
+    public sealed class CourseSource
+    {
+        public Guid Id { get; set; } = Guid.NewGuid();
+        public Guid CourseId { get; set; }
+        public Course Course { get; set; } = null!;
+        public required CourseSourceKind Kind { get; set; }
+        public required string Title { get; set; }
+        public string? Identifier { get; set; }
+        public string? Url { get; set; }
+        public string? FilePath { get; set; }
+        public string? ExtractedText { get; set; }
+        public string? Content { get; set; }
+        public string? Attribution { get; set; }
+        public string? TranscriptionStatus { get; set; }
+        public DateTime ImportedAt { get; set; } = DateTime.UtcNow;
+    }
+
+    public enum CourseSourceKind
+    {
+        Pdf,
+        Photos,
+        Link
     }
 
     /// <summary>

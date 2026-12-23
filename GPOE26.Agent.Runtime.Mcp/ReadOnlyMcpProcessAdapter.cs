@@ -353,7 +353,7 @@ public sealed class ReadOnlyMcpProcessAdapter(
     {
         userId = default;
         workspaceId = default;
-        return caller.Identity?.IsAuthenticated == true &&
+        return caller?.Identity?.IsAuthenticated == true &&
                Guid.TryParse(
                    caller.FindFirstValue("sub") ?? caller.FindFirstValue(ClaimTypes.NameIdentifier),
                    out userId) &&

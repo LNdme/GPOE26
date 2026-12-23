@@ -33,6 +33,9 @@ public static class UserSchema
         @"ALTER TABLE ""AppUsers"" ADD COLUMN IF NOT EXISTS ""ExamTarget"" text",
         @"ALTER TABLE ""AppUsers"" ADD COLUMN IF NOT EXISTS ""ExamDate"" date",
         @"ALTER TABLE ""AppUsers"" ADD COLUMN IF NOT EXISTS ""FocusSubjects"" text[] NOT NULL DEFAULT ARRAY[]::text[]",
+        @"ALTER TABLE ""AppUsers"" ADD COLUMN IF NOT EXISTS ""RecommendationDocumentTypes"" text[] NOT NULL DEFAULT ARRAY[]::text[]",
+        @"ALTER TABLE ""AppUsers"" ADD COLUMN IF NOT EXISTS ""RecommendationInterests"" text[] NOT NULL DEFAULT ARRAY[]::text[]",
+        @"ALTER TABLE ""AppUsers"" ADD COLUMN IF NOT EXISTS ""RecommendationHistoryEnabled"" boolean NOT NULL DEFAULT false",
         @"ALTER TABLE ""AppUsers"" ADD COLUMN IF NOT EXISTS ""DailyStudyMinutes"" integer",
         @"ALTER TABLE ""AppUsers"" ADD COLUMN IF NOT EXISTS ""LinkCode"" character varying(16)",
         @"ALTER TABLE ""AppUsers"" ADD COLUMN IF NOT EXISTS ""TeachingSubjects"" text[] NOT NULL DEFAULT ARRAY[]::text[]",
@@ -46,6 +49,17 @@ public static class UserSchema
         @"ALTER TABLE ""AppUsers"" ADD COLUMN IF NOT EXISTS ""IsAdmin"" boolean NOT NULL DEFAULT false",
         @"UPDATE ""AppUsers"" SET ""IsAdmin"" = true, ""Role"" = 'Teacher' WHERE ""Role"" = 'Admin'",
         @"CREATE UNIQUE INDEX IF NOT EXISTS ""IX_AppUsers_LinkCode"" ON ""AppUsers"" (""LinkCode"")",
+        @"CREATE TABLE IF NOT EXISTS ""RecommendationInteractions"" (
+            ""Id"" uuid NOT NULL,
+            ""UserId"" uuid NOT NULL REFERENCES ""AppUsers"" (""Id"") ON DELETE CASCADE,
+            ""Catalog"" text NOT NULL,
+            ""ItemId"" character varying(128) NOT NULL,
+            ""Action"" text NOT NULL,
+            ""Feedback"" text,
+            ""CreatedAt"" timestamp with time zone NOT NULL,
+            CONSTRAINT ""PK_RecommendationInteractions"" PRIMARY KEY (""Id"")
+        )",
+        @"CREATE INDEX IF NOT EXISTS ""IX_RecommendationInteractions_UserId_CreatedAt"" ON ""RecommendationInteractions"" (""UserId"", ""CreatedAt"")",
 
         @"CREATE TABLE IF NOT EXISTS ""Organizations"" (
             ""Id"" uuid NOT NULL,

@@ -10,10 +10,13 @@ namespace Cours.Service;
 
 public class PdfStructuringQueue
 {
-    private readonly Channel<Guid> _channel = Channel.CreateUnbounded<Guid>();
-    public void Enqueue(Guid courseId) => _channel.Writer.TryWrite(courseId);
-    public IAsyncEnumerable<Guid> ReadAllAsync(CancellationToken ct) => _channel.Reader.ReadAllAsync(ct);
+    private readonly Channel<PdfStructuringWork> _channel = Channel.CreateUnbounded<PdfStructuringWork>();
+    public void Enqueue(Guid courseId) => _channel.Writer.TryWrite(new(courseId, IsPhotoSource: false));
+    public void EnqueuePhotoSource(Guid sourceId) => _channel.Writer.TryWrite(new(sourceId, IsPhotoSource: true));
+    public IAsyncEnumerable<PdfStructuringWork> ReadAllAsync(CancellationToken ct) => _channel.Reader.ReadAllAsync(ct);
 }
+
+public readonly record struct PdfStructuringWork(Guid Id, bool IsPhotoSource);
 
 /// <summary>
 /// Améliore en arrière-plan le cours issu d'un PDF : l'IA reconstitue titres, paragraphes et formules.
@@ -36,11 +39,14 @@ public partial class PdfStructuringWorker(PdfStructuringQueue queue, IServiceSco
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await RequeuePendingAsync(stoppingToken);
-        await foreach (var courseId in queue.ReadAllAsync(stoppingToken))
+        await foreach (var work in queue.ReadAllAsync(stoppingToken))
         {
             try
             {
-                await ProcessAsync(courseId, stoppingToken);
+                if (work.IsPhotoSource)
+                    await ProcessPhotoSourceAsync(work.Id, stoppingToken);
+                else
+                    await ProcessAsync(work.Id, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -48,8 +54,11 @@ public partial class PdfStructuringWorker(PdfStructuringQueue queue, IServiceSco
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "Mise en forme impossible pour le cours {CourseId}", courseId);
-                await MarkFailedAsync(courseId);
+                logger.LogError(ex, "Mise en forme impossible pour {WorkId}", work.Id);
+                if (work.IsPhotoSource)
+                    await MarkPhotoSourceFailedAsync(work.Id);
+                else
+                    await MarkFailedAsync(work.Id);
             }
         }
     }
@@ -61,6 +70,10 @@ public partial class PdfStructuringWorker(PdfStructuringQueue queue, IServiceSco
         var db = scope.ServiceProvider.GetRequiredService<CoursContext>();
         var pending = await db.Courses.Where(c => c.StructuringStatus == PdfStructuringService.StatusPending).Select(c => c.Id).ToListAsync(ct);
         pending.ForEach(queue.Enqueue);
+        var pendingPhotos = await db.CourseSources
+            .Where(source => source.Kind == CourseSourceKind.Photos && source.TranscriptionStatus == "Pending")
+            .Select(source => source.Id).ToListAsync(ct);
+        pendingPhotos.ForEach(queue.EnqueuePhotoSource);
     }
 
     private async Task ProcessAsync(Guid courseId, CancellationToken ct)
@@ -69,11 +82,14 @@ public partial class PdfStructuringWorker(PdfStructuringQueue queue, IServiceSco
         var db = scope.ServiceProvider.GetRequiredService<CoursContext>();
         var llm = scope.ServiceProvider.GetRequiredService<LlmClient>();
 
-        var course = await db.Courses.Include(c => c.Sections).FirstOrDefaultAsync(c => c.Id == courseId, ct);
+        var course = await db.Courses.Include(c => c.Sections).Include(c => c.Sources)
+            .FirstOrDefaultAsync(c => c.Id == courseId, ct);
         if (course is null || course.StructuringStatus != PdfStructuringService.StatusPending || course.Sections.Count != 1) return;
 
         var section = course.Sections[0];
         var original = section.Content;
+        var photoSource = course.Sources.FirstOrDefault(source =>
+            source.Id == course.Id && source.Kind == CourseSourceKind.Photos);
 
         if (llm.IsConfigured)
         {
@@ -100,14 +116,47 @@ public partial class PdfStructuringWorker(PdfStructuringQueue queue, IServiceSco
                 section.Content = content;
                 course.RebuildExtractedText();
                 await ApplyAnalysisAsync(db, course, analysis, ct);
+                if (photoSource is not null)
+                {
+                    photoSource.Content = content;
+                    photoSource.ExtractedText = CoursePhotoTranscription.ExtractText(content);
+                    photoSource.TranscriptionStatus = string.IsNullOrWhiteSpace(photoSource.ExtractedText) ? "Failed" : "Done";
+                }
             }
             else
             {
                 logger.LogInformation("Cours {CourseId} réécrit pendant la mise en forme : le texte de l'enseignant est conservé", courseId);
             }
         }
+        else if (photoSource is not null)
+        {
+            photoSource.TranscriptionStatus = "Unavailable";
+        }
 
         course.StructuringStatus = PdfStructuringService.StatusDone;
+        await db.SaveChangesAsync(ct);
+    }
+
+    private async Task ProcessPhotoSourceAsync(Guid sourceId, CancellationToken ct)
+    {
+        using var scope = scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<CoursContext>();
+        var llm = scope.ServiceProvider.GetRequiredService<LlmClient>();
+        var source = await db.CourseSources.FirstOrDefaultAsync(item => item.Id == sourceId, ct);
+        if (source is null || source.Kind != CourseSourceKind.Photos || source.TranscriptionStatus != "Pending") return;
+
+        if (!llm.IsConfigured)
+        {
+            source.TranscriptionStatus = "Unavailable";
+            await db.SaveChangesAsync(ct);
+            return;
+        }
+
+        var content = await TranscribeScansAsync(source.Content ?? "", source.Id, llm, ct);
+        var extractedText = CoursePhotoTranscription.ExtractText(content);
+        source.Content = content;
+        source.ExtractedText = extractedText;
+        source.TranscriptionStatus = string.IsNullOrWhiteSpace(extractedText) ? "Failed" : "Done";
         await db.SaveChangesAsync(ct);
     }
 
@@ -282,6 +331,14 @@ public partial class PdfStructuringWorker(PdfStructuringQueue queue, IServiceSco
         var db = scope.ServiceProvider.GetRequiredService<CoursContext>();
         await db.Courses.Where(c => c.Id == courseId)
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.StructuringStatus, PdfStructuringService.StatusFailed));
+    }
+
+    private async Task MarkPhotoSourceFailedAsync(Guid sourceId)
+    {
+        using var scope = scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<CoursContext>();
+        await db.CourseSources.Where(source => source.Id == sourceId)
+            .ExecuteUpdateAsync(s => s.SetProperty(source => source.TranscriptionStatus, "Failed"));
     }
 
     [GeneratedRegex(@"!\[Page (?<page>\d+) \(scan\)\]\(/uploads/cours/[0-9a-fA-F-]{36}/(?<file>fig-\d+\.(?:png|jpg))\)")]

@@ -3,9 +3,8 @@ using GPOE26.UI.Models;
 namespace GPOE26.UI.Services;
 
 /// <summary>
-/// Inscription par objectif (docs/PLAN-PUBLICS.md, lot P2) : toute personne qui veut apprendre passe par le même
-/// parcours, quel que soit son âge ou son métier. Ce qu'on lui demande dépend de son niveau (collège ou lycée,
-/// supérieur, vie active) et de son objectif (examen, compétence, curiosité). Règles pures, testées sans interface.
+/// Le profil d'apprentissage est facultatif à l'inscription et peut être complété plus tard dans les paramètres.
+/// Ces règles restent disponibles pour les réglages de contexte existants.
 /// </summary>
 public static class OnboardingRules
 {

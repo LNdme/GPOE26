@@ -28,14 +28,14 @@ public static class AdminEndpoints
             if (!string.IsNullOrWhiteSpace(search))
             {
                 var s = $"%{search.Trim()}%";
-                query = query.Where(u => EF.Functions.ILike(u.Email, s) || EF.Functions.ILike(u.Username, s));
+                query = query.Where(u => (u.Email != null && EF.Functions.ILike(u.Email, s)) || EF.Functions.ILike(u.Username, s));
             }
             var users = await query
                 .OrderByDescending(u => u.IsAdmin)
                 .ThenByDescending(u => u.SiteEditor)
                 .ThenBy(u => u.Username)
                 .Take(50)
-                .Select(u => new UserAccessDto(u.Id, u.Username, u.Email, u.Role, u.IsAdmin, u.SiteEditor, u.CreatedAt, u.LastLoginAt))
+                .Select(u => new UserAccessDto(u.Id, u.Username, u.Email ?? "", u.Role, u.IsAdmin, u.SiteEditor, u.CreatedAt, u.LastLoginAt))
                 .ToListAsync();
             return Results.Ok(users);
         })
@@ -67,7 +67,7 @@ public static class AdminEndpoints
                 user.SiteEditor = editor;
 
             await db.SaveChangesAsync();
-            return Results.Ok(new UserAccessDto(user.Id, user.Username, user.Email, user.Role, user.IsAdmin, user.SiteEditor, user.CreatedAt, user.LastLoginAt));
+            return Results.Ok(new UserAccessDto(user.Id, user.Username, user.Email ?? "", user.Role, user.IsAdmin, user.SiteEditor, user.CreatedAt, user.LastLoginAt));
         })
         .WithSummary("Nommer un administrateur ou un éditeur du site")
         .Produces<UserAccessDto>()

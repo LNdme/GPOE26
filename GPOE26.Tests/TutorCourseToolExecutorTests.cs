@@ -29,7 +29,7 @@ public sealed class TutorCourseToolExecutorTests
             CancellationToken.None);
 
         Assert.False(result.IsError);
-        Assert.Equal("Contenu autorisé", result.Content);
+        Assert.Equal("## [C1] Cours «Fractions»\nContenu autorisé", result.Content);
         var tool = Assert.Single(executor.Tools);
         Assert.Equal("cours.read_current", tool.Name);
         Assert.DoesNotContain("userId", tool.InputSchemaJson, StringComparison.OrdinalIgnoreCase);

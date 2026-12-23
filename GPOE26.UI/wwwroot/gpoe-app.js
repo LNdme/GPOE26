@@ -85,3 +85,14 @@ export function reveal(id) {
 export function timeZone() {
     try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; }
 }
+
+/** Télécharge un fichier chargé via une API authentifiée, sans exposer son URL de stockage. */
+export function downloadDataUrl(dataUrl, fileName) {
+    const link = document.createElement('a');
+    link.href = dataUrl;
+    link.download = fileName;
+    link.style.display = 'none';
+    document.body.append(link);
+    link.click();
+    link.remove();
+}

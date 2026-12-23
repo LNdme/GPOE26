@@ -225,7 +225,7 @@
     private List<Step> Steps => BuildSteps();
     private Step Current => Steps[Math.Min(_index, Steps.Count - 1)];
     // Avant de connaître le niveau de l'apprenant, la longueur du parcours est estimée (sinon la barre sautait en arrière)
-    private int Total => Get("role") is null ? 10 : Get("role") == "apprendre" && Get("niveau") is null ? 11 : Steps.Count;
+    private int Total => Steps.Count;
     private int Percent => Math.Max(6, (int)Math.Round((_index + 1) * 100.0 / Total));
 
     private bool CanContinue => Current.Kind switch
@@ -301,15 +301,12 @@
     {
         var role = Get("role");
         var name = Get("name")?.Trim();
-        var s = new List<Step>
+        var s = new List<Step>();
+        if (role is null)
         {
-            new("role", StepKind.Choice, "Que viens-tu faire sur GPOE26 ?", Opts:
-            [
-                new("apprendre", "Apprendre", "Élève, étudiant, professionnel, chercheur, développeur, curieux…"),
-                new("enseignant", "Enseigner ou former", "Enseignant, formateur, répétiteur"),
-                new("parent", "Suivre mes enfants", "Parent ou tuteur")
-            ])
-        };
+            s.Add(new("account", StepKind.Account, "Créez votre compte pour commencer"));
+            return s;
+        }
 
         if (role == "apprendre")
         {
@@ -541,7 +538,7 @@
     {
         _busy = true;
         _error = null;
-        var role = Get("role");
+        var role = Get("role") ?? "apprendre";
         var learner = role == "apprendre";
         var level = learner ? Get("niveau") : null;
         var goal = Get("but");

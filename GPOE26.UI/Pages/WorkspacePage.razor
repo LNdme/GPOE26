@@ -1,0 +1,154 @@
+@page "/app/espaces"
+@layout AppLayout
+@inherits AppPage
+@inject IAccountApi Account
+@inject ISpaceApi Spaces
+
+<PageTitle>Mes espaces — GPOE26</PageTitle>
+
+<div class="ga-page narrow">
+    @if (!Ready || _loading)
+    {
+        <Loading />
+    }
+    else
+    {
+        <div class="ga-head">
+            <div>
+                <h1>Mes espaces</h1>
+                <p>Créez un espace après l'inscription et gérez-y les accès séparément de votre compte personnel.</p>
+            </div>
+        </div>
+
+        <Alert Message="@_error" />
+        <section class="ga-card ga-stack" aria-labelledby="h-workspaces">
+            <h2 id="h-workspaces" class="ga-h3">Espaces disponibles</h2>
+            @if (_workspaces.Count == 0)
+            {
+                <p class="ga-muted">Aucun espace n'est associé à ce compte.</p>
+            }
+            else
+            {
+                @foreach (var workspace in _workspaces)
+                {
+                    <div class="ga-row" style="justify-content:space-between; gap:12px">
+                        <div>
+                            <strong>@workspace.Name</strong>
+                            <div class="ga-small ga-muted">@KindLabel(workspace.Kind) · @string.Join(", ", workspace.Roles)</div>
+                        </div>
+                        @if (Session.ActiveWorkspace?.Id == workspace.Id)
+                        {
+                            <span class="ga-tag">Actif</span>
+                        }
+                        else
+                        {
+                            <button type="button" class="ga-btn secondary small" disabled="@_busy" @onclick="() => SelectAsync(workspace.Id)">Ouvrir</button>
+                        }
+                    </div>
+                }
+            }
+        </section>
+
+        <section class="ga-card ga-stack" aria-labelledby="h-family">
+            <h2 id="h-family" class="ga-h3">Créer un espace familial</h2>
+            <p class="ga-small ga-muted" style="margin:0">Liez ensuite les comptes des enfants par invitation ou créez leur compte. Aucun abonnement ni paiement n'est démarré ici.</p>
+            <button type="button" class="ga-btn" disabled="@_busy" @onclick="CreateFamilyAsync">
+                @(_busy ? "Création…" : "Créer mon espace familial")
+            </button>
+        </section>
+
+        <form class="ga-card ga-stack" @onsubmit="CreateOrganizationAsync" @onsubmit:preventDefault aria-labelledby="h-organization">
+            <h2 id="h-organization" class="ga-h3">Créer un espace d'organisation</h2>
+            <p class="ga-small ga-muted" style="margin:0">Vous en serez responsable et pourrez inviter les membres après sa création. La création ne représente pas un achat.</p>
+            <div class="ga-field">
+                <label for="space-name">Nom de l'organisation</label>
+                <input id="space-name" class="ga-input" maxlength="120" required @bind="_organizationName" />
+            </div>
+            <div class="ga-field">
+                <label for="space-city">Ville (facultatif)</label>
+                <input id="space-city" class="ga-input" maxlength="100" @bind="_city" />
+            </div>
+            <button type="submit" class="ga-btn" disabled="@(_busy || string.IsNullOrWhiteSpace(_organizationName))">
+                @(_busy ? "Création…" : "Créer l'espace")
+            </button>
+        </form>
+    }
+</div>
+
+@code {
+    private bool _loading = true;
+    private bool _busy;
+    private string? _error;
+    private string _organizationName = "";
+    private string _city = "";
+    private List<WorkspaceSummary> _workspaces = [];
+
+    protected override async Task LoadAsync()
+    {
+        var result = await Account.WorkspacesAsync();
+        if (!result.Ok || result.Value is null)
+            _error = result.Error ?? "Impossible de charger les espaces.";
+        else
+            _workspaces = result.Value;
+        _loading = false;
+    }
+
+    private async Task CreateFamilyAsync()
+    {
+        _busy = true;
+        _error = null;
+        var result = await Account.CreateFamilyWorkspaceAsync();
+        if (!result.Ok || result.Value is null)
+        {
+            _error = result.Error ?? "Impossible de créer l'espace familial.";
+            _busy = false;
+            return;
+        }
+
+        await OpenWorkspaceAsync(result.Value.Id);
+    }
+
+    private async Task CreateOrganizationAsync()
+    {
+        _busy = true;
+        _error = null;
+        var result = await Spaces.CreateOrganizationWorkspaceAsync(_organizationName.Trim(), _city.Trim());
+        if (!result.Ok || result.Value is null)
+        {
+            _error = result.Error ?? "Impossible de créer l'espace d'organisation.";
+            _busy = false;
+            return;
+        }
+
+        await OpenWorkspaceAsync(result.Value.Id);
+    }
+
+    private async Task SelectAsync(Guid workspaceId)
+    {
+        _busy = true;
+        _error = null;
+        await OpenWorkspaceAsync(workspaceId);
+    }
+
+    private async Task OpenWorkspaceAsync(Guid workspaceId)
+    {
+        var result = await Account.SelectWorkspaceAsync(workspaceId);
+        if (!result.Ok || result.Value is null)
+        {
+            _error = result.Error ?? "L'espace existe, mais n'a pas pu être sélectionné.";
+            _busy = false;
+            return;
+        }
+
+        await Session.SignInAsync(result.Value);
+        Nav.NavigateTo("/app/espaces", forceLoad: true);
+    }
+
+    private static string KindLabel(WorkspaceKind kind) => kind switch
+    {
+        WorkspaceKind.Personal => "Personnel",
+        WorkspaceKind.Family => "Famille",
+        WorkspaceKind.Organization => "Organisation",
+        _ => kind.ToString()
+    };
+}

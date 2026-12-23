@@ -25,8 +25,9 @@ else if (IsEdit && _course is null)
 else if (UsesWorkspace)
 {
     @* Rédaction en panneaux réglables : assistant à gauche, rédaction au centre, aperçu à droite *@
+    <div class="course-editor">
     <Workspace LayoutKey="editeur">
-        <WorkspacePanel Id="assistant" Title="Assistant" Icon="spark" ShortcutKey="a" StatusText="@AssistantStatus">
+        <WorkspacePanel Id="assistant" Title="Assistant" Icon="spark" ShortcutKey="a" StatusText="@AssistantStatus" StartCollapsed="true">
             <div class="ce-assist">
                 @if (Session.HasFeature("teacher-agent"))
                 {
@@ -42,7 +43,7 @@ else if (UsesWorkspace)
                 }
                 else if (!IsEdit)
                 {
-                    <p class="ga-small ga-muted">Indiquez le titre et la matière : l'assistant propose un plan que vous complétez ensuite.</p>
+                    <p class="ga-small ga-muted">Commencez par écrire ou demander un plan. Le titre et la matière peuvent être ajoutés plus tard.</p>
                     <button type="button" class="ga-btn secondary small" disabled="@_drafting" @onclick="DraftAsync"><Icon Name="spark" /> @(_drafting ? "Rédaction…" : "Proposer un plan")</button>
                 }
                 else
@@ -82,18 +83,47 @@ else if (UsesWorkspace)
                     <Alert Message="@_error" />
                     <div class="ce-ws-meta">
                         <div class="ga-field">
-                            <label for="ce-title">Titre</label>
-                            <input id="ce-title" class="ga-input" maxlength="200" placeholder="ex. Introduction à l'algorithmique" @bind="_title" />
+                            <label for="ce-title">Titre (facultatif)</label>
+                            <input id="ce-title" class="ga-input" maxlength="200" placeholder="Vous pourrez le définir plus tard" @bind="_title" />
                         </div>
                         <div class="ga-field">
-                            <label for="ce-subject">Matière</label>
-                            <input id="ce-subject" class="ga-input" maxlength="100" placeholder="ex. Mathématiques, Informatique…" @bind="_subject" />
+                            <label for="ce-subject">Matière (facultative)</label>
+                            <input id="ce-subject" class="ga-input" maxlength="100" placeholder="À classer" @bind="_subject" />
                         </div>
                     </div>
                     <div class="ga-field">
                         <label for="ce-description">Description</label>
                         <textarea id="ce-description" class="ga-textarea" rows="2" @bind="_description"></textarea>
                     </div>
+                    @if (IsEdit)
+                    {
+                        <section class="ga-card ce-source-box" aria-labelledby="ce-sources">
+                            <h3 id="ce-sources" class="ga-h3">Sources du cours</h3>
+                            <p class="ga-small ga-muted">Ajoutez des documents sans remplacer le contenu ni les sources déjà présents.</p>
+                            <div class="ga-row" style="align-items:flex-end">
+                                <div class="ga-field" style="flex:1">
+                                    <label for="ce-source-link">Lien public</label>
+                                    <input id="ce-source-link" class="ga-input" type="url" placeholder="https://…" @bind="_sourceLink" />
+                                </div>
+                                <button type="button" class="ga-btn secondary small" disabled="@_saving" @onclick="AddLinkSourceAsync">Ajouter le lien</button>
+                            </div>
+                            <div class="ga-grid tight pf-two">
+                                <div class="ga-field">
+                                    <label for="ce-source-pdf">Ajouter un PDF (10 Mo maximum)</label>
+                                    <InputFile id="ce-source-pdf" OnChange="OnSourcePdfPicked" accept=".pdf,application/pdf" />
+                                    @if (_sourcePdfName is not null) { <span class="ga-small ga-muted">@_sourcePdfName</span> }
+                                    <button type="button" class="ga-btn secondary small" disabled="@(_saving || _sourcePdf is null)" @onclick="AddPdfSourceAsync">Ajouter le PDF</button>
+                                </div>
+                                <div class="ga-field">
+                                    <label for="ce-source-photos">Ajouter des photos</label>
+                                    <InputFile id="ce-source-photos" OnChange="OnPhotosPicked" accept="image/*" multiple disabled="@_saving" />
+                                    <span class="ga-small ga-muted">@(_photos.Count > 0 ? $"{_photos.Count} photo(s) prête(s)" : "JPEG ou PNG")</span>
+                                    <button type="button" class="ga-btn secondary small" disabled="@(_saving || _readingPhotos || _photos.Count == 0)" @onclick="AddPhotosSourceAsync">Ajouter les photos</button>
+                                </div>
+                            </div>
+                            <span class="ga-small ga-muted">@(_course?.Sources?.Count ?? 0) source(s) conservée(s)</span>
+                        </section>
+                    }
                 </div>
 
                 <div class="ce-ws-editor">
@@ -130,7 +160,7 @@ else if (UsesWorkspace)
             </div>
         </WorkspacePanel>
 
-        <WorkspacePanel Id="apercu" Title="Aperçu" Icon="eye" ShortcutKey="p">
+        <WorkspacePanel Id="apercu" Title="Aperçu" Icon="eye" ShortcutKey="p" StartCollapsed="true">
             <div class="rd-article ce-ws-preview" @ref="_preview">
                 @if (!string.IsNullOrWhiteSpace(_title))
                 {
@@ -142,11 +172,12 @@ else if (UsesWorkspace)
                 }
                 else
                 {
-                    @((MarkupString)_previewHtml)
+                    <SecureCourseMarkdown CourseId="Id" Markdown="@_markdown" />
                 }
             </div>
         </WorkspacePanel>
     </Workspace>
+    </div>
 }
 else
 {
@@ -204,17 +235,46 @@ else
             else
             {
                 <div class="ga-field">
-                    <label for="ce-title">Titre</label>
-                    <input id="ce-title" class="ga-input" maxlength="200" @bind="_title" />
+                    <label for="ce-title">Titre (facultatif)</label>
+                    <input id="ce-title" class="ga-input" maxlength="200" placeholder="Vous pourrez le définir plus tard" @bind="_title" />
                 </div>
                 <div class="ga-field">
-                    <label for="ce-subject">Matière</label>
-                    <input id="ce-subject" class="ga-input" maxlength="100" @bind="_subject" />
+                    <label for="ce-subject">Matière (facultative)</label>
+                    <input id="ce-subject" class="ga-input" maxlength="100" placeholder="À classer" @bind="_subject" />
                 </div>
                 <div class="ga-field">
                     <label for="ce-description">Description</label>
                     <textarea id="ce-description" class="ga-textarea" rows="2" @bind="_description"></textarea>
                 </div>
+                @if (IsEdit)
+                {
+                    <section class="ga-card ce-source-box" aria-labelledby="ce-sources">
+                        <h2 id="ce-sources" class="ga-h3">Sources du cours</h2>
+                        <p class="ga-small ga-muted">Ajoutez des documents sans remplacer le contenu ni les sources déjà présents.</p>
+                        <div class="ga-row" style="align-items:flex-end">
+                            <div class="ga-field" style="flex:1">
+                                <label for="ce-source-link">Lien public</label>
+                                <input id="ce-source-link" class="ga-input" type="url" placeholder="https://…" @bind="_sourceLink" />
+                            </div>
+                            <button type="button" class="ga-btn secondary small" disabled="@_saving" @onclick="AddLinkSourceAsync">Ajouter le lien</button>
+                        </div>
+                        <div class="ga-grid tight pf-two">
+                            <div class="ga-field">
+                                <label for="ce-source-pdf">Ajouter un PDF (10 Mo maximum)</label>
+                                <InputFile id="ce-source-pdf" OnChange="OnSourcePdfPicked" accept=".pdf,application/pdf" />
+                                @if (_sourcePdfName is not null) { <span class="ga-small ga-muted">@_sourcePdfName</span> }
+                                <button type="button" class="ga-btn secondary small" disabled="@(_saving || _sourcePdf is null)" @onclick="AddPdfSourceAsync">Ajouter le PDF</button>
+                            </div>
+                            <div class="ga-field">
+                                <label for="ce-source-photos">Ajouter des photos</label>
+                                <InputFile id="ce-source-photos" OnChange="OnPhotosPicked" accept="image/*" multiple disabled="@_saving" />
+                                <span class="ga-small ga-muted">@(_photos.Count > 0 ? $"{_photos.Count} photo(s) prête(s)" : "JPEG ou PNG")</span>
+                                <button type="button" class="ga-btn secondary small" disabled="@(_saving || _readingPhotos || _photos.Count == 0)" @onclick="AddPhotosSourceAsync">Ajouter les photos</button>
+                            </div>
+                        </div>
+                        <span class="ga-small ga-muted">@(_course?.Sources?.Count ?? 0) source(s) conservée(s)</span>
+                    </section>
+                }
                 <div class="ga-alert">Ce cours provient d'un PDF : son contenu est extrait automatiquement.</div>
             }
 
@@ -279,9 +339,11 @@ else
     private CourseDetail? _course;
     private string _title = "", _subject = "", _markdown = "", _previewHtml = "";
     private string? _description, _error, _pdfName, _instructions;
+    private string _sourceLink = "";
+    private string? _sourcePdfName;
     private bool _composing, _simulationOpen;
     private ImageUpload? _pdf;
-    private const string UnclassifiedSubject = "À classer";
+    private ImageUpload? _sourcePdf;
     private const int MaxPhotos = 30;
     private const long MaxPhotoBytes = 8 * 1024 * 1024;
 
@@ -298,9 +360,6 @@ else
 
     protected override async Task LoadAsync()
     {
-        // Un apprenant part le plus souvent d'un cours existant ; un enseignant rédige plus volontiers le sien
-        if (Session.Role != UserRole.Teacher) _mode = "link";   // élève, mais aussi parent qui apprend (lot P3)
-
         if (IsEdit)
         {
             var result = await Courses.GetAsync(Id!.Value);
@@ -361,6 +420,20 @@ else
         _pdfName = e.File.Name;
     }
 
+    private async Task OnSourcePdfPicked(InputFileChangeEventArgs e)
+    {
+        _error = null;
+        _sourcePdf = null;
+        _sourcePdfName = null;
+        if (e.File.Size > MaxPdfBytes)
+        {
+            _error = "Le PDF dépasse la taille maximale de 10 Mo.";
+            return;
+        }
+        _sourcePdf = new ImageUpload(e.File.Name, "application/pdf", await ReadAsync(e.File, MaxPdfBytes));
+        _sourcePdfName = e.File.Name;
+    }
+
     private async Task OnImagePicked(InputFileChangeEventArgs e)
     {
         _error = null;
@@ -391,14 +464,12 @@ else
 
     private async Task DraftAsync()
     {
-        if (string.IsNullOrWhiteSpace(_title) || string.IsNullOrWhiteSpace(_subject))
-        {
-            _error = "Indiquez d'abord le titre et la matière du cours.";
-            return;
-        }
         _drafting = true;
         _error = null;
-        var result = await Tutor.DraftCourseAsync(_subject.Trim(), $"Le nom du cours est précisément : {_title.Trim()}");
+        var subject = string.IsNullOrWhiteSpace(_subject) ? "général" : _subject.Trim();
+        var title = string.IsNullOrWhiteSpace(_title) ? null : _title.Trim();
+        var instructions = title is null ? "Propose un plan clair et modifiable." : $"Le nom du cours est : {title}";
+        var result = await Tutor.DraftCourseAsync(subject, instructions);
         _drafting = false;
         if (string.IsNullOrWhiteSpace(result.Value))
         {
@@ -412,12 +483,6 @@ else
     private async Task ComposeAsync(string mode)
     {
         _error = null;
-        if (mode != "rewrite" && (string.IsNullOrWhiteSpace(_title) || string.IsNullOrWhiteSpace(_subject)))
-        {
-            _error = "Indiquez d'abord le titre et la matière du cours.";
-            return;
-        }
-
         var module = await ModuleAsync();
         string? selection = null;
         if (mode == "rewrite")
@@ -432,7 +497,9 @@ else
 
         _composing = true;
         // Le cours déjà écrit accompagne la demande : « Rédiger une partie » continue au lieu de recommencer
-        var result = await Agent.ComposeAsync(new ComposeRequest(mode, _subject.Trim(), _title.Trim(), _instructions, selection,
+        var subject = string.IsNullOrWhiteSpace(_subject) ? "interdisciplinaire" : _subject.Trim();
+        var title = string.IsNullOrWhiteSpace(_title) ? "Brouillon sans titre" : _title.Trim();
+        var result = await Agent.ComposeAsync(new ComposeRequest(mode, subject, title, _instructions, selection,
             mode == "rewrite" ? null : _markdown));
         _composing = false;
         if (result.Value is null)
@@ -488,6 +555,45 @@ else
         Nav.NavigateTo($"/app/cours/{result.Value.Id}");
     }
 
+    private async Task AddLinkSourceAsync()
+    {
+        if (_course is null || string.IsNullOrWhiteSpace(_sourceLink)) return;
+        await AddSourceAsync(() => Courses.AddLinkSourceAsync(_course.Id, _sourceLink.Trim()));
+        if (_error is null) _sourceLink = "";
+    }
+
+    private async Task AddPdfSourceAsync()
+    {
+        if (_course is null || _sourcePdf is null) return;
+        await AddSourceAsync(() => Courses.AddPdfSourceAsync(_course.Id, _sourcePdf));
+        if (_error is null)
+        {
+            _sourcePdf = null;
+            _sourcePdfName = null;
+        }
+    }
+
+    private async Task AddPhotosSourceAsync()
+    {
+        if (_course is null || _photos.Count == 0) return;
+        await AddSourceAsync(() => Courses.AddPhotoSourceAsync(_course.Id, _photos));
+        if (_error is null) _photos.Clear();
+    }
+
+    private async Task AddSourceAsync(Func<Task<ApiResult<CourseDetail>>> send)
+    {
+        _saving = true;
+        _error = null;
+        var result = await send();
+        _saving = false;
+        if (!result.Ok || result.Value is null)
+        {
+            _error = result.Error ?? "La source n'a pas pu être ajoutée.";
+            return;
+        }
+        _course = result.Value;
+    }
+
     private async Task SaveAsync()
     {
         _error = null;
@@ -501,19 +607,12 @@ else
                 return;
             }
             _title = Path.GetFileNameWithoutExtension(_pdfName ?? "Document importé").Replace('_', ' ').Replace('-', ' ').Trim();
-            _subject = UnclassifiedSubject;
+            _subject = CourseDraftRules.Unclassified;
         }
 
-        if (string.IsNullOrWhiteSpace(_title) || string.IsNullOrWhiteSpace(_subject))
-        {
-            _error = "Le titre et la matière sont obligatoires.";
-            return;
-        }
-        if (!_pdfMode && CanEditContent && string.IsNullOrWhiteSpace(_markdown))
-        {
-            _error = "Le contenu du cours est vide.";
-            return;
-        }
+        var metadata = CourseDraftRules.NormalizeMetadata(_title, _subject);
+        _title = metadata.Title;
+        _subject = metadata.Subject;
         if (_pdfMode && _pdf is null)
         {
             _error = "Choisissez un fichier PDF.";

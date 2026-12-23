@@ -1,0 +1,52 @@
+@using System.Text
+@using System.Text.RegularExpressions
+@using GPOE26.UI.Services
+@inject ICourseApi Courses
+
+@if (!string.IsNullOrEmpty(_html))
+{
+    @((MarkupString)_html)
+}
+
+@code {
+    [Parameter] public Guid? CourseId { get; set; }
+    [Parameter, EditorRequired] public string Markdown { get; set; } = "";
+
+    private string? _html;
+    private string? _loadedMarkdown;
+    private Guid? _loadedCourseId;
+    private static readonly Regex CourseImage = new(
+        "src=\"(?<url>/uploads/cours/(?<folder>[0-9a-fA-F-]{36})/(?<file>fig-\\d+\\.(?:png|jpe?g|gif|webp)))\"",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_html is not null && _loadedCourseId == CourseId && _loadedMarkdown == Markdown)
+            return;
+
+        _loadedCourseId = CourseId;
+        _loadedMarkdown = Markdown;
+        var html = MarkdownRenderer.Render(Markdown).Html;
+        var matches = CourseImage.Matches(html);
+        if (matches.Count == 0)
+        {
+            _html = html;
+            return;
+        }
+
+        var result = new StringBuilder(html.Length);
+        var position = 0;
+        foreach (Match match in matches)
+        {
+            result.Append(html, position, match.Index - position);
+            var dataUrl = CourseId is { } courseId
+                ? await Courses.CourseImageAsync(courseId, Guid.Parse(match.Groups["folder"].Value), match.Groups["file"].Value)
+                : null;
+            result.Append("src=\"").Append(dataUrl ?? "").Append('"');
+            position = match.Index + match.Length;
+        }
+
+        result.Append(html, position, html.Length - position);
+        _html = result.ToString();
+    }
+}

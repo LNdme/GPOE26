@@ -32,6 +32,32 @@ public class CourseTextTests
     }
 
     [Fact]
+    public void Les_sources_du_cours_sont_incluses_avec_leur_attribution()
+    {
+        var text = CourseTextClient.Build(
+            ["Mes notes"],
+            null,
+            null,
+            [new CourseSourceText(2, "Article", "https://example.org/article", null, "Résultat publié", null)]);
+
+        Assert.Contains("Mes notes", text);
+        Assert.Contains("[Source : Article — https://example.org/article]", text);
+        Assert.Contains("Résultat publié", text);
+    }
+
+    [Fact]
+    public void Les_photos_sans_transcription_ne_sont_pas_envoyees_comme_du_texte()
+    {
+        var text = CourseTextClient.Build(
+            null,
+            null,
+            null,
+            [new CourseSourceText(1, "Photos", null, "photo-1.jpg", null, "![photo](/uploads/photo-1.jpg)")]);
+
+        Assert.DoesNotContain("uploads/photo-1.jpg", text);
+    }
+
+    [Fact]
     public void Un_texte_demesure_est_borne()
     {
         var text = CourseTextClient.Limit(new string('x', CourseTextClient.MaxLength + 10_000));

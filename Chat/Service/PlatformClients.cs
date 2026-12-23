@@ -8,21 +8,68 @@ using Microsoft.Extensions.Caching.Memory;
 namespace Chat.Service;
 
 public record CourseSectionRef(string? Content, int Order);
-public record CourseRef(Guid Id, string Title, string Subject, string? Description, string? ExtractedText, List<CourseSectionRef>? Sections)
+public record CourseSourceRef(int Kind, string Title, string? Url, string? Attribution, string? ExtractedText, string? Content,
+    Guid? Id = null);
+public record CourseRef(Guid Id, string Title, string Subject, string? Description, string? ExtractedText,
+    List<CourseSectionRef>? Sections, List<CourseSourceRef>? Sources = null)
 {
     /// <summary>
-    /// Texte entier du cours (sections, sinon texte extrait du PDF). S'il est trop long pour le modèle,
-    /// AgentPrompts.SelectCourse en garde le plan et les parties utiles à la question.
+    /// Contenu textuel du cours et de ses documents, avec une référence et une provenance distinctes pour chacun.
+    /// Une photo sans transcription n'est jamais présentée comme du texte. La description du cours est une métadonnée,
+    /// pas une preuve, et n'est donc pas utilisée comme contenu de référence.
     /// </summary>
     public string FullText()
     {
-        var text = Sections is { Count: > 0 }
+        var courseText = Sections is { Count: > 0 }
             ? string.Join("\n\n", Sections.OrderBy(s => s.Order).Select(s => s.Content))
             : ExtractedText ?? "";
+        var documents = new List<string>();
+        if (!string.IsNullOrWhiteSpace(courseText))
+        {
+            documents.Add($"## [C1] Cours «{EvidenceHeader(Title)}»\n{LabelHeadings(courseText, "C1")}");
+        }
+
+        if (Sources is { Count: > 0 })
+        {
+            var sourceNumber = 0;
+            foreach (var source in Sources)
+            {
+                if (source.Kind == 1 && string.IsNullOrWhiteSpace(source.ExtractedText)) continue;
+                var content = !string.IsNullOrWhiteSpace(source.ExtractedText) ? source.ExtractedText : source.Content;
+                if (string.IsNullOrWhiteSpace(content)) continue;
+
+                var reference = $"D{++sourceNumber}";
+                var provenance = source.Url ?? source.Attribution ?? "provenance non fournie";
+                var sourceId = source.Id is { } id && id != Guid.Empty ? $" — identifiant {id:D}" : "";
+                documents.Add($"## [{reference}] {EvidenceHeader(source.Title)} — {EvidenceHeader(provenance)}{sourceId}\n"
+                    + LabelHeadings(content, reference));
+            }
+        }
+
         // Le tuteur n'a pas besoin de la description technique d'un laboratoire
+        var text = string.Join("\n\n", documents);
         text = System.Text.RegularExpressions.Regex.Replace(text, @"```simulation[\s\S]*?```", "[Laboratoire interactif dans le cours]");
-        return string.IsNullOrWhiteSpace(text) ? Description ?? "" : text;
+        return text;
     }
+
+    private static string LabelHeadings(string content, string reference)
+    {
+        var safeContent = System.Text.RegularExpressions.Regex.Replace(content, @"\[(?:C|D)\d+\]", "[marqueur du document]");
+        safeContent = System.Text.RegularExpressions.Regex.Replace(
+            safeContent,
+            @"<\s*/?\s*cours\s*>",
+            match => match.Value.Replace("<", "‹").Replace(">", "›"),
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        return System.Text.RegularExpressions.Regex.Replace(
+            safeContent,
+            @"^(#{1,3}[ \t]+)(.+)$",
+            match => $"{match.Groups[1].Value}[{reference}] {match.Groups[2].Value}",
+            System.Text.RegularExpressions.RegexOptions.Multiline);
+    }
+
+    private static string EvidenceHeader(string value) =>
+        System.Text.RegularExpressions.Regex.Replace(value.Replace('\r', ' ').Replace('\n', ' '), @"\[(?:C|D)\d+\]", "[marqueur]")
+            .Replace("<", "‹").Replace(">", "›");
 }
 
 /// <summary>

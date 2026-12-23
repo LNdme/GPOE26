@@ -8,6 +8,7 @@ namespace User.Data
         public UserContext(DbContextOptions<UserContext> op) : base(op) { }
 
         public DbSet<AppUser> AppUsers { get; set; }
+        public DbSet<RecommendationInteraction> RecommendationInteractions { get; set; }
         public DbSet<Organization> Organizations { get; set; }
         public DbSet<Classroom> Classrooms { get; set; }
         public DbSet<ClassroomMember> ClassroomMembers { get; set; }
@@ -50,6 +51,22 @@ namespace User.Data
                 entity.Property(u => u.LearningGoal).HasConversion<string>();
                 entity.Property(u => u.GradeScale).HasConversion<string>();
                 entity.Property(u => u.TimeZone).HasMaxLength(64);
+                entity.Property(u => u.RecommendationDocumentTypes).HasColumnType("text[]");
+                entity.Property(u => u.RecommendationInterests).HasColumnType("text[]");
+            });
+
+            modelBuilder.Entity<RecommendationInteraction>(entity =>
+            {
+                entity.HasKey(interaction => interaction.Id);
+                entity.Property(interaction => interaction.Catalog).HasConversion<string>();
+                entity.Property(interaction => interaction.Action).HasConversion<string>();
+                entity.Property(interaction => interaction.Feedback).HasConversion<string>();
+                entity.Property(interaction => interaction.ItemId).HasMaxLength(128);
+                entity.HasIndex(interaction => new { interaction.UserId, interaction.CreatedAt });
+                entity.HasOne<AppUser>()
+                    .WithMany()
+                    .HasForeignKey(interaction => interaction.UserId)
+                    .OnDelete(DeleteBehavior.Cascade);
             });
 
             modelBuilder.Entity<Organization>(entity =>

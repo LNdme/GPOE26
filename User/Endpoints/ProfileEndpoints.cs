@@ -35,7 +35,10 @@ public record EditProfileRequest(
     LevelBand? LevelBand = null,
     LearningGoal? Goal = null,
     // Lot J3 (choix T3) : année de naissance facultative ; 0 l'efface
-    int? BirthYear = null);
+    int? BirthYear = null,
+    List<string>? RecommendationDocumentTypes = null,
+    List<string>? RecommendationInterests = null,
+    bool? RecommendationHistoryEnabled = null);
 
 public record ChangePasswordRequest(string CurrentPassword, string NewPassword);
 
@@ -46,6 +49,8 @@ public static class ProfileRules
 {
     public const int MinPasswordLength = 8;
     private const int MaxListItems = 12;
+    private static readonly HashSet<string> AllowedRecommendationDocumentTypes =
+        new(["article", "journal", "blog", "essay", "book", "memoir"], StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Applique la demande au compte. Renvoie un message d'erreur, ou null si tout est valide.</summary>
     public static string? Apply(AppUser user, EditProfileRequest req)
@@ -71,6 +76,12 @@ public static class ProfileRules
             return "Un des champs est trop long.";
         if (req.BirthYear is { } year && year != 0 && (year < 1900 || year > DateTime.UtcNow.Year))
             return "Année de naissance invalide.";
+        if (ValidatePreferenceList(req.RecommendationDocumentTypes, 32) is { } documentTypesError)
+            return documentTypesError;
+        if (req.RecommendationDocumentTypes?.Any(value => !AllowedRecommendationDocumentTypes.Contains(value.Trim())) == true)
+            return "Type de document inconnu.";
+        if (ValidatePreferenceList(req.RecommendationInterests, 80) is { } interestsError)
+            return interestsError;
 
         if (username is { Length: > 0 }) user.Username = username;
         if (country is not null) user.Country = country.Length > 0 ? country : null;
@@ -79,6 +90,12 @@ public static class ProfileRules
         if (req.GradeScale is { } scale) user.GradeScale = scale;
         if (req.Language is { } language) user.Language = language;
         if (req.BirthYear is { } birthYear) user.BirthYear = birthYear == 0 ? null : birthYear;
+        if (req.RecommendationDocumentTypes is not null)
+            user.RecommendationDocumentTypes = CleanPreferenceList(req.RecommendationDocumentTypes);
+        if (req.RecommendationInterests is not null)
+            user.RecommendationInterests = CleanPreferenceList(req.RecommendationInterests);
+        if (req.RecommendationHistoryEnabled is { } historyEnabled)
+            user.RecommendationHistoryEnabled = historyEnabled;
 
         switch (user.Role)
         {
@@ -123,6 +140,21 @@ public static class ProfileRules
         .Distinct(StringComparer.OrdinalIgnoreCase)
         .Take(MaxListItems)
         .ToList();
+
+    private static string? ValidatePreferenceList(IReadOnlyCollection<string>? values, int maxLength)
+    {
+        if (values is null) return null;
+        if (values.Count > MaxListItems)
+            return $"Les préférences de recommandation sont limitées à {MaxListItems} éléments.";
+        if (values.Any(value => value is null || value.Trim().Length is 0 || value.Trim().Length > maxLength))
+            return $"Chaque préférence doit contenir entre 1 et {maxLength} caractères.";
+        if (values.Distinct(StringComparer.OrdinalIgnoreCase).Count() != values.Count)
+            return "Les préférences de recommandation ne peuvent pas contenir de doublons.";
+        return null;
+    }
+
+    private static List<string> CleanPreferenceList(IEnumerable<string> values) =>
+        values.Select(value => value.Trim()).ToList();
 }
 
 public static class ProfileEndpoints
@@ -153,6 +185,14 @@ public static class ProfileEndpoints
 
             if (ProfileRules.Apply(user, req) is { } error)
                 return Results.BadRequest(new { message = error });
+
+            if (req.RecommendationHistoryEnabled == false)
+            {
+                var interactions = await db.RecommendationInteractions
+                    .Where(interaction => interaction.UserId == user.Id)
+                    .ToListAsync();
+                db.RecommendationInteractions.RemoveRange(interactions);
+            }
 
             await db.SaveChangesAsync();
             return Results.Ok(await profiles.ProfileAsync(user));

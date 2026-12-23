@@ -60,7 +60,8 @@ namespace Cours.DTOs
         string? SourceUrl = null,
         List<Guid>? LibraryOrganizationIds = null,
         Guid? SourceCourseId = null,
-        Guid? WorkspaceId = null
+        Guid? WorkspaceId = null,
+        List<CourseSourceDto>? Sources = null
     )
     {
         public CourseDto(Course c) : this(
@@ -84,10 +85,27 @@ namespace Cours.DTOs
             c.SourceUrl,
             c.LibraryOrganizationIds,
             c.SourceCourseId,
-            c.WorkspaceId
+            c.WorkspaceId,
+            (c.Sources ?? []).OrderBy(source => source.ImportedAt)
+                .Select(source => new CourseSourceDto(
+                source.Id, source.Kind, source.Title, source.Identifier, source.Url,
+                source.ExtractedText, source.Content, source.Attribution, source.TranscriptionStatus, source.ImportedAt))
+                .ToList()
         )
         { }
     }
+
+    public record CourseSourceDto(
+        Guid Id,
+        CourseSourceKind Kind,
+        string Title,
+        string? Identifier,
+        string? Url,
+        string? ExtractedText,
+        string? Content,
+        string? Attribution,
+        string? TranscriptionStatus,
+        DateTime ImportedAt);
 
     public record SectionDto(
         Guid Id,

@@ -21,8 +21,8 @@ namespace User.DTOs;
 // ══════════════════════════════════════════════════════════════════════════════
 
 /// <summary>
-/// Inscription guidée. Seuls Email, Username et Password sont obligatoires ;
-/// les autres champs correspondent aux étapes de l'onboarding selon le rôle.
+/// Inscription universelle. Seuls Email, Username et Password sont requis ;
+/// le rôle historique est accepté pour compatibilité, mais ne confère aucune capacité.
 /// </summary>
 public record RegisterRequest(
     [Required, EmailAddress] string Email,
@@ -106,7 +106,10 @@ public record UserProfileDto(
     // Casquettes (docs/PLAN-PUBLICS.md, lot P3) : learner, guardian, teacher, manager, payer
     IReadOnlyList<string>? Hats = null,
     // Lot J3 : année de naissance facultative (majorité réputée pour retirer un partage)
-    int? BirthYear = null
+    int? BirthYear = null,
+    List<string>? RecommendationDocumentTypes = null,
+    List<string>? RecommendationInterests = null,
+    bool RecommendationHistoryEnabled = false
 )
 {
     public UserProfileDto(AppUser user, Entitlement? entitlement = null, IReadOnlyList<string>? hats = null) : this(
@@ -139,7 +142,10 @@ public record UserProfileDto(
         user.MustChangePassword,
         LearningContextRules.Resolve(user),
         hats ?? HatRules.FromRole(user.Role),
-        user.BirthYear
+        user.BirthYear,
+        user.RecommendationDocumentTypes,
+        user.RecommendationInterests,
+        user.RecommendationHistoryEnabled
     )
     { }
 }
