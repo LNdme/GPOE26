@@ -24,168 +24,269 @@ else if (IsEdit && _course is null)
 }
 else if (UsesWorkspace)
 {
-    @* Rédaction en panneaux réglables : assistant à gauche, rédaction au centre, aperçu à droite *@
+    @* Studio éditorial à 3 zones : conversation avec l'agent à gauche, rendu directement éditable au centre, panneau d'outils à droite *@
     <div class="course-editor">
-    <Workspace LayoutKey="editeur">
-        <WorkspacePanel Id="assistant" Title="Assistant" Icon="spark" ShortcutKey="a" StatusText="@AssistantStatus" StartCollapsed="true">
-            <div class="ce-assist">
-                @if (Session.HasFeature("teacher-agent"))
-                {
-                    <p class="ga-small ga-muted">Votre assistant rédige dans votre ton, à partir du titre, de la matière et de ce qui est déjà écrit.</p>
-                    <label for="ce-instructions" class="ga-label">Consignes</label>
-                    <textarea id="ce-instructions" class="ga-textarea" rows="4" placeholder="ex. Rédige l'introduction avec un exemple tiré du marché local" @bind="_instructions"></textarea>
-                    <div class="ce-assist-actions">
-                        <button type="button" class="ga-btn secondary small" disabled="@_composing" @onclick='() => ComposeAsync("plan")'><Icon Name="menu" /> Proposer un plan</button>
-                        <button type="button" class="ga-btn secondary small" disabled="@_composing" @onclick='() => ComposeAsync("write")'><Icon Name="edit" /> Rédiger une partie</button>
-                        <button type="button" class="ga-btn secondary small" disabled="@_composing" @onclick='() => ComposeAsync("rewrite")'><Icon Name="history" /> Réécrire la sélection</button>
-                    </div>
-                    <p class="ga-small ga-muted">Pour réécrire, sélectionnez d'abord le passage dans « Rédaction ». Le texte proposé s'ajoute à la fin du cours (ou remplace la sélection).</p>
-                }
-                else if (!IsEdit)
-                {
-                    <p class="ga-small ga-muted">Commencez par écrire ou demander un plan. Le titre et la matière peuvent être ajoutés plus tard.</p>
-                    <button type="button" class="ga-btn secondary small" disabled="@_drafting" @onclick="DraftAsync"><Icon Name="spark" /> @(_drafting ? "Rédaction…" : "Proposer un plan")</button>
-                }
-                else
-                {
-                    <p class="ga-small ga-muted">L'assistant de rédaction fait partie de la formule Enseignant.</p>
-                    <a class="ga-btn ghost small" href="/app/abonnement">Voir les formules</a>
-                }
+    <Workspace LayoutKey="editeur-studio-v2">
+        <WorkspacePanel Id="assistant" Title="Agent" Icon="spark" ShortcutKey="a" StatusText="@AssistantStatus">
+            <div class="ax-studio-chat">
+                <div class="ax-studio-messages" aria-live="polite">
+                    @if (_agentLog.Count == 0)
+                    {
+                        <div class="ax-assistant-empty">
+                            <h3>Co-écrire ce document avec l'agent</h3>
+                            <p class="ga-small ga-muted" style="margin:0">
+                                Décrivez le sujet, les notions clés ou demandez un plan. Le document se met à jour directement au centre et reste modifiable à la main à tout moment.
+                            </p>
+                            <div class="ax-starter-grid" role="group" aria-label="Actions rapides de l'agent">
+                                <button type="button" class="ax-starter-card" disabled="@(_composing || _drafting)"
+                                        @onclick='() => RunAgentPromptAsync("plan", "Propose un plan structuré et progressif pour ce document.")'>
+                                    <span class="ax-starter-top">
+                                        <span class="ax-starter-ico" aria-hidden="true"><Icon Name="menu" Size="15" /></span>
+                                        <Icon Name="right" Size="14" />
+                                    </span>
+                                    <span class="ax-starter-label">Proposer un plan structuré</span>
+                                </button>
+                                <button type="button" class="ax-starter-card" disabled="@(_composing || _drafting)"
+                                        @onclick='() => RunAgentPromptAsync("write", "Rédige l\u2019introduction et la première section avec un exemple concret.")'>
+                                    <span class="ax-starter-top">
+                                        <span class="ax-starter-ico" aria-hidden="true"><Icon Name="edit" Size="15" /></span>
+                                        <Icon Name="right" Size="14" />
+                                    </span>
+                                    <span class="ax-starter-label">Rédiger une section</span>
+                                </button>
+                                <button type="button" class="ax-starter-card" disabled="@(_composing || _drafting)"
+                                        @onclick='() => RunAgentPromptAsync("write", "Ajoute une section avec des formules clés (LaTeX) et un tableau récapitulatif.")'>
+                                    <span class="ax-starter-top">
+                                        <span class="ax-starter-ico" aria-hidden="true"><Icon Name="spark" Size="15" /></span>
+                                        <Icon Name="right" Size="14" />
+                                    </span>
+                                    <span class="ax-starter-label">Formules &amp; synthèse</span>
+                                </button>
+                                <button type="button" class="ax-starter-card" disabled="@(_composing || _drafting || !Session.HasFeature("teacher-agent"))"
+                                        @onclick='() => RunAgentPromptAsync("rewrite", "Clarifie et améliore la fluidité du passage sélectionné.")'>
+                                    <span class="ax-starter-top">
+                                        <span class="ax-starter-ico" aria-hidden="true"><Icon Name="history" Size="15" /></span>
+                                        <Icon Name="right" Size="14" />
+                                    </span>
+                                    <span class="ax-starter-label">Réécrire la sélection</span>
+                                </button>
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        @foreach (var entry in _agentLog)
+                        {
+                            <div class="tu-msg @(entry.FromUser ? "me" : "bot")">
+                                <p class="tu-text">@entry.Text</p>
+                            </div>
+                        }
+                    }
 
-                <div class="ce-assist-tools">
-                    <span class="ga-label">Insérer</span>
-                    <button type="button" class="ga-btn ghost small" aria-expanded="@Aria.State(_simulationOpen)" @onclick="() => _simulationOpen = !_simulationOpen"><Icon Name="chart" /> Une simulation</button>
-                    <label class="ga-btn ghost small">
-                        <Icon Name="camera" /> @(_uploadingImage ? "Envoi…" : "Une image")
-                        <InputFile OnChange="OnImagePicked" accept="image/*" class="ga-sr-only" aria-label="Choisir une image à insérer" />
-                    </label>
+                    @if (_composing || _drafting)
+                    {
+                        <div class="tu-msg bot typing" role="status">
+                            <span></span><span></span><span></span>
+                            <span class="ga-small ga-muted" style="margin-left:6px">L'agent rédige dans le document…</span>
+                        </div>
+                    }
                 </div>
-                @if (_simulationOpen)
-                {
-                    <SimulationBuilder OnInsert="InsertSimulationAsync" OnClose="() => _simulationOpen = false" />
-                }
+
+                <form class="ax-composer-wrap" @onsubmit="SendAgentMessageAsync" @onsubmit:preventDefault>
+                    <div class="ax-composer">
+                        <label for="ce-instructions" class="ga-sr-only">Message à l'agent de rédaction</label>
+                        <textarea id="ce-instructions" rows="2"
+                                  placeholder="Demandez un plan, une section, un exemple ou une reformulation…"
+                                  @bind="_instructions" @bind:event="oninput" disabled="@(_composing || _drafting)"></textarea>
+                        <div class="ax-composer-foot">
+                            <span class="ga-small ga-muted">
+                                @(Session.HasFeature("teacher-agent") ? "Agent complet actif" : "Génération de plan & brouillon")
+                            </span>
+                            <button type="submit" class="ax-send-circle"
+                                    disabled="@(_composing || _drafting || string.IsNullOrWhiteSpace(_instructions))"
+                                    aria-label="Envoyer à l'agent">
+                                <Icon Name="arrow-up" Size="17" Stroke="2.2" />
+                            </button>
+                        </div>
+                    </div>
+                </form>
             </div>
         </WorkspacePanel>
 
-        <WorkspacePanel Id="redaction" Title="@(IsEdit ? "Modifier le cours" : "Nouveau cours")" Icon="edit" ShortcutKey="r">
-            <div class="ce-ws">
-                <div class="ce-ws-head">
-                    <div class="ga-row between">
-                        <a class="ga-back" href="@(IsEdit ? $"/app/cours/{Id}" : "/app/cours")"><Icon Name="left" Size="16" /> @(IsEdit ? "Retour au cours" : "Mes cours")</a>
+        <WorkspacePanel Id="redaction" Title="Document" Icon="book" ShortcutKey="r">
+            <div class="ax-studio-doc">
+                <div class="ax-reader-topbar">
+                    <div class="ga-actions">
+                        <a class="ga-back" href="@(IsEdit ? $"/app/cours/{Id}" : "/app/cours")">
+                            <Icon Name="left" Size="15" /> @(IsEdit ? "Cours" : "Mes cours")
+                        </a>
                         @if (!IsEdit)
                         {
-                            <div class="ax-pill-tabs" role="tablist" aria-label="Source du cours">
+                            <div class="ax-pill-tabs" role="tablist" aria-label="Origine du document">
                                 @foreach (var (mode, label) in Modes)
                                 {
-                                    <button type="button" role="tab" class="ax-pill-tab @(_mode == mode ? "on" : "")" aria-selected="@Aria.State(_mode == mode)" @onclick="() => _mode = mode">@label</button>
+                                    <button type="button" role="tab" class="ax-pill-tab @(_mode == mode ? "on" : "")"
+                                            aria-selected="@Aria.State(_mode == mode)" @onclick="() => _mode = mode">@label</button>
                                 }
                             </div>
                         }
                     </div>
-                    <Alert Message="@_error" />
-                    <div class="ce-ws-meta">
-                        <div class="ga-field">
-                            <label for="ce-title">Titre (facultatif)</label>
-                            <input id="ce-title" class="ga-input" maxlength="200" placeholder="Titre du cours (modifiable plus tard)" @bind="_title" />
+
+                    <div class="ga-actions">
+                        <div class="ax-pill-tabs" role="tablist" aria-label="Affichage du document">
+                            <button type="button" role="tab" class="ax-pill-tab @(!_directEdit ? "on" : "")"
+                                    aria-selected="@Aria.State(!_directEdit)" @onclick="SwitchToRenderView">
+                                <Icon Name="eye" Size="14" /> Rendu
+                            </button>
+                            <button type="button" role="tab" class="ax-pill-tab @(_directEdit ? "on" : "")"
+                                    aria-selected="@Aria.State(_directEdit)" @onclick="() => _directEdit = true">
+                                <Icon Name="edit" Size="14" /> Édition directe
+                            </button>
                         </div>
-                        <div class="ga-field">
-                            <label for="ce-subject">Matière (facultative)</label>
-                            <input id="ce-subject" class="ga-input" maxlength="100" placeholder="ex. Physique, IA, Maths…" @bind="_subject" />
-                        </div>
+                        <button type="button" class="ga-btn small" disabled="@_saving" @onclick="SaveAsync">
+                            @(_saving ? "Enregistrement…" : IsEdit ? "Enregistrer" : "Créer le document")
+                        </button>
                     </div>
-                    <details class="ce-meta-details" open="@(!string.IsNullOrWhiteSpace(_description))">
-                        <summary>
-                            <span>Description &amp; résumé</span>
-                            <span class="ga-small ga-muted">@(string.IsNullOrWhiteSpace(_description) ? "Facultatif" : "Renseignée")</span>
-                        </summary>
-                        <div class="ga-field">
-                            <label for="ce-description" class="ga-sr-only">Description</label>
-                            <textarea id="ce-description" class="ga-textarea" rows="2" placeholder="Courte présentation affichée dans l'aperçu du cours…" @bind="_description"></textarea>
+                </div>
+
+                <div class="ax-doc-scroll">
+                    <div class="ax-doc-sheet">
+                        <Alert Message="@_error" />
+
+                        <div class="ax-doc-meta-inline">
+                            <label for="ce-subject" class="ga-sr-only">Domaine ou thème</label>
+                            <input id="ce-subject" class="ax-inline-tag-input" maxlength="100"
+                                   placeholder="+ Thème ou domaine" @bind="_subject" />
+                            <span class="ga-small ga-muted">· Document privé</span>
                         </div>
-                    </details>
-                    @if (IsEdit)
-                    {
-                        <details class="ce-meta-details">
-                            <summary>
-                                <span>Sources du cours (@(_course?.Sources?.Count ?? 0))</span>
-                                <span class="ga-small ga-muted">Ajouter lien, PDF ou photos</span>
-                            </summary>
-                            <div class="ga-stack" style="gap:10px">
-                                <p class="ga-small ga-muted" style="margin:0">Ajoutez des documents complémentaires sans remplacer le contenu ni les sources existantes.</p>
-                                <div class="ga-row" style="align-items:flex-end">
-                                    <div class="ga-field" style="flex:1">
-                                        <label for="ce-source-link">Lien public</label>
-                                        <input id="ce-source-link" class="ga-input" type="url" placeholder="https://…" @bind="_sourceLink" />
-                                    </div>
-                                    <button type="button" class="ga-btn secondary small" disabled="@_saving" @onclick="AddLinkSourceAsync">Ajouter le lien</button>
+
+                        <label for="ce-title" class="ga-sr-only">Titre du document</label>
+                        <textarea id="ce-title" class="ax-inline-title-input" rows="1" maxlength="200"
+                                  placeholder="Titre du document…" @bind="_title"></textarea>
+
+                        <label for="ce-description" class="ga-sr-only">Accroche ou résumé</label>
+                        <textarea id="ce-description" class="ax-inline-lead-input" rows="2"
+                                  placeholder="Ajouter une courte accroche (facultatif)…" @bind="_description"></textarea>
+
+                        @if (_directEdit)
+                        {
+                            <div class="ax-doc-direct-edit">
+                                <div class="ax-direct-edit-bar">
+                                    <span class="ga-small ga-muted">Modification manuelle directe — utilisez le panneau Outils à droite pour insérer formules, images ou simulations.</span>
+                                    <button type="button" class="ax-act-btn" @onclick="SwitchToRenderView">
+                                        <Icon Name="eye" Size="13" /> Voir le rendu
+                                    </button>
                                 </div>
-                                <div class="ga-grid tight pf-two">
-                                    <div class="ga-field">
-                                        <label for="ce-source-pdf">Ajouter un PDF (10 Mo max)</label>
-                                        <InputFile id="ce-source-pdf" OnChange="OnSourcePdfPicked" accept=".pdf,application/pdf" />
-                                        @if (_sourcePdfName is not null) { <span class="ga-small ga-muted">@_sourcePdfName</span> }
-                                        <button type="button" class="ga-btn secondary small" disabled="@(_saving || _sourcePdf is null)" @onclick="AddPdfSourceAsync">Ajouter le PDF</button>
-                                    </div>
-                                    <div class="ga-field">
-                                        <label for="ce-source-photos">Ajouter des photos</label>
-                                        <InputFile id="ce-source-photos" OnChange="OnPhotosPicked" accept="image/*" multiple disabled="@_saving" />
-                                        <span class="ga-small ga-muted">@(_photos.Count > 0 ? $"{_photos.Count} photo(s) prête(s)" : "JPEG ou PNG")</span>
-                                        <button type="button" class="ga-btn secondary small" disabled="@(_saving || _readingPhotos || _photos.Count == 0)" @onclick="AddPhotosSourceAsync">Ajouter les photos</button>
-                                    </div>
-                                </div>
+                                <textarea id="ce-markdown" class="ax-direct-textarea" aria-label="Contenu du document en Markdown"
+                                          placeholder="@MarkdownPlaceholder"
+                                          @bind="_markdown" @bind:event="oninput" @bind:after="RefreshPreview"></textarea>
                             </div>
-                        </details>
-                    }
-                </div>
-
-                <div class="ce-ws-editor">
-                    <div class="ce-toolbar" role="toolbar" aria-label="Mise en forme">
-                        @foreach (var t in Tools)
-                        {
-                            <button type="button" class="ce-tool" title="@t.Title" aria-label="@t.Title" @onclick="() => InsertAsync(t.Before, t.After)">@t.Label</button>
-                        }
-                    </div>
-                    <textarea id="ce-markdown" class="ce-text" aria-label="Contenu du cours en Markdown" placeholder="@MarkdownPlaceholder"
-                              @bind="_markdown" @bind:event="oninput" @bind:after="RefreshPreview"></textarea>
-                </div>
-
-                <div class="ce-ws-foot">
-                    <span class="ga-actions">
-                        <button type="button" class="ga-btn" disabled="@_saving" @onclick="SaveAsync">@(_saving ? "Enregistrement…" : IsEdit ? "Enregistrer" : "Créer le cours")</button>
-                        <a class="ga-btn ghost" href="@(IsEdit ? $"/app/cours/{Id}" : "/app/cours")">Annuler</a>
-                    </span>
-                    @if (IsEdit)
-                    {
-                        @if (_confirmDelete)
-                        {
-                            <span class="ga-actions">
-                                <button type="button" class="ga-btn danger small" @onclick="DeleteAsync">Confirmer la suppression</button>
-                                <button type="button" class="ga-btn ghost small" @onclick="() => _confirmDelete = false">Garder</button>
-                            </span>
                         }
                         else
                         {
-                            <button type="button" class="ga-btn danger small" @onclick="() => _confirmDelete = true"><Icon Name="trash" /> Supprimer</button>
+                            <div class="rd-article ax-doc-rendered" @ref="_preview"
+                                 title="Cliquer pour modifier manuellement le document"
+                                 @onclick="() => _directEdit = true">
+                                @if (string.IsNullOrWhiteSpace(_markdown))
+                                {
+                                    <div class="ax-doc-empty-hint">
+                                        <strong>Votre document apparaîtra ici en temps réel</strong>
+                                        <span>Discutez avec l'agent à gauche pour générer le plan et le contenu, ou cliquez directement ici pour écrire à la main.</span>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="ax-doc-edit-cue">
+                                        <span><Icon Name="edit" Size="13" /> Cliquer sur le document pour modifier directement</span>
+                                    </div>
+                                    <SecureCourseMarkdown CourseId="Id" Markdown="@_markdown" />
+                                }
+                            </div>
                         }
-                    }
+                    </div>
                 </div>
             </div>
         </WorkspacePanel>
 
-        <WorkspacePanel Id="apercu" Title="Aperçu" Icon="eye" ShortcutKey="p" StartCollapsed="true">
-            <div class="rd-article ce-ws-preview" @ref="_preview">
-                @if (!string.IsNullOrWhiteSpace(_title))
+        <WorkspacePanel Id="outils" Title="Outils" Icon="sliders" ShortcutKey="p">
+            <div class="ax-tools-dock">
+                <section class="ax-tool-group" aria-label="Mise en forme">
+                    <span class="ax-section-kicker">Mise en forme</span>
+                    <div class="ax-tool-grid">
+                        @foreach (var t in Tools)
+                        {
+                            <button type="button" class="ax-tool-chip" title="@t.Title" aria-label="@t.Title" @onclick="() => InsertToolAsync(t.Before, t.After)">
+                                <span class="ax-tool-sym">@t.Label</span>
+                                <span>@t.Title</span>
+                            </button>
+                        }
+                    </div>
+                </section>
+
+                <section class="ax-tool-group" aria-label="Insérer">
+                    <span class="ax-section-kicker">Insérer</span>
+                    <label class="ga-btn secondary small block">
+                        <Icon Name="camera" Size="15" /> @(_uploadingImage ? "Envoi…" : "Ajouter une image")
+                        <InputFile OnChange="OnImagePicked" accept="image/*" class="ga-sr-only" aria-label="Choisir une image à insérer" />
+                    </label>
+                    <button type="button" class="ga-btn secondary small block" aria-expanded="@Aria.State(_simulationOpen)" @onclick="() => _simulationOpen = !_simulationOpen">
+                        <Icon Name="chart" Size="15" /> Simulation interactive
+                    </button>
+                    @if (_simulationOpen)
+                    {
+                        <SimulationBuilder OnInsert="InsertSimulationAsync" OnClose="() => _simulationOpen = false" />
+                    }
+                </section>
+
+                @if (IsEdit)
                 {
-                    <h1>@_title</h1>
+                    <section class="ax-tool-group" aria-label="Sources attachées">
+                        <details class="ce-meta-details">
+                            <summary>
+                                <span>Sources (@(_course?.Sources?.Count ?? 0))</span>
+                                <span class="ga-small ga-muted">+ Ajouter</span>
+                            </summary>
+                            <div class="ga-stack" style="gap:10px">
+                                <div class="ga-field">
+                                    <label for="ce-source-link">Lien public</label>
+                                    <input id="ce-source-link" class="ga-input" type="url" placeholder="https://…" @bind="_sourceLink" />
+                                    <button type="button" class="ga-btn secondary small" disabled="@_saving" @onclick="AddLinkSourceAsync">Ajouter le lien</button>
+                                </div>
+                                <div class="ga-field">
+                                    <label for="ce-source-pdf">PDF (10 Mo max)</label>
+                                    <InputFile id="ce-source-pdf" OnChange="OnSourcePdfPicked" accept=".pdf,application/pdf" />
+                                    @if (_sourcePdfName is not null) { <span class="ga-small ga-muted">@_sourcePdfName</span> }
+                                    <button type="button" class="ga-btn secondary small" disabled="@(_saving || _sourcePdf is null)" @onclick="AddPdfSourceAsync">Ajouter le PDF</button>
+                                </div>
+                                <div class="ga-field">
+                                    <label for="ce-source-photos">Photos</label>
+                                    <InputFile id="ce-source-photos" OnChange="OnPhotosPicked" accept="image/*" multiple disabled="@_saving" />
+                                    <span class="ga-small ga-muted">@(_photos.Count > 0 ? $"{_photos.Count} photo(s)" : "JPEG ou PNG")</span>
+                                    <button type="button" class="ga-btn secondary small" disabled="@(_saving || _readingPhotos || _photos.Count == 0)" @onclick="AddPhotosSourceAsync">Ajouter les photos</button>
+                                </div>
+                            </div>
+                        </details>
+                    </section>
                 }
-                @if (string.IsNullOrWhiteSpace(_markdown))
-                {
-                    <span class="ga-muted">L'aperçu de votre cours s'affichera ici, tel que vos élèves le liront.</span>
-                }
-                else
-                {
-                    <SecureCourseMarkdown CourseId="Id" Markdown="@_markdown" />
-                }
+
+                <section class="ax-tool-group ax-tool-foot" aria-label="Enregistrement">
+                    <button type="button" class="ga-btn block" disabled="@_saving" @onclick="SaveAsync">
+                        @(_saving ? "Enregistrement…" : IsEdit ? "Enregistrer les modifications" : "Créer le document")
+                    </button>
+                    <a class="ga-btn ghost small block" href="@(IsEdit ? $"/app/cours/{Id}" : "/app/cours")">Annuler</a>
+                    @if (IsEdit)
+                    {
+                        @if (_confirmDelete)
+                        {
+                            <button type="button" class="ga-btn danger small block" @onclick="DeleteAsync">Confirmer la suppression</button>
+                            <button type="button" class="ga-btn ghost small block" @onclick="() => _confirmDelete = false">Garder</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="ga-btn danger small block" @onclick="() => _confirmDelete = true"><Icon Name="trash" Size="14" /> Supprimer</button>
+                        }
+                    }
+                </section>
             </div>
         </WorkspacePanel>
     </Workspace>
@@ -348,19 +449,22 @@ else
     private string? AssistantStatus =>
         _composing ? "L'assistant rédige…" : _drafting ? "L'assistant prépare un plan…" : _uploadingImage ? "Envoi de l'image…" : null;
 
+    private sealed record AgentTurn(bool FromUser, string Text);
+
     private CourseDetail? _course;
     private string _title = "", _subject = "", _markdown = "", _previewHtml = "";
     private string? _description, _error, _pdfName, _instructions;
     private string _sourceLink = "";
     private string? _sourcePdfName;
-    private bool _composing, _simulationOpen;
+    private bool _composing, _simulationOpen, _directEdit;
+    private readonly List<AgentTurn> _agentLog = new();
     private ImageUpload? _pdf;
     private ImageUpload? _sourcePdf;
     private const int MaxPhotos = 30;
     private const long MaxPhotoBytes = 8 * 1024 * 1024;
 
     private static readonly (string Mode, string Label)[] Modes =
-        [("link", "Depuis un lien"), ("pdf", "Importer un PDF"), ("photos", "Depuis des photos"), ("write", "Rédiger moi-même")];
+        [("write", "Document"), ("link", "Lien"), ("pdf", "PDF"), ("photos", "Photos")];
 
     private string _mode = "write";
     private bool _pdfMode => !IsEdit && _mode == "pdf";
@@ -389,6 +493,15 @@ else
         _loading = false;
     }
 
+    private async Task SwitchToRenderView()
+    {
+        _directEdit = false;
+        RefreshPreview();
+        try { await (await ModuleAsync()).InvokeVoidAsync("scrollToTop", ".ax-doc-scroll"); }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+    }
+
     private void RefreshPreview()
     {
         _previewHtml = MarkdownRenderer.Render(_markdown).Html;
@@ -400,10 +513,24 @@ else
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!_mathPending || _preview.Context is null) return;
+        if (!_mathPending || _directEdit || _preview.Context is null) return;
         _mathPending = false;
         try { await (await ModuleAsync()).InvokeVoidAsync("renderMath", _preview); }
         catch (JSDisconnectedException) { }
+    }
+
+    private async Task InsertToolAsync(string before, string after)
+    {
+        if (!_directEdit)
+        {
+            _markdown = string.IsNullOrWhiteSpace(_markdown)
+                ? $"{before}{after}"
+                : $"{_markdown}\n\n{before}{after}";
+            _directEdit = true;
+            RefreshPreview();
+            return;
+        }
+        await InsertAsync(before, after);
     }
 
     private async Task InsertAsync(string before, string after)
@@ -414,8 +541,57 @@ else
 
     private async Task InsertSimulationAsync(string block)
     {
-        await InsertAsync(block, "");
+        await InsertToolAsync(block, "");
         _simulationOpen = false;
+    }
+
+    private async Task SendAgentMessageAsync()
+    {
+        var prompt = _instructions?.Trim();
+        if (string.IsNullOrWhiteSpace(prompt)) return;
+        var mode = string.IsNullOrWhiteSpace(_markdown) ? "plan" : "write";
+        await RunAgentPromptAsync(mode, prompt);
+    }
+
+    private async Task RunAgentPromptAsync(string mode, string prompt)
+    {
+        _instructions = prompt;
+        _agentLog.Add(new AgentTurn(true, prompt));
+        if (Session.HasFeature("teacher-agent"))
+        {
+            await ComposeAsync(mode);
+            if (_error is null)
+            {
+                _agentLog.Add(new AgentTurn(false, mode switch
+                {
+                    "plan" => "J'ai proposé un plan directement dans le document. Cliquez sur le texte pour ajuster à la main si besoin.",
+                    "rewrite" => "J'ai reformulé le passage sélectionné dans le document.",
+                    _ => "J'ai ajouté cette partie au document. Vous pouvez l'ajuster directement sur place."
+                }));
+                _instructions = "";
+                _directEdit = false;
+                RefreshPreview();
+            }
+            else
+            {
+                _agentLog.Add(new AgentTurn(false, _error));
+            }
+        }
+        else
+        {
+            await DraftAsync(prompt);
+            if (_error is null)
+            {
+                _agentLog.Add(new AgentTurn(false, "J'ai généré le brouillon dans le document au centre. Cliquez dessus pour retoucher directement."));
+                _instructions = "";
+                _directEdit = false;
+                RefreshPreview();
+            }
+            else
+            {
+                _agentLog.Add(new AgentTurn(false, _error));
+            }
+        }
     }
 
     private async Task OnPdfPicked(InputFileChangeEventArgs e)
@@ -474,13 +650,15 @@ else
         return memory.ToArray();
     }
 
-    private async Task DraftAsync()
+    private async Task DraftAsync(string? customInstructions = null)
     {
         _drafting = true;
         _error = null;
         var subject = string.IsNullOrWhiteSpace(_subject) ? "général" : _subject.Trim();
         var title = string.IsNullOrWhiteSpace(_title) ? null : _title.Trim();
-        var instructions = title is null ? "Propose un plan clair et modifiable." : $"Le nom du cours est : {title}";
+        var instructions = !string.IsNullOrWhiteSpace(customInstructions)
+            ? (title is null ? customInstructions : $"Titre : {title}. Consigne : {customInstructions}")
+            : (title is null ? "Propose un plan clair et modifiable." : $"Le nom du cours est : {title}");
         var result = await Tutor.DraftCourseAsync(subject, instructions);
         _drafting = false;
         if (string.IsNullOrWhiteSpace(result.Value))

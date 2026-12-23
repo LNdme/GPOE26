@@ -198,6 +198,17 @@ public sealed class WorkspaceContext
         Notify();
     }
 
+    public async Task CollapsePanelAsync(string id)
+    {
+        if (!State.Panels.TryGetValue(id, out var p) || !p.Open || p.Collapsed) return;
+        if (ExpandedIds.Count <= 1) return;
+        State.Panels[id] = p with { Collapsed = true };
+        if (State.MaximizedId == id) State.MaximizedId = null;
+        await SaveAsync();
+        Recompute();
+        Notify();
+    }
+
     public async Task ToggleMaximizeAsync(string id)
     {
         if (!State.Panels.TryGetValue(id, out var p) || !p.Open) return;

@@ -20,6 +20,13 @@ builder.Services.AddDbContext<ApiServiceContext>(options =>
 
 builder.Services.Configure<ArxivExplorerOptions>(builder.Configuration.GetSection("ArxivExplorer"));
 builder.Services.AddSingleton<ArxivFeedCache>();
+builder.Services.AddSingleton<ArxivThumbnailCache>();
+builder.Services.AddHttpClient<ArxivThumbnailResolver>(client =>
+{
+    client.BaseAddress = new Uri("https://arxiv.org/");
+    client.Timeout = TimeSpan.FromSeconds(5);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("GPOE26-Explorer/1.0");
+});
 builder.Services.AddHttpClient<ArxivExplorerService>(client =>
 {
     client.BaseAddress = new Uri("https://export.arxiv.org/");

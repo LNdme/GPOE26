@@ -72,17 +72,21 @@ else
                 <div class="ax-pill-tabs" role="tablist" aria-label="Mode de lecture">
                     <button type="button" role="tab" class="ax-pill-tab @(_viewTab == ReaderTab.Overview ? "on" : "")"
                             aria-selected="@Aria.State(_viewTab == ReaderTab.Overview)" @onclick="() => _viewTab = ReaderTab.Overview">
-                        Aperçu
+                        Aperçu IA
                     </button>
                     <button type="button" role="tab" class="ax-pill-tab @(_viewTab == ReaderTab.Course ? "on" : "")"
                             aria-selected="@Aria.State(_viewTab == ReaderTab.Course)" @onclick="ShowCourseTab">
-                        Cours
+                        Lecture IA
                     </button>
                     @if (PdfSources.Count > 0)
                     {
                         <button type="button" role="tab" class="ax-pill-tab @(_viewTab == ReaderTab.Pdf ? "on" : "")"
                                 aria-selected="@Aria.State(_viewTab == ReaderTab.Pdf)" @onclick="OpenPdfTabAsync">
-                            PDF@(PdfSources.Count > 1 ? $" ({PdfSources.Count})" : "")
+                            Document original@(PdfSources.Count > 1 ? $" ({PdfSources.Count})" : "")
+                        </button>
+                        <button type="button" role="tab" class="ax-pill-tab @(_viewTab == ReaderTab.Split ? "on" : "")"
+                                aria-selected="@Aria.State(_viewTab == ReaderTab.Split)" @onclick="OpenSplitTabAsync">
+                            Original + IA
                         </button>
                     }
                 </div>
@@ -101,7 +105,87 @@ else
             </div>
         </div>
 
-        @if (_viewTab == ReaderTab.Pdf && PdfSources.Count > 0)
+        @if (_viewTab == ReaderTab.Split && PdfSources.Count > 0)
+        {
+            <div class="ax-split-doc">
+                <section class="ax-split-pane ax-split-pdf" aria-label="Document original">
+                    <div class="ax-pdf-toolbar">
+                        <div class="ga-actions">
+                            <span class="ax-section-kicker">Document original</span>
+                            @if (PdfSources.Count > 1)
+                            {
+                                <select class="ax-mode-select" aria-label="Choisir le PDF source" value="@_activePdfSourceId" @onchange="OnPdfSourceChangedAsync">
+                                    @foreach (var pdf in PdfSources)
+                                    {
+                                        <option value="@pdf.Id">@pdf.Title</option>
+                                    }
+                                </select>
+                            }
+                            else
+                            {
+                                <span class="ga-small ga-muted">@PdfSources[0].Title</span>
+                            }
+                        </div>
+                        <div class="ga-actions">
+                            <button type="button" class="ax-act-btn @(_pdfDark ? "on" : "")" aria-pressed="@Aria.State(_pdfDark)" @onclick="() => _pdfDark = !_pdfDark">
+                                <Icon Name="@(_pdfDark ? "sun" : "moon")" Size="14" /> Sombre
+                            </button>
+                            @if (ActivePdfSource is { } splitPdf)
+                            {
+                                <button type="button" class="ax-act-btn" @onclick="() => DownloadSourcePdfAsync(splitPdf.Id, splitPdf.Title)">
+                                    <Icon Name="download" Size="14" />
+                                </button>
+                            }
+                        </div>
+                    </div>
+
+                    @if (_loadingPdf)
+                    {
+                        <div class="ga-page"><Loading Text="Chargement du document original…" /></div>
+                    }
+                    else if (_activePdfBlobUrl is { Length: > 0 } splitPdfUrl)
+                    {
+                        <iframe class="ax-pdf-frame @(_pdfDark ? "dark-invert" : "")" src="@splitPdfUrl" title="@(ActivePdfSource?.Title ?? _course.Title)"></iframe>
+                    }
+                    else
+                    {
+                        <div class="ga-page"><Alert Message="@(_error ?? "Le PDF ne peut pas être affiché.")" /></div>
+                    }
+                </section>
+
+                <section class="ax-split-pane ax-split-ai" aria-label="Lecture structurée par l'IA">
+                    <div class="ax-pdf-toolbar">
+                        <span class="ax-section-kicker"><Icon Name="spark" Size="13" /> Lecture &amp; synthèse IA</span>
+                        <div class="ga-actions">
+                            <span class="ga-small ga-muted">@ReadingMinutes min</span>
+                            <button type="button" class="ax-act-btn" @onclick="OpenTutorAsync">
+                                <Icon Name="chat" Size="13" /> Poser une question
+                            </button>
+                        </div>
+                    </div>
+                    <div class="ax-split-ai-scroll">
+                        <article class="rd-article ax-split-article">
+                            <h1>@_course.Title</h1>
+                            @if (_course.Description is { Length: > 0 })
+                            {
+                                <p class="ga-muted">@_course.Description</p>
+                            }
+                            @if (string.IsNullOrWhiteSpace(_html))
+                            {
+                                <div class="ga-empty" style="font-family:var(--ga-font)">
+                                    <span>L'extraction structurée n'est pas encore disponible. Utilisez l'Assistant IA à droite pour interroger ce document.</span>
+                                </div>
+                            }
+                            else
+                            {
+                                <SecureCourseMarkdown CourseId="@_course.Id" Markdown="@_course.ToMarkdown()" />
+                            }
+                        </article>
+                    </div>
+                </section>
+            </div>
+        }
+        else if (_viewTab == ReaderTab.Pdf && PdfSources.Count > 0)
         {
             <div class="ax-pdf-stage">
                 <div class="ax-pdf-toolbar">
@@ -137,7 +221,7 @@ else
                 {
                     <div class="ga-page"><Loading Text="Chargement du document PDF…" /></div>
                 }
-                else if (_activePdfDataUrl is { Length: > 0 } pdfUrl)
+                else if (_activePdfBlobUrl is { Length: > 0 } pdfUrl)
                 {
                     <iframe class="ax-pdf-frame @(_pdfDark ? "dark-invert" : "")" src="@pdfUrl" title="@(ActivePdfSource?.Title ?? _course.Title)"></iframe>
                 }
@@ -365,7 +449,7 @@ else
         }
     </WorkspacePanel>
 
-    <WorkspacePanel Id="tuteur" Title="Assistant IA" Icon="spark" ShortcutKey="t">
+    <WorkspacePanel Id="tuteur" Title="Assistant IA" Icon="spark" StartCollapsed="@(PdfSources.Count > 0)" ShortcutKey="t">
         @if (Session.HasFeature("tutor-ai"))
         {
             <TutorPanel CourseId="_course.Id" CourseTitle="@_course.Title" Docked="true"
@@ -395,7 +479,7 @@ else
 
     [Parameter] public Guid Id { get; set; }
 
-    private enum ReaderTab { Overview, Course, Pdf }
+    private enum ReaderTab { Overview, Course, Pdf, Split }
 
     private bool _loading = true;
     private ReaderTab _viewTab = ReaderTab.Course;
@@ -405,10 +489,10 @@ else
     private List<StudentAssessment> _related = new();
     private CourseFeedback? _feedback;
     private string? _feedbackError;
-    private bool _voting, _mathPending, _restructuring;
+    private bool _voting, _mathPending, _restructuring, _collapseTutorOnReady;
     private bool _loadingPdf, _pdfDark, _pdfDarkSynced;
     private Guid? _activePdfSourceId;
-    private string? _activePdfDataUrl;
+    private string? _activePdfDataUrl, _activePdfBlobUrl;
     private Workspace? _ws;
 
     private List<CourseSourceInfo> PdfSources =>
@@ -472,6 +556,19 @@ else
             await LoadPdfSourceAsync(src.Id);
     }
 
+    private async Task OpenSplitTabAsync()
+    {
+        await SyncPdfThemeIfNeededAsync();
+        _viewTab = ReaderTab.Split;
+        _mathPending = true;
+        if (_ws is not null)
+            await _ws.CollapsePanelAsync("tuteur");
+        else
+            _collapseTutorOnReady = true;
+        if (ActivePdfSource is { } src)
+            await LoadPdfSourceAsync(src.Id);
+    }
+
     private async Task OpenSpecificPdfAsync(Guid sourceId)
     {
         await SyncPdfThemeIfNeededAsync();
@@ -483,21 +580,51 @@ else
     private async Task OnPdfSourceChangedAsync(ChangeEventArgs e)
     {
         if (Guid.TryParse(e.Value?.ToString(), out var id))
-            await OpenSpecificPdfAsync(id);
+        {
+            _activePdfSourceId = id;
+            await LoadPdfSourceAsync(id);
+        }
     }
 
     private async Task LoadPdfSourceAsync(Guid sourceId)
     {
-        if (_activePdfSourceId == sourceId && _activePdfDataUrl is not null) return;
+        if (_activePdfSourceId == sourceId && _activePdfBlobUrl is not null) return;
         _activePdfSourceId = sourceId;
+        await RevokePdfBlobAsync();
         _activePdfDataUrl = null;
         _loadingPdf = true;
         _error = null;
         StateHasChanged();
         _activePdfDataUrl = await Courses.SourcePdfAsync(Id, sourceId);
         if (_activePdfDataUrl is null)
+        {
             _error = "Le document PDF ne peut pas être affiché.";
+        }
+        else
+        {
+            try
+            {
+                _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/GPOE26.UI/gpoe-app.js");
+                _activePdfBlobUrl = await _module.InvokeAsync<string>("dataUrlToBlobUrl", _activePdfDataUrl);
+            }
+            catch (JSDisconnectedException) { _activePdfBlobUrl = _activePdfDataUrl; }
+            catch (JSException) { _activePdfBlobUrl = _activePdfDataUrl; }
+        }
         _loadingPdf = false;
+    }
+
+    private async Task RevokePdfBlobAsync()
+    {
+        if (_activePdfBlobUrl is null) return;
+        var old = _activePdfBlobUrl;
+        _activePdfBlobUrl = null;
+        try
+        {
+            if (_module is not null)
+                await _module.InvokeVoidAsync("revokeObjectUrl", old);
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
     }
 
     private async Task DownloadSourcePdfAsync(Guid sourceId, string title)
@@ -543,6 +670,8 @@ else
             _related = (mine.Value ?? new()).Where(a => a.Kind == AssessmentKind.Practice && a.CanStart(DateTime.UtcNow)).Take(3).ToList();
         }
         _loading = false;
+        if (PdfSources.Count > 0)
+            await OpenSplitTabAsync();
     }
 
     private async Task VoteAsync(bool useful)
@@ -642,7 +771,13 @@ else
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!_mathPending || _course is null || _viewTab != ReaderTab.Course) return;
+        if (_collapseTutorOnReady && _ws is not null)
+        {
+            _collapseTutorOnReady = false;
+            await _ws.CollapsePanelAsync("tuteur");
+        }
+
+        if (!_mathPending || _course is null || _viewTab is not (ReaderTab.Course or ReaderTab.Split)) return;
         _mathPending = false;
         try
         {
@@ -659,6 +794,7 @@ else
         _poll?.Dispose();
         _studyClock?.Cancel();
         _studyClock?.Dispose();
+        await RevokePdfBlobAsync();
         try { if (_module is not null) await _module.DisposeAsync(); }
         catch (JSDisconnectedException) { }
     }

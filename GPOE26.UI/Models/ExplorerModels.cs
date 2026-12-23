@@ -6,7 +6,8 @@ public sealed record ExplorerPaper(
     IReadOnlyList<string> Authors,
     string Abstract,
     DateTimeOffset PublishedAt,
-    string Url);
+    string Url,
+    string? ThumbnailUrl = null);
 
 public sealed record ExplorerSearchRequest(
     string Query,

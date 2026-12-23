@@ -129,7 +129,7 @@
                         <span class="ga-avatar">@Labels.Initial(me.Username)</span>
                         <a href="/app/profil" class="ga-me__profile" title="Mon profil" aria-label="Mon profil : @me.Username">
                             <strong>@me.Username</strong>
-                            <small>@(me.Stage == EducationStage.Higher ? "Étudiant" : Labels.Of(me.Role))@(me.Level is { Length: > 0 } ? $" · {me.Level}" : "")</small>
+                            <small>@ActiveWorkspaceLabel()</small>
                         </a>
                         <button type="button" class="ga-icon-btn" aria-label="Se déconnecter" title="Se déconnecter" @onclick="SignOutAsync">
                             <Icon Name="logout" Size="18" />

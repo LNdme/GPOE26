@@ -504,7 +504,7 @@ cours.MapPost("/{id:guid}/upload", async (
             structure = structuring.Analyze(bytes, sourceId, root);
         }
 
-        course.Sources.Add(new CourseSource
+        var pdfSource = new CourseSource
         {
             Id = sourceId,
             CourseId = course.Id,
@@ -515,7 +515,9 @@ cours.MapPost("/{id:guid}/upload", async (
             ExtractedText = structure.RawText,
             Content = structure.Markdown,
             Attribution = file.FileName,
-        });
+        };
+        db.CourseSources.Add(pdfSource);
+        course.Sources.Add(pdfSource);
     }
     catch (Exception ex) when (ex is not OutOfMemoryException)
     {

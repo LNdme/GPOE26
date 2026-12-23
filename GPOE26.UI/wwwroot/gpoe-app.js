@@ -136,3 +136,33 @@ export function selectedPageText(maxLength = 600) {
         return '';
     }
 }
+
+/** Remonte un conteneur scrollable tout en haut. */
+export function scrollToTop(selector) {
+    const el = document.querySelector(selector);
+    if (el) el.scrollTop = 0;
+}
+
+/** Convertit une data URL (ex. PDF base64) en URL blob: fiable dans les iframes de tous les navigateurs. */
+export function dataUrlToBlobUrl(dataUrl) {
+    try {
+        const comma = dataUrl.indexOf(',');
+        if (comma < 0) return dataUrl;
+        const header = dataUrl.slice(0, comma);
+        const mimeMatch = header.match(/data:([^;]+)/i);
+        const mime = mimeMatch ? mimeMatch[1] : 'application/pdf';
+        const bin = atob(dataUrl.slice(comma + 1));
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return URL.createObjectURL(new Blob([bytes], { type: mime }));
+    } catch {
+        return dataUrl;
+    }
+}
+
+/** Libère une URL blob: précédemment créée. */
+export function revokeObjectUrl(url) {
+    try {
+        if (url && url.startsWith('blob:')) URL.revokeObjectURL(url);
+    } catch { }
+}
