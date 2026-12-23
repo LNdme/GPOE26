@@ -69,6 +69,8 @@ public sealed partial class MainWindow : Window
 
         _net.Changed += _ => DispatcherQueue.TryEnqueue(UpdateConnection);
         _app.Changed += () => DispatcherQueue.TryEnqueue(OnSessionChanged);
+        _offline.LibraryChanged += OnOfflineLibraryChanged;
+        _offline.ActivityChanged += OnOfflineActivityChanged;
 
         // Hors connexion : on retente le serveur toutes les 30 secondes, et on resynchronise dès son retour
         _reconnect = DispatcherQueue.CreateTimer();
@@ -220,7 +222,8 @@ public sealed partial class MainWindow : Window
         var profile = _app.Profile!;
         Avatar.DisplayName = profile.Username;
         UserName.Text = profile.Username;
-        UserDetail.Text = string.Join(" · ", new[] { RoleLabel(profile.Role), profile.Level, profile.OrganizationName }.Where(s => !string.IsNullOrWhiteSpace(s)));
+        var detailParts = new[] { profile.OrganizationName, profile.Level }.Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
+        UserDetail.Text = detailParts.Count > 0 ? string.Join(" · ", detailParts) : "Espace personnel";
 
         await LoadLayoutAsync();
         _model = await _store.GetSettingAsync(ModelKey);
@@ -230,6 +233,7 @@ public sealed partial class MainWindow : Window
         SetupTools();
         await ShowChatPlaceholderAsync();
         _ = RefreshNavAsync();
+        _ = RefreshOfflineBadgeAsync();
 
         await RefreshCoursesAsync();
         if (await _store.GetSettingAsync(LastCourseKey) is { } last && _courses.FirstOrDefault(c => c.Id.ToString() == last) is { } course)
@@ -241,13 +245,6 @@ public sealed partial class MainWindow : Window
             _ = SyncAsync();
         }
     }
-
-    private static string RoleLabel(UserRole role) => role switch
-    {
-        UserRole.Teacher => "Enseignant",
-        UserRole.Parent => "Parent",
-        _ => "Élève"
-    };
 
     private async Task RefreshCoursesAsync()
     {
@@ -318,6 +315,9 @@ public sealed partial class MainWindow : Window
                 Notice(ReadingNotice, InfoBarSeverity.Informational, "Copie locale", $"Hors connexion : version enregistrée le {Local(loaded.SavedAt)}.");
             else if (detail.StructuringStatus == "Pending")
                 Notice(ReadingNotice, InfoBarSeverity.Informational, "L'agent met le cours en forme…", "Le PDF est en cours de mise en forme : rouvre le cours dans un moment pour la version structurée.");
+
+            if (_app.UserId is { } uid)
+                _offline.EnqueueCourseBackgroundCache(uid, detail, _conversation);
         }
         await loadChat;
         AgentSubtitle.Text = $"  ·  {course.Title}";
@@ -334,6 +334,8 @@ public sealed partial class MainWindow : Window
         if (_current?.Id != courseId) return;
         _conversation = loaded.Value ?? new TutorConversation(null, courseId, _current?.Title, []);
         await RenderConversationAsync();
+        if (_app.UserId is { } uid && _current is { } openCourse && _conversation.Messages.Count > 0)
+            _ = _offline.NotifyAgentExplanationsUpdatedAsync(uid, courseId, openCourse.Title, openCourse.Subject, _conversation);
         if (loaded.FromCache)
             Notice(AgentNotice, InfoBarSeverity.Informational, "Copie locale", $"Discussion enregistrée le {Local(loaded.SavedAt)}.");
         else if (loaded.Error is not null)
@@ -438,6 +440,8 @@ public sealed partial class MainWindow : Window
             var conversation = _conversation ?? new TutorConversation(null, course.Id, course.Title, []);
             _conversation = conversation with { Messages = [.. conversation.Messages, result.Value.Question, result.Value.Answer] };
             await _data.SaveConversationAsync(_conversation);
+            if (_app.UserId is { } uid)
+                await _offline.NotifyAgentExplanationsUpdatedAsync(uid, course.Id, course.Title, course.Subject, _conversation);
             await RenderConversationAsync();
             _ = RefreshNavAsync();   // la discussion remonte dans le menu
         }
@@ -495,6 +499,11 @@ public sealed partial class MainWindow : Window
         if (!done.Ok) { Notice(AgentNotice, InfoBarSeverity.Error, "", done.Error ?? ""); return; }
         _conversation = new TutorConversation(null, course.Id, course.Title, []);
         await _data.SaveConversationAsync(_conversation);
+        if (_app.UserId is { } uid)
+        {
+            await _offline.Library.DeleteAgentExplanationsAsync(uid, course.Id);
+            _offline.NotifyLibraryChanged();
+        }
         await RenderConversationAsync();
     }
 
@@ -601,7 +610,9 @@ public sealed partial class MainWindow : Window
             var progress = new Progress<string>(text => SyncDetails.Text = text);
             var count = await _data.SyncAsync(progress);
             if (count > 0) await RefreshCoursesAsync();
+            await PrefetchDiscoveryOnSyncAsync();
             await RefreshNavAsync();
+            await RefreshOfflineBadgeAsync();
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {

@@ -157,6 +157,15 @@
                                 </StackPanel>
                             </Button>
                             <StackPanel x:Name="ToolsList" Spacing="1">
+                                <Button x:Name="DiscoverRow" Style="{StaticResource ToolRow}" Tag="discover" Click="OnToolClick">
+                                    <Grid ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="18" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                        <FontIcon Glyph="&#xE721;" FontSize="13" /><TextBlock Grid.Column="1" Text="Découvrir" /></Grid>
+                                </Button>
+                                <Button x:Name="OfflineRow" Style="{StaticResource ToolRow}" Tag="offline" Click="OnToolClick">
+                                    <Grid ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="18" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <FontIcon Glyph="&#xE896;" FontSize="13" /><TextBlock Grid.Column="1" Text="Hors connexion" />
+                                        <TextBlock x:Name="OfflineBadge" Grid.Column="2" Style="{StaticResource RowHint}" /></Grid>
+                                </Button>
                                 <Button x:Name="QuizRow" Style="{StaticResource ToolRow}" Tag="quiz" Click="OnToolClick">
                                     <Grid ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="18" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                         <FontIcon Glyph="&#xE9D5;" FontSize="13" /><TextBlock Grid.Column="1" Text="Quiz" /></Grid>

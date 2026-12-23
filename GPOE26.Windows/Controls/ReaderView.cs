@@ -1,4 +1,7 @@
 using System.Text.Json;
+using GPOE26.Desktop.Services;
+using GPOE26.UI.Services.Offline;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
@@ -7,7 +10,8 @@ namespace GPOE26.Desktop.Controls;
 
 /// <summary>
 /// Surface de lecture (WebView2) : le cours au centre, ou la discussion du tuteur à droite.
-/// La page (Assets/reader) est servie depuis le dossier de l'application sous https://app.gpoe26.local :
+/// La page (Assets/reader) est servie depuis le dossier de l'application sous https://app.gpoe26.local,
+/// et les PDF/figures téléchargés hors connexion sous https://offline.gpoe26.local :
 /// KaTeX compris, rien ne vient d'Internet, la lecture marche hors connexion.
 /// Les appels avant la fin du chargement attendent la page (ils ne sont pas perdus).
 /// </summary>
@@ -36,6 +40,9 @@ public sealed class ReaderView : UserControl
             await _web.EnsureCoreWebView2Async();
             var core = _web.CoreWebView2;
             core.SetVirtualHostNameToFolderMapping(Host, Path.Combine(AppContext.BaseDirectory, "Assets"), CoreWebView2HostResourceAccessKind.Allow);
+            var offlineDir = Path.Combine(App.Services.GetRequiredService<LocalStore>().Folder, "offline");
+            Directory.CreateDirectory(offlineDir);
+            core.SetVirtualHostNameToFolderMapping(OfflineLibraryManager.OfflineHost, offlineDir, CoreWebView2HostResourceAccessKind.Allow);
             core.Settings.AreDevToolsEnabled = System.Diagnostics.Debugger.IsAttached;
             core.Settings.AreDefaultContextMenusEnabled = true;   // copier une formule, un paragraphe
             core.Settings.IsStatusBarEnabled = false;

@@ -59,7 +59,7 @@ public sealed partial class MainWindow
 
     private bool IsAllowed(string tool) => tool switch
     {
-        "quiz" or "problems" or "pinned" or "memory" => true,
+        "discover" or "offline" or "quiz" or "problems" or "pinned" or "memory" => true,
         "assessments" or "create" => IsStudent || IsTeacher,
         "plan" or "progress" => IsStudent,
         _ => false
@@ -80,6 +80,8 @@ public sealed partial class MainWindow
 
         var (title, withCourse) = tool switch
         {
+            "discover" => ("Découvrir", false),
+            "offline" => ("Bibliothèque hors connexion", false),
             "quiz" => ("Quiz", true),
             "problems" => ("Exercices corrigés", true),
             "create" => ("Créer un cours", false),
@@ -95,6 +97,8 @@ public sealed partial class MainWindow
         var titles = _courses.GroupBy(c => c.Id).ToDictionary(g => g.Key, g => g.First().Title);
         switch (tool)
         {
+            case "discover": await ShowDiscoverAsync(); break;
+            case "offline": await ShowOfflineLibraryAsync(); break;
             case "quiz": await ShowQuizFormAsync(); break;
             case "problems": await ShowProblemsAsync(); break;
             case "create": await ShowCreateAsync(); break;
@@ -153,7 +157,7 @@ public sealed partial class MainWindow
     private void MarkTool()
     {
         var selected = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"];
-        foreach (var row in new[] { CreateCourseRow, QuizRow, ProblemsRow, AssessmentsRow, PinnedRow, PlanRow, ProgressRow, MemoryRow })
+        foreach (var row in new[] { DiscoverRow, OfflineRow, CreateCourseRow, QuizRow, ProblemsRow, AssessmentsRow, PinnedRow, PlanRow, ProgressRow, MemoryRow })
             if ((string)row.Tag == _tool) row.Background = selected; else row.ClearValue(Control.BackgroundProperty);
     }
 
@@ -289,6 +293,7 @@ public sealed partial class MainWindow
 
     private async Task OnToolActionAsync(ToolAction action)
     {
+        if (await HandleOfflineToolActionAsync(action)) return;
         switch (action.Name)
         {
             case "quiz-generate": await GenerateQuizAsync(action.Values); break;
@@ -586,6 +591,8 @@ public sealed partial class MainWindow
 
     private IEnumerable<Command> Commands()
     {
+        yield return new("/decouvrir", "Découvrir des articles", "", () => ShowToolAsync("discover"));
+        yield return new("/hors-connexion", "Bibliothèque hors connexion", "", () => ShowToolAsync("offline"));
         yield return new("/quiz", "Quiz sur ce cours", "", () => ShowToolAsync("quiz"));
         yield return new("/exercices", "Exercices corrigés", "", () => ShowToolAsync("problems"));
         if (IsStudent || IsTeacher)

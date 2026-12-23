@@ -46,6 +46,7 @@ public partial class App : Application
         services.AddScoped<ISessionStore>(sp => sp.GetRequiredService<DesktopSessionStore>());
         services.AddScoped<AppSession>();
         services.AddScoped<OfflineData>();
+        services.AddScoped<DesktopOfflineSync>();
         services.AddScoped<DesktopTutorApi>();
         services.AddGpoeLearningUi();
 
@@ -56,6 +57,11 @@ public partial class App : Application
         Client(ApiClients.Quiz, addresses.Quiz, TimeSpan.FromMinutes(3));     // quiz et exercices générés par des modèles gratuits, parfois lents
         Client(ApiClients.Site, addresses.ApiService, TimeSpan.FromSeconds(30));
         Client(ApiClients.Chat, addresses.Chat, TimeSpan.FromMinutes(5));   // réponse du tuteur en flux : jusqu'à quatre minutes
+        services.AddHttpClient(DesktopOfflineSync.MediaHttpClientName, c =>
+        {
+            c.Timeout = TimeSpan.FromSeconds(45);
+            c.DefaultRequestHeaders.UserAgent.ParseAdd("GPOE26-Desktop/1.0 (+https://github.com/LNdme/GPOE26)");
+        });
 
         return services.BuildServiceProvider();
     }
