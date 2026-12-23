@@ -21,8 +21,8 @@ public static class Typography
     /// <summary>Points ajoutés à toutes les tailles : 0, 1 ou 2.</summary>
     public static int Step(string? value) => value switch { "plus" => 1, "grand" => 2, _ => 0 };
 
-    /// <summary>Taille de base du texte de l'application (13,5 px au réglage « Normale »).</summary>
-    public static double Body(int step) => 13.5 + step;
+    /// <summary>Taille de base du texte de l'application (12 px au réglage « Normale »).</summary>
+    public static double Body(int step) => 12 + step;
 
     /// <summary>
     /// Met à jour les tailles des contrôles WinUI (boutons, champs, listes, menus, info-bulles).
@@ -30,14 +30,14 @@ public static class Typography
     /// </summary>
     public static void Apply(ResourceDictionary resources, int step)
     {
-        resources["ControlContentThemeFontSize"] = 13.5 + step;
-        resources["ContentControlFontSize"] = 13.5 + step;
-        resources["BodyTextBlockFontSize"] = 13.5 + step;
-        resources["CaptionTextBlockFontSize"] = 11.5 + step;
-        resources["SubtitleTextBlockFontSize"] = 17.0 + step;
-        resources["TitleTextBlockFontSize"] = 22.0 + step;
-        resources["ToolTipContentThemeFontSize"] = 11.5 + step;
-        resources["TextControlThemeMinHeight"] = 34.0 + step * 2;
-        resources["ListViewItemMinHeight"] = 34.0 + step * 2;
+        resources["ControlContentThemeFontSize"] = 12.0 + step;
+        resources["ContentControlFontSize"] = 12.0 + step;
+        resources["BodyTextBlockFontSize"] = 12.0 + step;
+        resources["CaptionTextBlockFontSize"] = 11.0 + step;
+        resources["SubtitleTextBlockFontSize"] = 16.0 + step;
+        resources["TitleTextBlockFontSize"] = 20.0 + step;
+        resources["ToolTipContentThemeFontSize"] = 11.0 + step;
+        resources["TextControlThemeMinHeight"] = 28.0 + step * 2;
+        resources["ListViewItemMinHeight"] = 30.0 + step * 2;
     }
 }
