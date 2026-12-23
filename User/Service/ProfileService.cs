@@ -11,7 +11,10 @@ namespace User.Service;
 /// </summary>
 public class ProfileService(UserContext db, SubscriptionService subs, Jwtservice jwt)
 {
-    /// <summary>Casquettes de la personne, lues en base (liens parent, espaces, formule Famille payée).</summary>
+    /// <summary>
+    /// Casquettes de la personne, lues en base (liens parent, espaces d'organisation, espaces de travail
+    /// Famille/Organisation et abonnements payés). Aucune catégorisation figée : toute personne est apprenante.
+    /// </summary>
     public async Task<IReadOnlyList<string>> HatsAsync(AppUser user)
     {
         var id = user.Id;
@@ -20,13 +23,21 @@ public class ProfileService(UserContext db, SubscriptionService subs, Jwtservice
             .Where(m => m.UserId == id && m.Status == MemberStatus.Active)
             .Select(m => m.Role)
             .ToListAsync();
+        var workspaceRoles = await db.WorkspaceMemberships
+            .Where(m => m.UserId == id && m.Status == WorkspaceMembershipStatus.Active)
+            .SelectMany(m => m.RoleGrants.Select(g => new { m.Workspace.Kind, g.Role }))
+            .ToListAsync();
         var paysForFamily = await db.Subscriptions.AnyAsync(s => s.OwnerUserId == id && s.Plan == SubscriptionPlan.Family
             && (s.Status == SubscriptionStatus.PendingPayment || ((s.Status == SubscriptionStatus.Active || s.Status == SubscriptionStatus.Trial) && s.EndsAt > DateTime.UtcNow)));
 
+        var isGuardianInWorkspace = workspaceRoles.Any(r => r.Kind == WorkspaceKind.Family && r.Role == WorkspaceRole.Guardian);
+        var isInstructorInWorkspace = workspaceRoles.Any(r => r.Role == WorkspaceRole.Instructor);
+        var managesWorkspace = workspaceRoles.Any(r => r.Kind == WorkspaceKind.Organization && r.Role is WorkspaceRole.Owner or WorkspaceRole.Admin);
+
         return HatRules.Compute(user.Role, new HatRules.Facts(
-            FollowsChild: followsChild,
-            TeachesInSpace: memberships.Contains(OrganizationRole.Teacher),
-            ManagesSpace: memberships.Any(r => r is OrganizationRole.Owner or OrganizationRole.Manager),
+            FollowsChild: followsChild || isGuardianInWorkspace,
+            TeachesInSpace: memberships.Contains(OrganizationRole.Teacher) || isInstructorInWorkspace,
+            ManagesSpace: memberships.Any(r => r is OrganizationRole.Owner or OrganizationRole.Manager) || managesWorkspace,
             PaysForFamily: paysForFamily));
     }
 

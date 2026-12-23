@@ -70,59 +70,71 @@ else if (UsesWorkspace)
         <WorkspacePanel Id="redaction" Title="@(IsEdit ? "Modifier le cours" : "Nouveau cours")" Icon="edit" ShortcutKey="r">
             <div class="ce-ws">
                 <div class="ce-ws-head">
-                    <a class="ga-back" href="@(IsEdit ? $"/app/cours/{Id}" : "/app/cours")"><Icon Name="left" /> @(IsEdit ? "Retour au cours" : "Mes cours")</a>
-                    @if (!IsEdit)
-                    {
-                        <div class="ga-tabs" role="tablist" aria-label="Source du cours">
-                            @foreach (var (mode, label) in Modes)
-                            {
-                                <button type="button" role="tab" class="@(_mode == mode ? "on" : "")" aria-selected="@Aria.State(_mode == mode)" @onclick="() => _mode = mode">@label</button>
-                            }
-                        </div>
-                    }
+                    <div class="ga-row between">
+                        <a class="ga-back" href="@(IsEdit ? $"/app/cours/{Id}" : "/app/cours")"><Icon Name="left" Size="16" /> @(IsEdit ? "Retour au cours" : "Mes cours")</a>
+                        @if (!IsEdit)
+                        {
+                            <div class="ax-pill-tabs" role="tablist" aria-label="Source du cours">
+                                @foreach (var (mode, label) in Modes)
+                                {
+                                    <button type="button" role="tab" class="ax-pill-tab @(_mode == mode ? "on" : "")" aria-selected="@Aria.State(_mode == mode)" @onclick="() => _mode = mode">@label</button>
+                                }
+                            </div>
+                        }
+                    </div>
                     <Alert Message="@_error" />
                     <div class="ce-ws-meta">
                         <div class="ga-field">
                             <label for="ce-title">Titre (facultatif)</label>
-                            <input id="ce-title" class="ga-input" maxlength="200" placeholder="Vous pourrez le définir plus tard" @bind="_title" />
+                            <input id="ce-title" class="ga-input" maxlength="200" placeholder="Titre du cours (modifiable plus tard)" @bind="_title" />
                         </div>
                         <div class="ga-field">
                             <label for="ce-subject">Matière (facultative)</label>
-                            <input id="ce-subject" class="ga-input" maxlength="100" placeholder="À classer" @bind="_subject" />
+                            <input id="ce-subject" class="ga-input" maxlength="100" placeholder="ex. Physique, IA, Maths…" @bind="_subject" />
                         </div>
                     </div>
-                    <div class="ga-field">
-                        <label for="ce-description">Description</label>
-                        <textarea id="ce-description" class="ga-textarea" rows="2" @bind="_description"></textarea>
-                    </div>
+                    <details class="ce-meta-details" open="@(!string.IsNullOrWhiteSpace(_description))">
+                        <summary>
+                            <span>Description &amp; résumé</span>
+                            <span class="ga-small ga-muted">@(string.IsNullOrWhiteSpace(_description) ? "Facultatif" : "Renseignée")</span>
+                        </summary>
+                        <div class="ga-field">
+                            <label for="ce-description" class="ga-sr-only">Description</label>
+                            <textarea id="ce-description" class="ga-textarea" rows="2" placeholder="Courte présentation affichée dans l'aperçu du cours…" @bind="_description"></textarea>
+                        </div>
+                    </details>
                     @if (IsEdit)
                     {
-                        <section class="ga-card ce-source-box" aria-labelledby="ce-sources">
-                            <h3 id="ce-sources" class="ga-h3">Sources du cours</h3>
-                            <p class="ga-small ga-muted">Ajoutez des documents sans remplacer le contenu ni les sources déjà présents.</p>
-                            <div class="ga-row" style="align-items:flex-end">
-                                <div class="ga-field" style="flex:1">
-                                    <label for="ce-source-link">Lien public</label>
-                                    <input id="ce-source-link" class="ga-input" type="url" placeholder="https://…" @bind="_sourceLink" />
+                        <details class="ce-meta-details">
+                            <summary>
+                                <span>Sources du cours (@(_course?.Sources?.Count ?? 0))</span>
+                                <span class="ga-small ga-muted">Ajouter lien, PDF ou photos</span>
+                            </summary>
+                            <div class="ga-stack" style="gap:10px">
+                                <p class="ga-small ga-muted" style="margin:0">Ajoutez des documents complémentaires sans remplacer le contenu ni les sources existantes.</p>
+                                <div class="ga-row" style="align-items:flex-end">
+                                    <div class="ga-field" style="flex:1">
+                                        <label for="ce-source-link">Lien public</label>
+                                        <input id="ce-source-link" class="ga-input" type="url" placeholder="https://…" @bind="_sourceLink" />
+                                    </div>
+                                    <button type="button" class="ga-btn secondary small" disabled="@_saving" @onclick="AddLinkSourceAsync">Ajouter le lien</button>
                                 </div>
-                                <button type="button" class="ga-btn secondary small" disabled="@_saving" @onclick="AddLinkSourceAsync">Ajouter le lien</button>
+                                <div class="ga-grid tight pf-two">
+                                    <div class="ga-field">
+                                        <label for="ce-source-pdf">Ajouter un PDF (10 Mo max)</label>
+                                        <InputFile id="ce-source-pdf" OnChange="OnSourcePdfPicked" accept=".pdf,application/pdf" />
+                                        @if (_sourcePdfName is not null) { <span class="ga-small ga-muted">@_sourcePdfName</span> }
+                                        <button type="button" class="ga-btn secondary small" disabled="@(_saving || _sourcePdf is null)" @onclick="AddPdfSourceAsync">Ajouter le PDF</button>
+                                    </div>
+                                    <div class="ga-field">
+                                        <label for="ce-source-photos">Ajouter des photos</label>
+                                        <InputFile id="ce-source-photos" OnChange="OnPhotosPicked" accept="image/*" multiple disabled="@_saving" />
+                                        <span class="ga-small ga-muted">@(_photos.Count > 0 ? $"{_photos.Count} photo(s) prête(s)" : "JPEG ou PNG")</span>
+                                        <button type="button" class="ga-btn secondary small" disabled="@(_saving || _readingPhotos || _photos.Count == 0)" @onclick="AddPhotosSourceAsync">Ajouter les photos</button>
+                                    </div>
+                                </div>
                             </div>
-                            <div class="ga-grid tight pf-two">
-                                <div class="ga-field">
-                                    <label for="ce-source-pdf">Ajouter un PDF (10 Mo maximum)</label>
-                                    <InputFile id="ce-source-pdf" OnChange="OnSourcePdfPicked" accept=".pdf,application/pdf" />
-                                    @if (_sourcePdfName is not null) { <span class="ga-small ga-muted">@_sourcePdfName</span> }
-                                    <button type="button" class="ga-btn secondary small" disabled="@(_saving || _sourcePdf is null)" @onclick="AddPdfSourceAsync">Ajouter le PDF</button>
-                                </div>
-                                <div class="ga-field">
-                                    <label for="ce-source-photos">Ajouter des photos</label>
-                                    <InputFile id="ce-source-photos" OnChange="OnPhotosPicked" accept="image/*" multiple disabled="@_saving" />
-                                    <span class="ga-small ga-muted">@(_photos.Count > 0 ? $"{_photos.Count} photo(s) prête(s)" : "JPEG ou PNG")</span>
-                                    <button type="button" class="ga-btn secondary small" disabled="@(_saving || _readingPhotos || _photos.Count == 0)" @onclick="AddPhotosSourceAsync">Ajouter les photos</button>
-                                </div>
-                            </div>
-                            <span class="ga-small ga-muted">@(_course?.Sources?.Count ?? 0) source(s) conservée(s)</span>
-                        </section>
+                        </details>
                     }
                 </div>
 
@@ -195,10 +207,10 @@ else
 
     @if (!IsEdit)
     {
-        <div class="ga-tabs" role="tablist" aria-label="Source du cours">
+        <div class="ax-pill-tabs" style="align-self:flex-start" role="tablist" aria-label="Source du cours">
             @foreach (var (mode, label) in Modes)
             {
-                <button type="button" role="tab" class="@(_mode == mode ? "on" : "")" aria-selected="@Aria.State(_mode == mode)" @onclick="() => _mode = mode">@label</button>
+                <button type="button" role="tab" class="ax-pill-tab @(_mode == mode ? "on" : "")" aria-selected="@Aria.State(_mode == mode)" @onclick="() => _mode = mode">@label</button>
             }
         </div>
     }

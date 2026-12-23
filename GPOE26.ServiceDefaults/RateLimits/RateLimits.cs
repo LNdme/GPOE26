@@ -90,7 +90,15 @@ public static class RateRules
         15, TimeSpan.FromMinutes(1), FailuresOnly: false,
         "Trop de recherches sur Explorer en peu de temps. Réessayez {0}.");
 
-    public static readonly IReadOnlyList<RateRule> All = [Login, LoginMatricule, Codes, Ai, Explore];
+    /// <summary>Récupération de compte / réinitialisation de mot de passe (lot B12) : 5 demandes par e-mail en 15 minutes.</summary>
+    public static readonly RateRule AccountRecovery = new("recuperation-compte", "POST", P("/auth/(forgot-password|reset-password|verify-email/confirm)"),
+        RateKey.Email, 5, TimeSpan.FromMinutes(15), FailuresOnly: false,
+        "Trop de demandes de récupération de compte. Réessayez {0}.")
+    {
+        BodyFields = ["email", "token"]
+    };
+
+    public static readonly IReadOnlyList<RateRule> All = [Login, LoginMatricule, Codes, Ai, Explore, AccountRecovery];
 
     /// <summary>« dans 12 minutes », « dans une minute », « dans quelques secondes ».</summary>
     public static string In(TimeSpan wait) =>

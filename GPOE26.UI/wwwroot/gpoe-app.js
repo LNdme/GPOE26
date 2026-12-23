@@ -96,3 +96,43 @@ export function downloadDataUrl(dataUrl, fileName) {
     link.click();
     link.remove();
 }
+
+const THEME_KEY = 'gpoe26.theme.v1';
+
+/** Lit le thème actif ("light" ou "dark") et l'applique sur <html>. */
+export function getTheme() {
+    try {
+        const saved = localStorage.getItem(THEME_KEY);
+        const theme = saved === 'dark' || saved === 'light'
+            ? saved
+            : (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
+        document.documentElement.dataset.theme = theme;
+        return theme;
+    } catch {
+        return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+    }
+}
+
+/** Applique et mémorise le thème ("light" ou "dark"). */
+export function setTheme(theme) {
+    const normalized = theme === 'dark' ? 'dark' : 'light';
+    document.documentElement.dataset.theme = normalized;
+    try { localStorage.setItem(THEME_KEY, normalized); } catch { }
+    return normalized;
+}
+
+/** Bascule entre mode clair et mode sombre. */
+export function toggleTheme() {
+    return setTheme(getTheme() === 'dark' ? 'light' : 'dark');
+}
+
+/** Renvoie le passage sélectionné par l'utilisateur dans la page (pour citer au tuteur). */
+export function selectedPageText(maxLength = 600) {
+    try {
+        const text = (window.getSelection?.()?.toString() || '').replace(/\s+/g, ' ').trim();
+        if (!text) return '';
+        return text.length > maxLength ? text.slice(0, maxLength - 1) + '…' : text;
+    } catch {
+        return '';
+    }
+}

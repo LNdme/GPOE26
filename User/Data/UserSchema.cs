@@ -483,6 +483,35 @@ public static class UserSchema
             AND w.""Kind"" = 'Personal'
             AND w.""OwnerUserId"" = c.""TeacherId""",
         @"CREATE INDEX IF NOT EXISTS ""IX_Classrooms_WorkspaceId"" ON ""Classrooms"" (""WorkspaceId"")",
+
+        // ── Lot P4 : Places attribuées directement par le payeur (SubscriptionSeats) ──
+        @"CREATE TABLE IF NOT EXISTS ""SubscriptionSeats"" (
+            ""Id"" uuid NOT NULL,
+            ""SubscriptionId"" uuid NOT NULL REFERENCES ""Subscriptions"" (""Id"") ON DELETE CASCADE,
+            ""UserId"" uuid NOT NULL REFERENCES ""AppUsers"" (""Id"") ON DELETE CASCADE,
+            ""AssignedByUserId"" uuid REFERENCES ""AppUsers"" (""Id"") ON DELETE SET NULL,
+            ""AssignedAt"" timestamp with time zone NOT NULL,
+            ""RevokedAt"" timestamp with time zone,
+            CONSTRAINT ""PK_SubscriptionSeats"" PRIMARY KEY (""Id"")
+        )",
+        @"CREATE UNIQUE INDEX IF NOT EXISTS ""IX_SubscriptionSeats_Active"" ON ""SubscriptionSeats"" (""SubscriptionId"", ""UserId"") WHERE ""RevokedAt"" IS NULL",
+        @"CREATE INDEX IF NOT EXISTS ""IX_SubscriptionSeats_UserId"" ON ""SubscriptionSeats"" (""UserId"")",
+
+        // ── Lot B12 : Vérification d'e-mail et récupération de mot de passe ──
+        @"ALTER TABLE ""AppUsers"" ADD COLUMN IF NOT EXISTS ""EmailVerified"" boolean NOT NULL DEFAULT false",
+        @"ALTER TABLE ""AppUsers"" ADD COLUMN IF NOT EXISTS ""EmailVerifiedAt"" timestamp with time zone",
+        @"CREATE TABLE IF NOT EXISTS ""AccountTokens"" (
+            ""Id"" uuid NOT NULL,
+            ""UserId"" uuid NOT NULL REFERENCES ""AppUsers"" (""Id"") ON DELETE CASCADE,
+            ""Purpose"" text NOT NULL,
+            ""TokenHash"" character varying(64) NOT NULL,
+            ""ExpiresAt"" timestamp with time zone NOT NULL,
+            ""UsedAt"" timestamp with time zone,
+            ""CreatedAt"" timestamp with time zone NOT NULL,
+            CONSTRAINT ""PK_AccountTokens"" PRIMARY KEY (""Id"")
+        )",
+        @"CREATE UNIQUE INDEX IF NOT EXISTS ""IX_AccountTokens_TokenHash"" ON ""AccountTokens"" (""TokenHash"")",
+        @"CREATE INDEX IF NOT EXISTS ""IX_AccountTokens_UserId_Purpose"" ON ""AccountTokens"" (""UserId"", ""Purpose"")",
     };
 
     public static async Task EnsureAsync(UserContext db)

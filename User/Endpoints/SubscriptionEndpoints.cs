@@ -59,8 +59,8 @@ public static class SubscriptionEndpoints
         .Produces(404);
 
         // ── POST /subscriptions/checkout ──────────────────────────────────────────
-        // Crée l'abonnement en attente de paiement. Le paiement (Mobile Money, carte)
-        // sera branché en phase 5 ; d'ici là un administrateur l'active.
+        // Crée l'abonnement en attente de paiement (modèle Payeur & Places, lot P4).
+        // Aucun filtrage par rôle global : autorisé d'après les casquettes et l'espace actif.
         group.MapPost("/checkout", async (
             CheckoutRequest req,
             ClaimsPrincipal principal,
@@ -73,19 +73,9 @@ public static class SubscriptionEndpoints
             if (user is null) return Results.Unauthorized();
 
             var workspace = principal.GetWorkspaceContext();
-            var allowed = (req.Plan, user.Role) switch
-            {
-                (SubscriptionPlan.StudentPremium, UserRole.Student) =>
-                    workspace.HasAnyRole(WorkspaceRoles.Learner),
-                (SubscriptionPlan.Family, UserRole.Parent) =>
-                    workspace.Kind == WorkspaceKinds.Family &&
-                    workspace.HasAnyRole(WorkspaceRoles.Guardian),
-                (SubscriptionPlan.Teacher, UserRole.Teacher) =>
-                    workspace.HasAnyRole(WorkspaceRoles.Instructor),
-                _ => false
-            };
-            if (!allowed)
-                return Results.BadRequest(new { message = "Cette formule n'est pas disponible pour ce type de compte." });
+            var hats = principal.EffectiveHats();
+            if (!SubscriptionService.CanPurchase(req.Plan, hats, workspace))
+                return Results.BadRequest(new { message = "Cette formule n'est pas disponible dans votre espace actif." });
 
             var sub = new Subscription
             {
@@ -114,8 +104,9 @@ public static class SubscriptionEndpoints
 
             var user = await db.CurrentUserAsync(principal);
             if (user is null) return Results.Unauthorized();
-            if (!SubscriptionService.CanPurchase(req.Plan, user.Role))
-                return Results.BadRequest(new { message = "Cette formule n'est pas disponible pour ce type de compte." });
+            var workspace = principal.GetWorkspaceContext();
+            if (!SubscriptionService.CanPurchase(req.Plan, principal.EffectiveHats(), workspace))
+                return Results.BadRequest(new { message = "Cette formule n'est pas disponible dans votre espace actif." });
 
             var code = SubscriptionService.PlanCode(req.Plan);
             var seats = (await catalog.GetAsync()).FirstOrDefault(p => p.Code == code)?.Seats ?? 1;
@@ -138,6 +129,52 @@ public static class SubscriptionEndpoints
         .Produces(400)
         .Produces(404);
 
+        // ── Gestion des places par le payeur (lot P4 : SubscriptionSeats) ─────────
+        group.MapGet("/{id:guid}/seats", async (Guid id, ClaimsPrincipal principal, SubscriptionService subs, CancellationToken ct) =>
+        {
+            var payerId = principal.GetUserId()!.Value;
+            var seats = await subs.ListSeatsAsync(id, payerId, ct);
+            return seats is null ? Results.NotFound() : Results.Ok(seats);
+        })
+        .WithSummary("Places attribuées sur un abonnement dont je suis le payeur")
+        .Produces<List<SubscriptionSeatDto>>()
+        .Produces(404);
+
+        group.MapPost("/{id:guid}/seats", async (Guid id, AssignSeatRequest req, ClaimsPrincipal principal, SubscriptionService subs, CancellationToken ct) =>
+        {
+            var payerId = principal.GetUserId()!.Value;
+            var result = await subs.AssignSeatAsync(id, payerId, req.UserId, ct);
+            return result.Error switch
+            {
+                SeatError.None => Results.Ok(result.Seat),
+                SeatError.NotFound => Results.NotFound(new { message = SubscriptionService.SeatMessage(result.Error) }),
+                SeatError.Forbidden => Results.Forbid(),
+                _ => Results.BadRequest(new { message = SubscriptionService.SeatMessage(result.Error) })
+            };
+        })
+        .WithSummary("Attribuer une place d'abonnement à un bénéficiaire sans clé partagée")
+        .Produces<SubscriptionSeatDto>()
+        .Produces(400)
+        .Produces(403)
+        .Produces(404);
+
+        group.MapDelete("/{id:guid}/seats/{userId:guid}", async (Guid id, Guid userId, ClaimsPrincipal principal, SubscriptionService subs, CancellationToken ct) =>
+        {
+            var payerId = principal.GetUserId()!.Value;
+            var error = await subs.RevokeSeatAsync(id, payerId, userId, ct);
+            return error switch
+            {
+                SeatError.None => Results.NoContent(),
+                SeatError.NotFound => Results.NotFound(new { message = SubscriptionService.SeatMessage(error) }),
+                SeatError.Forbidden => Results.Forbid(),
+                _ => Results.BadRequest(new { message = SubscriptionService.SeatMessage(error) })
+            };
+        })
+        .WithSummary("Reprendre une place attribuée sur un abonnement")
+        .Produces(204)
+        .Produces(403)
+        .Produces(404);
+
         // ── POST /subscriptions/trial ─────────────────────────────────────────────
         group.MapPost("/trial", async (ClaimsPrincipal principal, UserContext db, SubscriptionService subs) =>
         {
@@ -148,9 +185,11 @@ public static class SubscriptionEndpoints
             var trial = await subs.StartTrialAsync(userId, SubscriptionPlan.Teacher);
             return Results.Ok(new SubscriptionDto(trial, []));
         })
-        .RequireUserWorkspaceRoles(WorkspaceRole.Instructor)
-        .WithSummary("Démarrer l'essai gratuit enseignant")
+        .RequireUserWorkspaceRoles(WorkspaceRole.Instructor, WorkspaceRole.Owner, WorkspaceRole.Admin)
+        .WithSummary("Démarrer l'essai gratuit formateur")
         .Produces<SubscriptionDto>()
         .Produces(409);
     }
 }
+
+public sealed record AssignSeatRequest(Guid UserId);

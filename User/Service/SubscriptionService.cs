@@ -101,17 +101,34 @@ public class SubscriptionService(UserContext db, IConfiguration config, PlanCata
     };
 
     /// <summary>
-    /// Une fonctionnalité réservée à un rôle n'est pas accordée aux autres, même si la formule la contient :
-    /// la licence d'établissement, partagée par enseignants et élèves, donnait l'assistant enseignant aux élèves.
-    /// Les fonctions d'apprentissage (tuteur, quiz, épreuves blanches…) restent ouvertes aux enseignants : ils s'en
-    /// servent pour essayer ce que voient leurs élèves.
+    /// Règle par casquettes (lot P3c) : les fonctionnalités d'apprentissage (tuteur, quiz, Explorer, cours)
+    /// sont ouvertes à toute personne ; les outils de gestion/correction demandent la casquette correspondante.
     /// </summary>
-    public static bool FeatureAllowedFor(string code, UserRole role) => code switch
+    public static bool FeatureAllowedFor(string code, IReadOnlyCollection<string> hats) => code switch
     {
-        "teacher-agent" or "ai-grading" => role == UserRole.Teacher,
-        "family-view" => role == UserRole.Parent,
+        "teacher-agent" or "ai-grading" => hats.Contains(HatRules.Teacher) || hats.Contains(HatRules.Manager),
+        "family-view" => hats.Contains(HatRules.Guardian) || hats.Contains(HatRules.Payer),
         _ => true
     };
+
+    /// <summary>Compatibilité rôle unique : délègue aux casquettes déduites du rôle.</summary>
+    public static bool FeatureAllowedFor(string code, UserRole role) =>
+        FeatureAllowedFor(code, HatRules.FromRole(role));
+
+    /// <summary>
+    /// Fonctionnalités cumulées : formule gratuite + abonnements en cours, filtrées par casquettes.
+    /// Un accès illimité l'emporte sur un quota.
+    /// </summary>
+    public static List<EntitledFeature> MergeFeatures(IEnumerable<PlanRef> catalog, IEnumerable<SubscriptionPlan> current, IReadOnlyCollection<string> hats)
+    {
+        var codes = current.Select(PlanCode).Append("free").ToHashSet();
+        return catalog.Where(p => codes.Contains(p.Code))
+            .SelectMany(p => p.Features)
+            .Where(f => FeatureAllowedFor(f.Code, hats))
+            .GroupBy(f => f.Code)
+            .Select(g => new EntitledFeature(g.Key, g.Any(f => f.Limit is null) ? null : g.Max(f => f.Limit)))
+            .ToList();
+    }
 
     /// <summary>
     /// Fonctionnalités cumulées : formule gratuite + abonnements en cours, filtrées par rôle (null : sans filtre).
@@ -128,7 +145,17 @@ public class SubscriptionService(UserContext db, IConfiguration config, PlanCata
             .ToList();
     }
 
-    /// <summary>Quel rôle peut activer une clé de cette formule ?</summary>
+    /// <summary>Quelles casquettes permettent d'activer une clé de cette formule ? (lot P3c)</summary>
+    public static bool CanRedeem(SubscriptionPlan plan, IReadOnlyCollection<string> hats) => plan switch
+    {
+        SubscriptionPlan.StudentPremium => hats.Contains(HatRules.Learner),
+        SubscriptionPlan.Family => hats.Contains(HatRules.Learner),
+        SubscriptionPlan.Teacher => hats.Contains(HatRules.Teacher) || hats.Contains(HatRules.Manager),
+        SubscriptionPlan.OrganizationLicense => hats.Contains(HatRules.Learner) || hats.Contains(HatRules.Teacher) || hats.Contains(HatRules.Manager),
+        _ => false
+    };
+
+    /// <summary>Quel rôle peut activer une clé de cette formule ? (rétrocompatibilité)</summary>
     public static bool CanRedeem(SubscriptionPlan plan, UserRole role) => plan switch
     {
         SubscriptionPlan.StudentPremium => role == UserRole.Student,
@@ -138,7 +165,28 @@ public class SubscriptionService(UserContext db, IConfiguration config, PlanCata
         _ => false
     };
 
-    /// <summary>Quel rôle peut souscrire cette formule (paiement simulé) ?</summary>
+    /// <summary>
+    /// Quelles casquettes / rôles d'espace permettent de souscrire cette formule ? (lot P3c + P4)
+    /// Aucune catégorisation globale : tout apprenant peut souscrire une formule personnelle, un payeur/tuteur
+    /// une formule Famille, un formateur/gestionnaire une formule Enseignant ou Organisation.
+    /// </summary>
+    public static bool CanPurchase(SubscriptionPlan plan, IReadOnlyCollection<string> hats, WorkspaceTokenContext? workspace = null) => plan switch
+    {
+        SubscriptionPlan.StudentPremium =>
+            hats.Contains(HatRules.Learner) || (workspace?.HasAnyRole(WorkspaceRoles.Learner) ?? false),
+        SubscriptionPlan.Family =>
+            hats.Contains(HatRules.Guardian) || hats.Contains(HatRules.Payer)
+            || (workspace is { Kind: WorkspaceKinds.Family } && workspace.HasAnyRole(WorkspaceRoles.Guardian, WorkspaceRoles.Owner)),
+        SubscriptionPlan.Teacher =>
+            hats.Contains(HatRules.Teacher) || hats.Contains(HatRules.Manager)
+            || (workspace?.HasAnyRole(WorkspaceRoles.Instructor, WorkspaceRoles.Owner, WorkspaceRoles.Admin) ?? false),
+        SubscriptionPlan.OrganizationLicense =>
+            hats.Contains(HatRules.Teacher) || hats.Contains(HatRules.Manager)
+            || (workspace is { Kind: WorkspaceKinds.Organization } && workspace.HasAnyRole(WorkspaceRoles.Owner, WorkspaceRoles.Admin, WorkspaceRoles.Instructor)),
+        _ => false
+    };
+
+    /// <summary>Quel rôle peut souscrire cette formule (rétrocompatibilité) ?</summary>
     public static bool CanPurchase(SubscriptionPlan plan, UserRole role) => (plan, role) switch
     {
         (SubscriptionPlan.StudentPremium, UserRole.Student) => true,
@@ -161,6 +209,26 @@ public class SubscriptionService(UserContext db, IConfiguration config, PlanCata
             .Select(s => new EntitlementSource(s.Status == SubscriptionStatus.Trial ? EntitlementSourceKind.Trial : EntitlementSourceKind.Personal,
                 s.Plan, s.EndsAt!.Value, null));
 
+        // Places attribuées directement (lot P4 : SubscriptionSeats), hors abonnements déjà comptés dans own
+        var viaSeat = (await db.SubscriptionSeats
+            .Where(seat => seat.UserId == userId && seat.RevokedAt == null)
+            .Select(seat => seat.Subscription)
+            .Where(s => active.Contains(s.Status) && s.EndsAt > now && s.OwnerUserId != userId)
+            .Select(s => new
+            {
+                s.Plan,
+                s.EndsAt,
+                Payer = db.AppUsers.Where(u => u.Id == s.OwnerUserId).Select(u => u.Username).FirstOrDefault(),
+                Organization = db.Organizations.Where(o => o.Id == s.OrganizationId).Select(o => o.Name).FirstOrDefault(),
+            })
+            .ToListAsync())
+            .Select(s => s.Plan switch
+            {
+                SubscriptionPlan.Family => new EntitlementSource(EntitlementSourceKind.Family, s.Plan, s.EndsAt!.Value, s.Payer),
+                SubscriptionPlan.OrganizationLicense => new EntitlementSource(EntitlementSourceKind.School, s.Plan, s.EndsAt!.Value, s.Organization),
+                _ => new EntitlementSource(EntitlementSourceKind.Personal, s.Plan, s.EndsAt!.Value, s.Payer),
+            });
+
         // Clés activées : formule Famille d'un parent, ancienne clé d'établissement, ou formule personnelle (sa clé
         // ELE-/ENS- est ce que délivre le paiement). Un abonnement déjà compté comme le sien n'est pas compté deux fois.
         var viaKey = (await db.KeyRedemptions
@@ -182,14 +250,38 @@ public class SubscriptionService(UserContext db, IConfiguration config, PlanCata
                 _ => new EntitlementSource(EntitlementSourceKind.Personal, s.Plan, s.EndsAt!.Value, null),
             });
 
-        var role = await db.AppUsers.Where(u => u.Id == userId).Select(u => (UserRole?)u.Role).FirstOrDefaultAsync();
-        var sources = own.Concat(viaKey).Concat(await SpaceSourcesAsync(userId, now)).ToList();
-        var features = MergeFeatures(await catalog.GetAsync(), sources.Select(s => s.Plan), role);
+        var hats = await ResolveEffectiveHatsAsync(userId);
+        var sources = own.Concat(viaSeat).Concat(viaKey).Concat(await SpaceSourcesAsync(userId, now)).ToList();
+        var features = MergeFeatures(await catalog.GetAsync(), sources.Select(s => s.Plan), hats);
         var best = sources.MaxBy(s => s.Until);
         if (best is null) return new Entitlement(false, null, null, null, features, []);
 
         return new Entitlement(true, best.Plan, best.Until, EntitlementRules.LegacySource(best.Kind), features,
             sources.OrderByDescending(s => s.Until).ToList(), EntitlementRules.Overlap(sources));
+    }
+
+    private async Task<IReadOnlyList<string>> ResolveEffectiveHatsAsync(Guid userId)
+    {
+        var role = await db.AppUsers.Where(u => u.Id == userId).Select(u => (UserRole?)u.Role).FirstOrDefaultAsync()
+            ?? UserRole.Student;
+        var followsChild = await db.ParentChildLinks.AnyAsync(l => l.ParentId == userId && l.Status == LinkStatus.Active);
+        var orgRoles = await db.OrganizationMembers
+            .Where(m => m.UserId == userId && m.Status == MemberStatus.Active)
+            .Select(m => m.Role)
+            .ToListAsync();
+        var wsRoles = await db.WorkspaceMemberships
+            .Where(m => m.UserId == userId && m.Status == WorkspaceMembershipStatus.Active)
+            .SelectMany(m => m.RoleGrants.Select(g => new { m.Workspace.Kind, g.Role }))
+            .ToListAsync();
+        var paysForFamily = await db.Subscriptions.AnyAsync(s => s.OwnerUserId == userId && s.Plan == SubscriptionPlan.Family
+            && (s.Status == SubscriptionStatus.PendingPayment || ((s.Status == SubscriptionStatus.Active || s.Status == SubscriptionStatus.Trial) && s.EndsAt > DateTime.UtcNow)));
+
+        return HatRules.Compute(role, new HatRules.Facts(
+            FollowsChild: followsChild || wsRoles.Any(r => r.Kind == WorkspaceKind.Family && r.Role == WorkspaceRole.Guardian),
+            TeachesInSpace: orgRoles.Contains(OrganizationRole.Teacher) || wsRoles.Any(r => r.Role == WorkspaceRole.Instructor),
+            ManagesSpace: orgRoles.Any(r => r is OrganizationRole.Owner or OrganizationRole.Manager)
+                || wsRoles.Any(r => r.Kind == WorkspaceKind.Organization && r.Role is WorkspaceRole.Owner or WorkspaceRole.Admin),
+            PaysForFamily: paysForFamily));
     }
 
     /// <summary>
@@ -284,14 +376,17 @@ public class SubscriptionService(UserContext db, IConfiguration config, PlanCata
                 .ToListAsync())
             .Select(role => role.ToString())
             .ToHashSet(StringComparer.Ordinal);
-        // Rôle du compte (formules individuelles comprises), et pour une clé familiale ou d'établissement,
-        // le rôle dans l'espace de travail
-        var (error, key) = await CheckKeyAsync(code, plan => CanRedeem(plan, user.Role) && plan switch
+        var hats = await ResolveEffectiveHatsAsync(user.Id);
+        // Validation par casquettes (lot P3c) + rôle dans l'espace actif (sans filtrage par catégorie utilisateur figée)
+        var (error, key) = await CheckKeyAsync(code, plan => CanRedeem(plan, hats) && plan switch
         {
-            SubscriptionPlan.Family => roles.Contains(WorkspaceRoles.Learner),
+            SubscriptionPlan.Family => roles.Contains(WorkspaceRoles.Learner) || hats.Contains(HatRules.Learner),
             SubscriptionPlan.OrganizationLicense =>
                 roles.Contains(WorkspaceRoles.Learner) ||
-                roles.Contains(WorkspaceRoles.Instructor),
+                roles.Contains(WorkspaceRoles.Instructor) ||
+                roles.Contains(WorkspaceRoles.Owner) ||
+                roles.Contains(WorkspaceRoles.Admin) ||
+                hats.Contains(HatRules.Learner),
             _ => true
         });
         if (key is not null && await db.KeyRedemptions.AnyAsync(r => r.KeyId == key.Id && r.UserId == user.Id))
@@ -317,12 +412,27 @@ public class SubscriptionService(UserContext db, IConfiguration config, PlanCata
     }
 
     /// <summary>
-    /// Attribue à un enfant une place de l'abonnement familial en cours du parent, s'il en reste.
-    /// Appelé quand le rattachement parent ↔ enfant devient actif.
+    /// Attribue à un enfant une place de l'abonnement familial en cours du parent, s'il en reste (lot P4 :
+    /// privilégie l'attribution directe dans SubscriptionSeats, puis retombe sur une clé si existante).
     /// </summary>
     public async Task<bool> TryAssignFamilySeatAsync(Guid parentId, AppUser child)
     {
         var now = DateTime.UtcNow;
+        var familySubs = await db.Subscriptions
+            .Where(s => s.OwnerUserId == parentId
+                        && s.Plan == SubscriptionPlan.Family
+                        && s.Status == SubscriptionStatus.Active
+                        && s.EndsAt > now)
+            .OrderByDescending(s => s.EndsAt)
+            .ToListAsync();
+
+        foreach (var sub in familySubs)
+        {
+            var assigned = await AssignSeatAsync(sub.Id, parentId, child.Id);
+            if (assigned.Error == SeatError.None)
+                return true;
+        }
+
         var keys = await db.SubscriptionKeys
             .Include(k => k.Subscription)
             .Where(k => k.Subscription.OwnerUserId == parentId
@@ -336,6 +446,103 @@ public class SubscriptionService(UserContext db, IConfiguration config, PlanCata
             if (await RedeemAsync(child, key.Code) == RedeemError.None)
                 return true;
         return false;
+    }
+
+    /// <summary>Liste les places (actives et reprises) d'un abonnement dont <paramref name="payerUserId"/> est le payeur.</summary>
+    public async Task<List<SubscriptionSeatDto>?> ListSeatsAsync(Guid subscriptionId, Guid payerUserId, CancellationToken ct = default)
+    {
+        var sub = await db.Subscriptions.AsNoTracking().FirstOrDefaultAsync(s => s.Id == subscriptionId, ct);
+        if (sub is null || sub.OwnerUserId != payerUserId)
+            return null;
+
+        return await db.SubscriptionSeats
+            .AsNoTracking()
+            .Where(seat => seat.SubscriptionId == subscriptionId)
+            .OrderByDescending(seat => seat.RevokedAt == null)
+            .ThenByDescending(seat => seat.AssignedAt)
+            .Select(seat => new SubscriptionSeatDto(
+                seat.Id,
+                seat.SubscriptionId,
+                seat.UserId,
+                db.AppUsers.Where(u => u.Id == seat.UserId).Select(u => u.Username).FirstOrDefault() ?? "",
+                seat.AssignedAt,
+                seat.RevokedAt))
+            .ToListAsync(ct);
+    }
+
+    /// <summary>
+    /// Attribue directement une place d'un abonnement actif à un bénéficiaire (lot P4).
+    /// Idempotent : si la personne occupe déjà une place active sur cet abonnement, retourne la place existante.
+    /// </summary>
+    public async Task<(SeatError Error, SubscriptionSeatDto? Seat)> AssignSeatAsync(
+        Guid subscriptionId,
+        Guid payerUserId,
+        Guid beneficiaryUserId,
+        CancellationToken ct = default)
+    {
+        var sub = await db.Subscriptions.FirstOrDefaultAsync(s => s.Id == subscriptionId, ct);
+        if (sub is null) return (SeatError.NotFound, null);
+        if (sub.OwnerUserId != payerUserId) return (SeatError.Forbidden, null);
+        if (!sub.IsCurrent(DateTime.UtcNow)) return (SeatError.Inactive, null);
+
+        var beneficiary = await db.AppUsers.AsNoTracking().FirstOrDefaultAsync(u => u.Id == beneficiaryUserId, ct);
+        if (beneficiary is null) return (SeatError.BeneficiaryNotFound, null);
+
+        var existing = await db.SubscriptionSeats
+            .FirstOrDefaultAsync(s => s.SubscriptionId == subscriptionId && s.UserId == beneficiaryUserId && s.RevokedAt == null, ct);
+        if (existing is not null)
+            return (SeatError.None, new SubscriptionSeatDto(existing.Id, existing.SubscriptionId, existing.UserId, beneficiary.Username, existing.AssignedAt, existing.RevokedAt));
+
+        var activeSeats = await db.SubscriptionSeats
+            .CountAsync(s => s.SubscriptionId == subscriptionId && s.RevokedAt == null, ct);
+        var activeKeyUses = await db.KeyRedemptions
+            .CountAsync(r => r.Key.SubscriptionId == subscriptionId && !r.Key.IsRevoked
+                && !db.SubscriptionSeats.Any(s => s.SubscriptionId == subscriptionId && s.UserId == r.UserId && s.RevokedAt == null), ct);
+
+        if (activeSeats + activeKeyUses >= sub.Seats)
+            return (SeatError.Full, null);
+
+        var seat = new SubscriptionSeat
+        {
+            SubscriptionId = subscriptionId,
+            UserId = beneficiaryUserId,
+            AssignedByUserId = payerUserId,
+            AssignedAt = DateTime.UtcNow
+        };
+        db.SubscriptionSeats.Add(seat);
+        await db.SaveChangesAsync(ct);
+
+        return (SeatError.None, new SubscriptionSeatDto(seat.Id, seat.SubscriptionId, seat.UserId, beneficiary.Username, seat.AssignedAt, seat.RevokedAt));
+    }
+
+    /// <summary>Reprend une place attribuée sur un abonnement (lot P4) : libère immédiatement la place pour un autre bénéficiaire.</summary>
+    public async Task<SeatError> RevokeSeatAsync(Guid subscriptionId, Guid payerUserId, Guid beneficiaryUserId, CancellationToken ct = default)
+    {
+        var sub = await db.Subscriptions.AsNoTracking().FirstOrDefaultAsync(s => s.Id == subscriptionId, ct);
+        if (sub is null) return SeatError.NotFound;
+        if (sub.OwnerUserId != payerUserId) return SeatError.Forbidden;
+
+        var seat = await db.SubscriptionSeats
+            .FirstOrDefaultAsync(s => s.SubscriptionId == subscriptionId && s.UserId == beneficiaryUserId && s.RevokedAt == null, ct);
+        if (seat is null) return SeatError.NotFound;
+
+        seat.RevokedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+        return SeatError.None;
+    }
+
+    /// <summary>Supprime les abonnements « PendingPayment » orphelins de plus de 30 jours (lot P4).</summary>
+    public async Task<int> CleanupStalePendingAsync(TimeSpan? maxAge = null, CancellationToken ct = default)
+    {
+        var cutoff = DateTime.UtcNow - (maxAge ?? TimeSpan.FromDays(30));
+        var stale = await db.Subscriptions
+            .Where(s => s.Status == SubscriptionStatus.PendingPayment && s.CreatedAt < cutoff)
+            .ToListAsync(ct);
+        if (stale.Count == 0) return 0;
+
+        db.Subscriptions.RemoveRange(stale);
+        await db.SaveChangesAsync(ct);
+        return stale.Count;
     }
 
     public async Task<Subscription> StartTrialAsync(Guid userId, SubscriptionPlan plan)
@@ -359,8 +566,9 @@ public class SubscriptionService(UserContext db, IConfiguration config, PlanCata
         db.Subscriptions.AnyAsync(s => s.OwnerUserId == userId && s.Status == SubscriptionStatus.Trial);
 
     /// <summary>
-    /// Active un abonnement (paiement confirmé — en attendant la phase 5, par un administrateur)
-    /// et génère la clé à partager pour les formules Family et OrganizationLicense.
+    /// Active un abonnement (paiement confirmé) :
+    /// - pour une formule personnelle (StudentPremium/Teacher) avec payeur, attribue directement sa place sans clé ;
+    /// - génère la clé à partager pour les formules Family et OrganizationLicense (ou si alwaysIssueKey = true).
     /// </summary>
     public async Task<SubscriptionKey?> ActivateAsync(Subscription sub, int? months = null, bool alwaysIssueKey = false)
     {
@@ -368,6 +576,20 @@ public class SubscriptionService(UserContext db, IConfiguration config, PlanCata
         sub.Status = SubscriptionStatus.Active;
         sub.StartsAt = now;
         sub.EndsAt = now.AddMonths(months ?? (sub.Period == BillingPeriod.Yearly ? 12 : 1));
+
+        // Lot P4 : un achat pour soi crée l'abonnement et la place d'un coup, sans clé obligatoire
+        if (sub.OwnerUserId is { } payerId
+            && sub.Plan is SubscriptionPlan.StudentPremium or SubscriptionPlan.Teacher
+            && !await db.SubscriptionSeats.AnyAsync(s => s.SubscriptionId == sub.Id && s.UserId == payerId && s.RevokedAt == null))
+        {
+            db.SubscriptionSeats.Add(new SubscriptionSeat
+            {
+                SubscriptionId = sub.Id,
+                UserId = payerId,
+                AssignedByUserId = payerId,
+                AssignedAt = now
+            });
+        }
 
         SubscriptionKey? key = null;
         // La licence d'un établissement n'a plus de clé partagée : ses élèves et enseignants reçoivent un code personnel.
@@ -414,9 +636,37 @@ public class SubscriptionService(UserContext db, IConfiguration config, PlanCata
         RedeemError.NotFound => "Clé d'abonnement introuvable.",
         RedeemError.Revoked => "Cette clé a été révoquée.",
         RedeemError.Inactive => "L'abonnement lié à cette clé n'est pas actif.",
-        RedeemError.WrongRole => "Cette clé ne peut pas être utilisée avec ce type de compte.",
+        RedeemError.WrongRole => "Cette clé ne peut pas être utilisée dans votre espace actuel.",
         RedeemError.Full => "Toutes les places de cette clé sont déjà utilisées.",
         RedeemError.Replaced => "Les clés d'établissement ne servent plus : demandez votre code personnel à votre établissement.",
         _ => ""
     };
+
+    public static string SeatMessage(SeatError error) => error switch
+    {
+        SeatError.NotFound => "Abonnement ou place introuvable.",
+        SeatError.Forbidden => "Seul le payeur de cet abonnement peut gérer ses places.",
+        SeatError.Inactive => "Cet abonnement n'est pas actif.",
+        SeatError.BeneficiaryNotFound => "Compte bénéficiaire introuvable.",
+        SeatError.Full => "Toutes les places de cet abonnement sont déjà attribuées.",
+        _ => ""
+    };
 }
+
+public enum SeatError
+{
+    None,
+    NotFound,
+    Forbidden,
+    Inactive,
+    BeneficiaryNotFound,
+    Full
+}
+
+public sealed record SubscriptionSeatDto(
+    Guid Id,
+    Guid SubscriptionId,
+    Guid UserId,
+    string Username,
+    DateTime AssignedAt,
+    DateTime? RevokedAt);

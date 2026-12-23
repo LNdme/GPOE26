@@ -6,6 +6,7 @@ using GPOE26.Agent.Abstractions;
 using GPOE26.Agent.Runtime.Maf;
 using GPOE26.Agent.Runtime.Mcp;
 using GPOE26.ServiceDefaults.Llm;
+using GPOE26.ServiceDefaults.Storage;
 using GPOE26.Workspaces.Abstractions;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -15,6 +16,7 @@ using Microsoft.OpenApi;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
+builder.Services.AddObjectStorage(builder.Configuration, builder.Environment);
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 

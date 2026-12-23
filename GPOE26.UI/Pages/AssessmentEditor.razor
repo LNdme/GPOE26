@@ -117,7 +117,7 @@
                                             <Icon Name="tick" Size="16" Stroke="3" />
                                         </button>
                                         <label for="opt-@oi" class="ga-sr">Option @(oi + 1)</label>
-                                        <input id="opt-@oi" class="ga-input" style="@(correct ? "border-color:var(--ga-green); background:#F1FAEE" : "")" value="@q.Options[oi]" @oninput="e => q.Options[oi] = e.Value?.ToString() ?? string.Empty" />
+                                        <input id="opt-@oi" class="ga-input" style="@(correct ? "border-color:var(--ga-green); background:var(--ga-green-soft)" : "")" value="@q.Options[oi]" @oninput="e => q.Options[oi] = e.Value?.ToString() ?? string.Empty" />
                                         <button type="button" class="ga-icon-btn" aria-label="Supprimer l'option @(oi + 1)" @onclick="() => RemoveOption(q, oi)"><Icon Name="x" /></button>
                                     </div>
                                 }
@@ -166,7 +166,7 @@
                         <textarea id="q-expl" class="ga-textarea" rows="2" @bind="q.Explanation"></textarea>
                     </div>
 
-                    <div class="ga-row between" style="border-top:1px solid #ECEAE3; padding-top:14px">
+                    <div class="ga-row between" style="border-top:1px solid var(--ga-line); padding-top:14px">
                         <div class="ga-row">
                             <button type="button" class="ga-btn secondary small" @onclick="() => Duplicate(q)"><Icon Name="copy" /> Dupliquer</button>
                             <button type="button" class="ga-btn danger small" @onclick="Remove"><Icon Name="trash" /> Supprimer</button>

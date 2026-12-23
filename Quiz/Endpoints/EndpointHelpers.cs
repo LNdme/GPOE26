@@ -6,7 +6,10 @@ using Quiz.Model;
 
 namespace Quiz.Endpoints;
 
-/// <summary>Rôles du compte (claim "role"), vérifiés en plus des rôles de l'espace de travail.</summary>
+/// <summary>
+/// Politiques d'autorisation par casquettes (lot P3c : claim « hats » + rôles d'espace actif,
+/// avec repli rétrocompatible sur le claim « role »). Toute personne authentifiée peut apprendre.
+/// </summary>
 public static class Roles
 {
     public const string Student = "Student";
@@ -16,9 +19,9 @@ public static class Roles
     public static IServiceCollection AddRolePolicies(this IServiceCollection services)
     {
         services.AddAuthorizationBuilder()
-            .AddPolicy(Student, p => p.RequireRole(Student))
-            .AddPolicy(Teacher, p => p.RequireRole(Teacher))
-            .AddPolicy(Parent, p => p.RequireRole(Parent));
+            .AddPolicy(Student, p => p.RequireAssertion(ctx => ctx.User.HasHat(WorkspaceHats.Learner)))
+            .AddPolicy(Teacher, p => p.RequireAssertion(ctx => ctx.User.HasAnyHat(WorkspaceHats.Teacher, WorkspaceHats.Manager)))
+            .AddPolicy(Parent, p => p.RequireAssertion(ctx => ctx.User.HasAnyHat(WorkspaceHats.Guardian, WorkspaceHats.Payer)));
         return services;
     }
 }

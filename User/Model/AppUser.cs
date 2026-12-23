@@ -1,4 +1,4 @@
-﻿namespace User.Model
+namespace User.Model
 {
     public class AppUser
     {
@@ -135,7 +135,9 @@
         /// </summary>
         public bool MustChangePassword { get; set; }
 
-        // ─── Métadonnées ──────────────────────────────────────────────────────────
+        // ─── Vérification d'e-mail (lot B12) & métadonnées ───────────────────────
+        public bool EmailVerified { get; set; }
+        public DateTime? EmailVerifiedAt { get; set; }
         public DateTime? LastLoginAt { get; set; }
     }
 
