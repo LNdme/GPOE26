@@ -171,7 +171,8 @@ public interface ITutorApi
     Task<ApiResult<TutorExchange>> AskAsync(Guid courseId, string? message, Guid? imageId);
 
     /// <summary>Même question, mais chaque morceau de la réponse est transmis à <paramref name="onDelta"/> dès qu'il est écrit.</summary>
-    Task<ApiResult<TutorExchange>> AskStreamAsync(Guid courseId, string? message, Guid? imageId, Func<string, Task> onDelta, CancellationToken ct = default);
+    Task<ApiResult<TutorExchange>> AskStreamAsync(Guid courseId, string? message, Guid? imageId, Func<string, Task> onDelta,
+        string? profileId = null, Func<string, Task>? onStatus = null, CancellationToken ct = default);
     Task<ApiResult<UploadedImage>> UploadImageAsync(ImageUpload image);
     Task<string?> ImageAsync(Guid imageId);
     Task<ApiResult<TutorMessage>> PinAsync(Guid messageId, bool pinned);
@@ -464,8 +465,9 @@ public class TutorApi(IHttpClientFactory f, SessionState s) : ApiBase(f, s, ApiC
     public Task<ApiResult<TutorConversation>> ConversationAsync(Guid courseId) => GetAsync<TutorConversation>($"/tutor/courses/{courseId}");
     public Task<ApiResult<TutorExchange>> AskAsync(Guid courseId, string? message, Guid? imageId) =>
         PostAsync<TutorExchange>($"/tutor/courses/{courseId}/messages", new { message, imageId });
-    public Task<ApiResult<TutorExchange>> AskStreamAsync(Guid courseId, string? message, Guid? imageId, Func<string, Task> onDelta, CancellationToken ct = default) =>
-        PostStreamAsync<TutorExchange>($"/tutor/courses/{courseId}/messages/stream", new { message, imageId }, onDelta, ct);
+    public Task<ApiResult<TutorExchange>> AskStreamAsync(Guid courseId, string? message, Guid? imageId, Func<string, Task> onDelta,
+        string? profileId = null, Func<string, Task>? onStatus = null, CancellationToken ct = default) =>
+        PostStreamAsync<TutorExchange>($"/tutor/courses/{courseId}/messages/stream", new { message, imageId, profileId }, onDelta, ct, onStatus);
     public Task<ApiResult<UploadedImage>> UploadImageAsync(ImageUpload image) => UploadAsync<UploadedImage>("/tutor/images", image);
     public Task<string?> ImageAsync(Guid imageId) => DataUrlAsync($"/tutor/images/{imageId}");
     public Task<ApiResult<TutorMessage>> PinAsync(Guid messageId, bool pinned) =>

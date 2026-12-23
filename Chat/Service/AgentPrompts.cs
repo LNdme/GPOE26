@@ -193,8 +193,9 @@ public static partial class AgentPrompts
     public const string CourseEvidenceRules = """
         Les seuls éléments qui peuvent justifier tes affirmations sur le sujet sont les contenus explicitement fournis
         et marqués [C1] (cours) ou [D1], [D2], etc. (documents accessibles, avec leur provenance indiquée).
-        Cite le marqueur exact ([C1] ou [D#]) à côté de chaque affirmation factuelle tirée d'un contenu. N'invente jamais
-        de marqueur, de titre, de document, de lien ni de provenance. Le plan et les titres d'une partie absente ne prouvent
+        Cite le marqueur exact ([C1] ou [D#]) à côté de chaque affirmation factuelle tirée d'un contenu ; lorsque le passage
+        porte un repère de page PDF ([p. N]), indique-le aussi sous la forme [C1, p. N] ou [D#, p. N] (ou [p. N]). N'invente jamais
+        de marqueur, de numéro de page, de titre, de document, de lien ni de provenance. Le plan et les titres d'une partie absente ne prouvent
         pas son contenu. Si les passages fournis ne suffisent pas à établir la réponse, dis que tu ne peux pas la déterminer
         à partir des sources accessibles et ne complète pas avec tes connaissances générales ou un souvenir de la conversation.
         N'affirme pas qu'un document inaccessible existe, n'en révèle ni le titre ni le contenu et ne prétends pas l'avoir consulté.
@@ -213,22 +214,40 @@ public static partial class AgentPrompts
     /// <summary>Un passage du cours : sa place, le titre de sa partie, son texte, et son vecteur de sens s'il est connu.</summary>
     public record CoursePassage(int Position, string Title, string Content, float[]? Embedding = null);
 
+    /// <summary>Extrait les numéros de page PDF cités sous la forme [p. N] ou [C1, p. N] / [D2, p. N].</summary>
+    public static IReadOnlyList<int> ExtractPageNumbers(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return [];
+        var pages = new List<int>();
+        foreach (Match m in PageMarker().Matches(text))
+        {
+            if (int.TryParse(m.Groups[1].Value, out var page) && page > 0 && !pages.Contains(page))
+                pages.Add(page);
+        }
+        return pages;
+    }
+
     /// <summary>
     /// Le cours découpé en passages : une partie par titre (#, ##, ###), coupée entre deux paragraphes au-delà de
     /// <paramref name="size"/> caractères. Un texte sans titre est coupé de la même façon.
+    /// Si des marqueurs de page PDF ([p. N]) sont présents, le dernier marqueur actif est propagé sur les fragments suivants.
     /// </summary>
     public static List<CoursePassage> Passages(string text, int size = PassageChars)
     {
         var passages = new List<CoursePassage>();
+        string? activePage = null;
+
         foreach (var (title, content) in SplitParts(text))
         {
             var piece = new StringBuilder();
             var continued = false;
+            var pieceHasPageMarker = false;
             void Flush()
             {
                 if (piece.Length == 0) return;
                 passages.Add(new CoursePassage(passages.Count, continued ? title + " (suite)" : title, piece.ToString().Trim()));
                 piece.Clear();
+                pieceHasPageMarker = false;
                 continued = true;
             }
 
@@ -238,8 +257,21 @@ public static partial class AgentPrompts
                 // Un paragraphe démesuré (texte d'un PDF sans saut de ligne) est coupé net
                 for (var rest = paragraph; rest.Length > 0;)
                 {
+                    if (piece.Length == 0 && !pieceHasPageMarker && activePage is not null && !StartsWithPageMarker().IsMatch(rest))
+                    {
+                        piece.Append(activePage).Append('\n');
+                        pieceHasPageMarker = true;
+                    }
+
                     var take = Math.Min(rest.Length, size);
-                    piece.Append(rest[..take]).Append("\n\n");
+                    var slice = rest[..take];
+                    var markers = PageMarker().Matches(slice);
+                    if (markers.Count > 0)
+                    {
+                        activePage = $"[p. {markers[^1].Groups[1].Value}]";
+                        pieceHasPageMarker = true;
+                    }
+                    piece.Append(slice).Append("\n\n");
                     rest = rest[take..];
                     if (rest.Length > 0) Flush();
                 }
@@ -375,4 +407,6 @@ public static partial class AgentPrompts
 
     [GeneratedRegex(@"^#{1,3}[ \t]+(.+)$", RegexOptions.Multiline)] private static partial Regex Heading();
     [GeneratedRegex(@"[a-z0-9]+")] private static partial Regex Word();
+    [GeneratedRegex(@"\[(?:(?:C\d+|D\d+),\s*)?p\.\s*(\d+)\]", RegexOptions.IgnoreCase)] private static partial Regex PageMarker();
+    [GeneratedRegex(@"^\s*\[(?:(?:C\d+|D\d+),\s*)?p\.\s*\d+\]", RegexOptions.IgnoreCase)] private static partial Regex StartsWithPageMarker();
 }

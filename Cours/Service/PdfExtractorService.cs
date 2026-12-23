@@ -18,19 +18,27 @@ namespace Cours.Service
     public class PdfExtractorService(IObjectStorage? storage = null)
     {
         /// <summary>
-        /// Extrait tout le texte d'un PDF depuis un stream.
-        /// Utilisé lors de l'upload : on lit le fichier en mémoire et on extrait.
+        /// Extrait tout le texte d'un PDF depuis un stream en préservant les numéros de page ([p. N])
+        /// pour permettre aux agents de citer la page exacte.
         /// </summary>
         public string ExtractText(Stream pdfStream)
         {
             using var document = PdfDocument.Open(pdfStream);
+            return FormatPages(document.GetPages().Select(page => (page.Number, (string?)page.Text)));
+        }
+
+        /// <summary>Assemble le texte de chaque page non vide en le précédant de son repère [p. N].</summary>
+        public static string FormatPages(IEnumerable<(int PageNumber, string? Text)> pages)
+        {
             var sb = new System.Text.StringBuilder();
-
-            foreach (Page page in document.GetPages())
+            foreach (var (pageNumber, text) in pages)
             {
-                sb.AppendLine(page.Text);
+                var trimmed = text?.Trim();
+                if (string.IsNullOrEmpty(trimmed)) continue;
+                if (sb.Length > 0) sb.AppendLine();
+                sb.Append("[p. ").Append(pageNumber).AppendLine("]");
+                sb.AppendLine(trimmed);
             }
-
             return sb.ToString().Trim();
         }
 

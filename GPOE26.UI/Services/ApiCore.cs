@@ -155,7 +155,8 @@ public abstract class ApiBase(IHttpClientFactory factory, SessionState session, 
     /// <paramref name="onDelta"/> au fur et à mesure, puis {"type":"done",…} (le résultat) ou {"type":"error","message":…}.
     /// Une erreur avant le début du flux (400, 403, 404…) se lit comme pour un appel ordinaire.
     /// </summary>
-    protected async Task<ApiResult<T>> PostStreamAsync<T>(string path, object body, Func<string, Task> onDelta, CancellationToken ct)
+    protected async Task<ApiResult<T>> PostStreamAsync<T>(string path, object body, Func<string, Task> onDelta, CancellationToken ct,
+        Func<string, Task>? onStatus = null)
     {
         try
         {
@@ -180,6 +181,10 @@ public abstract class ApiBase(IHttpClientFactory factory, SessionState session, 
                 var root = doc.RootElement;
                 switch (root.TryGetProperty("type", out var type) ? type.GetString() : null)
                 {
+                    case "status":
+                        if (onStatus is not null && root.TryGetProperty("text", out var statusText) && statusText.GetString() is { Length: > 0 } status)
+                            await onStatus(status);
+                        break;
                     case "delta":
                         if (root.TryGetProperty("text", out var text) && text.GetString() is { Length: > 0 } piece)
                             await onDelta(piece);

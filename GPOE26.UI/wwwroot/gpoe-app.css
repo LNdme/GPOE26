@@ -1420,3 +1420,18 @@ pre.lab-host > code { display: none; }
   .ax-split-doc { grid-template-columns: 1fr; }
   .ax-split-pdf { border-right: 0; border-bottom: 1px solid var(--ga-line); min-height: 55vh; }
 }
+
+/* ── Badges de citation PDF [C1, p. N] / [D#, p. N] / [p. N] ───────────────── */
+.ax-cite-pill {
+  display: inline-flex; align-items: center; vertical-align: baseline;
+  margin: 0 2px; padding: 1px 6px; border-radius: 999px;
+  background: var(--ga-accent-soft); border: 1px solid var(--ga-accent-border);
+  color: var(--ga-accent-text); font-family: var(--ga-mono); font-size: 0.78em; font-weight: 600;
+  line-height: 1.45; white-space: nowrap;
+}
+.tu-tool-badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; color: var(--ga-muted); padding: 4px 10px;
+  border-radius: 999px; background: var(--ga-surface-2); border: 1px solid var(--ga-line);
+}
+

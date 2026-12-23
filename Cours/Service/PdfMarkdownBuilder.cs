@@ -76,7 +76,7 @@ public static partial class PdfMarkdownBuilder
             .ToHashSet();
     }
 
-    public static string Build(IReadOnlyList<PdfBlock> blocks, IReadOnlyList<PdfFigureRef> figures, int pageCount)
+    public static string Build(IReadOnlyList<PdfBlock> blocks, IReadOnlyList<PdfFigureRef> figures, int pageCount, bool includePageMarkers = false)
     {
         var bodySize = BodyFontSize(blocks);
         var margins = RepeatedMargins(blocks, pageCount);
@@ -91,11 +91,22 @@ public static partial class PdfMarkdownBuilder
                 .Concat(figures.Where(f => f.Page == page).Select(f => (f.ReadingKey, Block: (PdfBlock?)null, Figure: (PdfFigureRef?)f)))
                 .OrderBy(i => i.ReadingKey);
 
+            var pageMarkerEmitted = !includePageMarkers;
+            void EmitOnPage(string text)
+            {
+                if (!pageMarkerEmitted)
+                {
+                    Emit($"[p. {page}]");
+                    pageMarkerEmitted = true;
+                }
+                Emit(text);
+            }
+
             foreach (var (_, block, figure) in items)
             {
                 if (figure is not null)
                 {
-                    Emit(FigureMarkdown(figure));
+                    EmitOnPage(FigureMarkdown(figure));
                     continue;
                 }
 
@@ -105,13 +116,13 @@ public static partial class PdfMarkdownBuilder
 
                 var level = bullets.Contains(block) ? 0 : HeadingLevel(block, bodySize);
                 if (level > 0)
-                    Emit($"{new string('#', level)} {Escape(block.Text.Trim())}");
+                    EmitOnPage($"{new string('#', level)} {Escape(block.Text.Trim())}");
                 else if (bullets.Contains(block))
-                    Emit("- " + block.Inline.Trim());
+                    EmitOnPage("- " + block.Inline.Trim());
                 else if (Bullet().IsMatch(block.Inline))
-                    Emit("- " + Bullet().Replace(block.Inline, "", 1).Trim());
+                    EmitOnPage("- " + Bullet().Replace(block.Inline, "", 1).Trim());
                 else
-                    Emit(block.Inline.Trim());
+                    EmitOnPage(block.Inline.Trim());
             }
         }
 

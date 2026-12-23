@@ -107,8 +107,8 @@
                 }
                 else
                 {
-                    <article class="tu-msg bot typing" aria-label="Le tuteur rédige sa réponse"><span></span><span></span><span></span>
-                        <span class="ga-small ga-muted" style="margin-left:6px">@(_photo is not null ? "Lecture de votre copie…" : "Analyse des sources…")</span>
+                    <article class="tu-msg bot typing" aria-label="L'assistant rédige sa réponse"><span></span><span></span><span></span>
+                        <span class="ga-small ga-muted" style="margin-left:6px">@(_toolStatus ?? (_photo is not null ? "Lecture de votre copie…" : "Analyse des sources…"))</span>
                     </article>
                 }
             }
@@ -161,13 +161,22 @@
 
                 <label for="tu-q-@CourseId" class="ga-sr-only">Votre question à l'assistant</label>
                 <textarea id="tu-q-@CourseId" rows="2"
-                          placeholder="@(Free ? "Posez une question, joignez une photo d'exercice…" : "Posez une question sur ce cours, ou sélectionnez un passage à citer…")"
+                          placeholder="@(Free ? "Posez une question, demandez un code, une simulation ou joignez une photo…" : "Posez une question sur ce cours, demandez une simulation ou citez un passage…")"
                           maxlength="4000" @bind="_input" @bind:event="oninput" @onkeydown="OnKeyDown" disabled="@_busy"></textarea>
 
                 <div class="ax-composer-foot">
                     <div class="ax-composer-left">
                         <PhotoPicker Css="ghost small" ShowLabel="false" Label="Joindre la photo d'un exercice" Disabled="_busy"
                                      OnPicked="OnPhoto" OnError="e => _error = e" />
+                        <label for="tu-profile-@CourseId" class="ga-sr-only">Profil d'agent</label>
+                        <select id="tu-profile-@CourseId" class="ax-mode-select" @bind="_agentProfile" disabled="@_busy" title="Profil d'agent spécialisé">
+                            <option value="">Tuteur (auto)</option>
+                            <option value="simulation-coding">Codage &amp; simulations</option>
+                            <option value="data-analysis">Analyse de données &amp; tests</option>
+                            <option value="research">Recherche</option>
+                            <option value="scientific-explanation">Explication scientifique</option>
+                            <option value="course-author">Création de cours</option>
+                        </select>
                         <label for="tu-mode-@CourseId" class="ga-sr-only">Mode pédagogique</label>
                         <select id="tu-mode-@CourseId" class="ax-mode-select" @bind="_pedagogyMode" disabled="@_busy" title="Mode de réponse">
                             <option value="smart">Intelligent</option>
@@ -236,8 +245,9 @@
     private ElementReference _scroll;
     private IJSObjectReference? _module;
     private bool _loading = true, _busy, _confirmClear, _scrollPending = true;
-    private string? _input, _error, _sending, _photoPreview;
+    private string? _input, _error, _sending, _photoPreview, _toolStatus;
     private string _pedagogyMode = "smart";
+    private string _agentProfile = "";
     private ImageUpload? _photo;
     private Guid? _loadedCourse;
 
@@ -328,6 +338,7 @@
 
         _busy = true;
         _error = null;
+        _toolStatus = null;
         _sending = string.IsNullOrWhiteSpace(payload) ? "Voici ma copie : peux-tu vérifier ma démarche ?" : payload;
         _scrollPending = true;
         StateHasChanged();
@@ -343,9 +354,11 @@
         _stream.Clear();
         _streamHtml = null;
         _lastRefresh = DateTime.MinValue;
-        var result = await Tutor.AskStreamAsync(CourseId, payload, imageId, OnDeltaAsync);
+        var profileId = string.IsNullOrWhiteSpace(_agentProfile) ? null : _agentProfile;
+        var result = await Tutor.AskStreamAsync(CourseId, payload, imageId, OnDeltaAsync, profileId, OnStatusAsync);
         _busy = false;
         _streamHtml = null;
+        _toolStatus = null;
         if (!result.Ok)
         {
             _error = result.Error;
@@ -366,6 +379,12 @@
     private string? _streamHtml;
     private DateTime _lastRefresh;
     private static readonly TimeSpan StreamRefresh = TimeSpan.FromMilliseconds(120);
+
+    private Task OnStatusAsync(string status) => InvokeAsync(() =>
+    {
+        _toolStatus = status;
+        StateHasChanged();
+    });
 
     private Task OnDeltaAsync(string piece)
     {
