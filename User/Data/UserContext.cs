@@ -14,8 +14,10 @@ namespace User.Data
         public DbSet<ClassroomMember> ClassroomMembers { get; set; }
         public DbSet<ParentChildLink> ParentChildLinks { get; set; }
         public DbSet<Subscription> Subscriptions { get; set; }
+        public DbSet<SubscriptionSeat> SubscriptionSeats { get; set; }
         public DbSet<SubscriptionKey> SubscriptionKeys { get; set; }
         public DbSet<KeyRedemption> KeyRedemptions { get; set; }
+        public DbSet<AccountToken> AccountTokens { get; set; }
         public DbSet<OrganizationMember> OrganizationMembers { get; set; }
         public DbSet<SchoolYear> SchoolYears { get; set; }
         public DbSet<ClassroomTeacher> ClassroomTeachers { get; set; }
@@ -120,6 +122,16 @@ namespace User.Data
                 entity.Property(s => s.Status).HasConversion<string>();
             });
 
+            modelBuilder.Entity<SubscriptionSeat>(entity =>
+            {
+                entity.HasKey(s => s.Id);
+                entity.HasIndex(s => new { s.SubscriptionId, s.UserId }).IsUnique().HasFilter(@"""RevokedAt"" IS NULL");
+                entity.HasIndex(s => s.UserId);
+                entity.HasOne(s => s.Subscription).WithMany().HasForeignKey(s => s.SubscriptionId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne<AppUser>().WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne<AppUser>().WithMany().HasForeignKey(s => s.AssignedByUserId).OnDelete(DeleteBehavior.SetNull);
+            });
+
             modelBuilder.Entity<SubscriptionKey>(entity =>
             {
                 entity.HasIndex(k => k.Code).IsUnique();
@@ -132,6 +144,16 @@ namespace User.Data
                 entity.HasIndex(r => new { r.KeyId, r.UserId }).IsUnique();
                 entity.HasIndex(r => r.UserId);
                 entity.HasOne(r => r.Key).WithMany().HasForeignKey(r => r.KeyId);
+            });
+
+            modelBuilder.Entity<AccountToken>(entity =>
+            {
+                entity.HasKey(t => t.Id);
+                entity.Property(t => t.Purpose).HasConversion<string>();
+                entity.Property(t => t.TokenHash).HasMaxLength(64);
+                entity.HasIndex(t => t.TokenHash).IsUnique();
+                entity.HasIndex(t => new { t.UserId, t.Purpose });
+                entity.HasOne<AppUser>().WithMany().HasForeignKey(t => t.UserId).OnDelete(DeleteBehavior.Cascade);
             });
 
             // ── Espaces (cf. UserSchema). Les clés étrangères sont déclarées pour que EF insère

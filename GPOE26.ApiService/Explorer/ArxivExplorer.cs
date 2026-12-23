@@ -69,6 +69,7 @@ public sealed class ArxivExplorerOptions
     public string? RankerEndpoint { get; set; }
     public bool RankerLicenseVerified { get; set; }
     public bool RankerHostedByGpoe { get; set; }
+    public bool UseLocalRanker { get; set; } = true;
 }
 
 public interface IArxivRanker

@@ -8,6 +8,7 @@ using Cours.Helpers;
 using Cours.Model;
 using Cours.Service;
 using GPOE26.ServiceDefaults.Llm;
+using GPOE26.ServiceDefaults.Storage;
 using GPOE26.Workspaces.Abstractions;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -27,6 +28,7 @@ builder.Services.AddDbContext<CoursContext>(options =>
     options.UseNpgsql(coursConnStr));
 
 // ─── Services ─────────────────────────────────────────────────────────────────
+builder.Services.AddObjectStorage(builder.Configuration, builder.Environment);
 builder.Services.AddScoped<PdfExtractorService>();
 builder.Services.AddScoped<PdfStructuringService>();
 builder.Services.AddScoped<CourseImportService>();

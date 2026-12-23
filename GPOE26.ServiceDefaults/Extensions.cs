@@ -27,6 +27,7 @@ public static class Extensions
         builder.Services.TryAddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<GPOE26.ServiceDefaults.RateLimits.RateLimitStore>();
         builder.Services.AddTransient<Microsoft.AspNetCore.Hosting.IStartupFilter, GPOE26.ServiceDefaults.RateLimits.RateLimitStartupFilter>();
+        GPOE26.ServiceDefaults.Branding.PlatformBrandingExtensions.AddPlatformBranding(builder.Services, builder.Configuration);
 
         builder.Services.ConfigureHttpClientDefaults(http =>
         {

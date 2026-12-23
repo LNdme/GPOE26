@@ -69,6 +69,9 @@ builder.Services.AddScoped<SpaceService>();
 builder.Services.AddScoped<AccessCodeService>();
 builder.Services.AddScoped<VisibilityService>();   // lot J3 : qui voit quoi, retraits de partage
 builder.Services.AddScoped<WorkspaceService>();
+builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection("Email"));
+builder.Services.AddSingleton<IEmailSender, SmtpOrLoggingEmailSender>();
+builder.Services.AddScoped<AccountRecoveryService>();
 builder.Services.AddDataProtection();
 builder.Services.AddScoped<McpAuthorizationService>();
 builder.Services.AddScoped<GPOE26.Agent.Abstractions.IMcpPermissionGrantStore>(
@@ -132,6 +135,11 @@ using (var scope = app.Services.CreateScope())
     await UserDataMigrations.RunAsync(db, app.Logger);
     // Les classes créées ou déplacées ci-dessus rejoignent leur espace de travail sans attendre le prochain démarrage
     await UserSchema.AlignWorkspacesAsync(db);
+    // Lot P4 : nettoyage des abonnements « en attente de paiement » orphelins de plus de 30 jours
+    var subs = scope.ServiceProvider.GetRequiredService<SubscriptionService>();
+    var removedPending = await subs.CleanupStalePendingAsync();
+    if (removedPending > 0)
+        app.Logger.LogInformation("Nettoyage P4 : {Count} abonnement(s) en attente de paiement (> 30 j) supprimé(s).", removedPending);
 }
 
 if (app.Environment.IsDevelopment())
@@ -321,6 +329,7 @@ auth.MapGet("/me", async (ClaimsPrincipal principal, UserContext db, ProfileServ
 .Produces(401);
 
 // ─── Classes, parents, abonnements, administration ────────────────────────────
+app.MapAccountRecoveryEndpoints();
 app.MapClassroomEndpoints();
 app.MapParentEndpoints();
 app.MapSharingEndpoints();   // lot J3 : /me/history, /me/sharing

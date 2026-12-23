@@ -1,15 +1,18 @@
+using System.ComponentModel.DataAnnotations.Schema;
+
 namespace User.Model
 {
     /// <summary>
     /// Abonnement Premium (modèle freemium : les cours partagés restent gratuits).
     ///
-    /// - StudentPremium / Teacher : payé par l'utilisateur lui-même (OwnerUserId).
-    /// - Family : payé par un parent ; une clé est générée, que ses enfants activent.
-    /// - OrganizationLicense : acheté par un établissement ou une institution ;
-    ///   une clé est générée, que ses enseignants (et élèves) activent.
+    /// - StudentPremium / Teacher : payé par l'utilisateur lui-même (OwnerUserId / PayerUserId) ;
+    ///   une place (<see cref="SubscriptionSeat"/>) est attribuée automatiquement à l'activation.
+    /// - Family : payé par un payeur familial ; places attribuables directement (<see cref="SubscriptionSeat"/>)
+    ///   ou via une clé partagée (<see cref="SubscriptionKey"/>).
+    /// - OrganizationLicense : acheté par un établissement ou une organisation.
     ///
-    /// Le paiement réel arrive en phase 5 : en attendant, un abonnement acheté reste
-    /// en PendingPayment jusqu'à son activation par un administrateur.
+    /// Le paiement réel sera branché quand un prestataire sera choisi : en attendant, un abonnement acheté reste
+    /// en PendingPayment jusqu'à son activation (nettoyé automatiquement après 30 jours s'il reste orphelin).
     /// </summary>
     public class Subscription
     {
@@ -21,18 +24,26 @@ namespace User.Model
 
         public SubscriptionStatus Status { get; set; } = SubscriptionStatus.PendingPayment;
 
-        /// <summary>Payeur (élève, enseignant ou parent) — null pour une licence d'organisation</summary>
+        /// <summary>Payeur de l'abonnement — null pour une licence d'organisation sans payeur individuel.</summary>
         public Guid? OwnerUserId { get; set; }
+
+        /// <summary>Alias métier du payeur (lot P4), mappé sur OwnerUserId pour compatibilité SQL.</summary>
+        [NotMapped]
+        public Guid? PayerUserId
+        {
+            get => OwnerUserId;
+            set => OwnerUserId = value;
+        }
 
         public Guid? OrganizationId { get; set; }
 
-        /// <summary>Nombre de places : enfants couverts (Family) ou comptes couverts (licence)</summary>
+        /// <summary>Nombre de places : bénéficiaires couverts (Family) ou comptes couverts (licence)</summary>
         public int Seats { get; set; } = 1;
 
-        /// <summary>Places élèves occupées (licence d'espace). Remplacera UsedCount de la clé partagée au lot 3.</summary>
+        /// <summary>Places occupées (licence d'espace).</summary>
         public int SeatsUsed { get; set; }
 
-        /// <summary>Plafond d'enseignants d'une licence ; vide : sans plafond. Les enseignants ne prennent pas de place élève.</summary>
+        /// <summary>Plafond d'enseignants d'une licence ; vide : sans plafond.</summary>
         public int? TeacherSeats { get; set; }
 
         public DateTime? StartsAt { get; set; }
@@ -44,6 +55,29 @@ namespace User.Model
         public bool IsCurrent(DateTime now) =>
             Status is SubscriptionStatus.Active or SubscriptionStatus.Trial
             && EndsAt is not null && EndsAt > now;
+    }
+
+    /// <summary>
+    /// Attribution directe d'une place d'abonnement à un bénéficiaire (lot P4 : Payeur & Places).
+    /// Permet au payeur d'attribuer ou reprendre une place sans clé partagée obligatoire.
+    /// </summary>
+    public class SubscriptionSeat
+    {
+        public Guid Id { get; set; } = Guid.NewGuid();
+
+        public Guid SubscriptionId { get; set; }
+        public Subscription Subscription { get; set; } = null!;
+
+        public Guid UserId { get; set; }
+
+        public Guid? AssignedByUserId { get; set; }
+
+        public DateTime AssignedAt { get; set; } = DateTime.UtcNow;
+
+        public DateTime? RevokedAt { get; set; }
+
+        [NotMapped]
+        public bool IsActive => RevokedAt is null;
     }
 
     /// <summary>
