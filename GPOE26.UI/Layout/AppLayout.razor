@@ -10,26 +10,36 @@
     <div class="ga-shell @(Compact ? "side-compact" : "")" style="--ga-side-w: @(_sideWidth)px">
         <header class="ga-topbar">
             <button type="button" class="ga-icon-btn" aria-label="Ouvrir le menu" aria-expanded="@Aria.State(_open)" @onclick="() => _open = true">
-                <Icon Name="menu" Size="24" Stroke="2" />
+                <Icon Name="menu" Size="22" Stroke="2" />
             </button>
-            <a class="ga-brand" href="/app"><Icon Name="logo" Size="22" Stroke="2" /><span>GPOE26</span></a>
-            <span style="margin-left:auto" class="ga-avatar">@Labels.Initial(Session.Profile?.Username)</span>
+            <a class="ga-brand" href="/app">
+                <span class="ga-brand-mark"><Icon Name="logo" Size="17" Stroke="2" /></span>
+                <span>GPOE26</span>
+            </a>
+            <button type="button" class="ga-icon-btn" style="margin-left:auto" title="@(_darkTheme ? "Passer en mode clair" : "Passer en mode sombre")"
+                    aria-label="@(_darkTheme ? "Passer en mode clair" : "Passer en mode sombre")" @onclick="ToggleThemeAsync">
+                <Icon Name="@(_darkTheme ? "sun" : "moon")" Size="19" />
+            </button>
+            <a href="/app/profil" class="ga-avatar" style="text-decoration:none" aria-label="Mon profil">@Labels.Initial(Session.Profile?.Username)</a>
         </header>
 
         <button type="button" class="ga-scrim @(_open ? "open" : "")" aria-label="Fermer le menu" tabindex="-1" @onclick="() => _open = false"></button>
 
         <nav class="ga-sidebar @(_open ? "open" : "")" aria-label="Navigation principale">
-            <a class="ga-brand" href="/app" aria-label="GPOE26, accueil de mon espace"><Icon Name="logo" Size="26" Stroke="2" /><span>GPOE26</span></a>
+            <a class="ga-brand" href="/app" aria-label="GPOE26, accueil de mon espace">
+                <span class="ga-brand-mark"><Icon Name="logo" Size="18" Stroke="2" /></span>
+                <span>GPOE26</span>
+            </a>
 
             <button type="button" class="ga-icon-btn ga-rail-toggle" title="@(Compact ? "Déplier le menu" : "Réduire le menu")"
                     aria-label="@(Compact ? "Déplier le menu" : "Réduire le menu")" aria-expanded="@Aria.State(!Compact)" @onclick="ToggleCompactAsync">
-                <Icon Name="sidebar" />
+                <Icon Name="sidebar" Size="18" />
             </button>
 
             @if (Session.Profile is { } me)
             {
                 <div class="ga-badge-box">
-                    ActiveWorkspaceLabel()
+                    @ActiveWorkspaceLabel()
                     <small>@(me.IsPremium ? Labels.Of(me.Plan) : "Formule gratuite")</small>
                     @if (_workspaces.Count <= 1 && Session.ActiveWorkspace is { } activeWorkspace)
                     {
@@ -63,10 +73,10 @@
                     @foreach (var item in Items(me.Role).Concat(SpaceItems()).Concat(McpItems(me)))
                     {
                         <NavLink href="@item.Href" title="@item.Label" aria-label="@item.Label" Match="@(item.Href == "/app" ? NavLinkMatch.All : NavLinkMatch.Prefix)">
-                            <Icon Name="@item.Icon" /> <span>@item.Label</span>
+                            <Icon Name="@item.Icon" Size="19" /> <span>@item.Label</span>
                             @if (item.Feature is { } feature && !Session.HasFeature(feature))
                             {
-                                <span class="ga-tag lime">PREMIUM</span>
+                                <span class="ga-tag lime">PRO</span>
                             }
                         </NavLink>
                     }
@@ -75,7 +85,7 @@
                 {
                     <p class="ga-small ga-muted">
                         @(_workspaces.Count > 1
-                            ? "Choisis un espace pour afficher les pages auxquelles tu as accès."
+                            ? "Choisissez un espace pour afficher les pages accessibles."
                             : "Aucune page n'est disponible sans rôle dans un espace actif.")
                     </p>
                 }
@@ -83,41 +93,48 @@
                 @* Lot P3 : toute personne apprend. Un enseignant ou un parent retrouve ici ce que son menu n'a pas déjà *@
                 @if (LearnItems(me).ToList() is { Count: > 0 } learn)
                 {
-                    <div class="ga-nav-title">APPRENDRE</div>
+                    <div class="ga-nav-title">Apprendre</div>
                     <div class="ga-nav">
                         @foreach (var item in learn)
                         {
                             <NavLink href="@item.Href" title="@item.Label" aria-label="@item.Label" Match="NavLinkMatch.Prefix">
-                                <Icon Name="@item.Icon" /> <span>@item.Label</span>
+                                <Icon Name="@item.Icon" Size="19" /> <span>@item.Label</span>
                                 @if (item.Feature is { } feature && !Session.HasFeature(feature))
                                 {
-                                    <span class="ga-tag lime">PREMIUM</span>
+                                    <span class="ga-tag lime">PRO</span>
                                 }
                             </NavLink>
                         }
                     </div>
                 }
 
-                <div class="ga-nav-title">SITE</div>
+                <div class="ga-nav-title">Plateforme</div>
                 <div class="ga-nav">
-                    <NavLink href="/app/espaces" title="Mes espaces" aria-label="Mes espaces"><Icon Name="building" /> <span>Mes espaces</span></NavLink>
-                    <a href="/" title="Site de l'établissement" aria-label="Site de l'établissement"><Icon Name="home" /> <span>Site de l'établissement</span></a>
+                    <NavLink href="/app/espaces" title="Mes espaces" aria-label="Mes espaces"><Icon Name="layers" Size="19" /> <span>Mes espaces</span></NavLink>
+                    <a href="/" title="Site public" aria-label="Site public"><Icon Name="home" Size="19" /> <span>Site public</span></a>
                     @if (me.CanEditSite)
                     {
-                        @* Droit ajouté au rôle : un enseignant administrateur garde ses classes et gère aussi le site *@
-                        <a href="/admin" title="@(me.IsAdmin ? "Administration" : "Gérer le site")" aria-label="@(me.IsAdmin ? "Administration" : "Gérer le site")"><Icon Name="shield" /> <span>@(me.IsAdmin ? "Administration" : "Gérer le site")</span></a>
+                        <a href="/admin" title="@(me.IsAdmin ? "Administration" : "Gérer le site")" aria-label="@(me.IsAdmin ? "Administration" : "Gérer le site")"><Icon Name="shield" Size="19" /> <span>@(me.IsAdmin ? "Administration" : "Gérer le site")</span></a>
                     }
                 </div>
 
-                <div class="ga-me">
-                    <span class="ga-avatar">@Labels.Initial(me.Username)</span>
-                    <a href="/app/profil" class="ga-me__profile" title="Mon profil" aria-label="Mon profil : @me.Username">
-                        <strong>@me.Username</strong>
-                        <small>@(me.Stage == EducationStage.Higher ? "Étudiant" : Labels.Of(me.Role))@(me.Level is { Length: > 0 } ? $" · {me.Level}" : "")</small>
-                    </a>
-                    <button type="button" class="ga-icon-btn" aria-label="Se déconnecter" title="Se déconnecter" @onclick="SignOutAsync">
-                        <Icon Name="logout" />
+                <div class="ga-sidebar-foot">
+                    <button type="button" class="ga-theme-btn" title="@(_darkTheme ? "Passer en mode clair" : "Passer en mode sombre")"
+                            aria-label="@(_darkTheme ? "Passer en mode clair" : "Passer en mode sombre")" @onclick="ToggleThemeAsync">
+                        <Icon Name="@(_darkTheme ? "sun" : "moon")" Size="17" />
+                        <span>@(_darkTheme ? "Mode clair" : "Mode sombre")</span>
                     </button>
+
+                    <div class="ga-me">
+                        <span class="ga-avatar">@Labels.Initial(me.Username)</span>
+                        <a href="/app/profil" class="ga-me__profile" title="Mon profil" aria-label="Mon profil : @me.Username">
+                            <strong>@me.Username</strong>
+                            <small>@(me.Stage == EducationStage.Higher ? "Étudiant" : Labels.Of(me.Role))@(me.Level is { Length: > 0 } ? $" · {me.Level}" : "")</small>
+                        </a>
+                        <button type="button" class="ga-icon-btn" aria-label="Se déconnecter" title="Se déconnecter" @onclick="SignOutAsync">
+                            <Icon Name="logout" Size="18" />
+                        </button>
+                    </div>
                 </div>
             }
         </nav>
@@ -165,7 +182,7 @@
 </div>
 
 @code {
-    private bool _open, _reading;
+    private bool _open, _reading, _darkTheme;
     private bool _switchingWorkspace;
     private bool _workspacesLoaded;
     private List<WorkspaceSummary> _workspaces = [];
@@ -173,13 +190,13 @@
     private string _selectedWorkspaceId = "";
 
     // Largeur de la barre latérale (bureau) : réglée à la souris ou au clavier, retenue dans le navigateur.
-    // Sans préférence enregistrée, la lecture et la rédaction d'un cours démarrent en rail pour laisser la place au contenu.
-    private const int CompactWidth = 68, MinWidth = 200, MaxWidth = 360, DefaultWidth = 256;
+    // Sans préférence enregistrée, la lecture, la rédaction et Explorer démarrent en rail fin (60 px) pour laisser toute la place au contenu.
+    private const int CompactWidth = 60, MinWidth = 200, MaxWidth = 340, DefaultWidth = 240;
     private int _sideWidth = DefaultWidth;
     private bool? _compactPref;
     private bool Compact => _compactPref ?? _reading;
     private ElementReference _resizer;
-    private IJSObjectReference? _sideModule;
+    private IJSObjectReference? _sideModule, _appModule;
     private DotNetObjectReference<AppLayout>? _sideRef;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -187,16 +204,29 @@
         if (!firstRender) return;
         try
         {
+            _appModule = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/GPOE26.UI/gpoe-app.js");
+            _darkTheme = await _appModule.InvokeAsync<string>("getTheme") == "dark";
             _sideModule = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/GPOE26.UI/workspace.js");
             var saved = await _sideModule.InvokeAsync<SidebarPref?>("loadSidebar");
             if (saved is not null)
             {
                 _sideWidth = Math.Clamp(saved.Width, MinWidth, MaxWidth);
                 _compactPref = saved.Compact;
-                StateHasChanged();
             }
+            StateHasChanged();
             _sideRef = DotNetObjectReference.Create(this);
             await _sideModule.InvokeVoidAsync("attachSideResizer", _resizer, _sideRef, CompactWidth, MinWidth, MaxWidth);
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+    }
+
+    private async Task ToggleThemeAsync()
+    {
+        try
+        {
+            _appModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/GPOE26.UI/gpoe-app.js");
+            _darkTheme = await _appModule.InvokeAsync<string>("toggleTheme") == "dark";
         }
         catch (JSDisconnectedException) { }
         catch (JSException) { }
@@ -252,9 +282,9 @@
         catch (JSException) { }
     }
 
-    // Lecture d'un cours : le menu se réduit à un rail d'icônes pour laisser l'écran au texte
+    // Lecture, rédaction et Explorer : le menu se réduit en rail d'icônes fin (style alphaXiv)
     private static readonly System.Text.RegularExpressions.Regex ReaderPath =
-        new(@"/app/cours/([0-9a-fA-F-]{36}(/modifier)?|nouveau)/?($|[?#])", System.Text.RegularExpressions.RegexOptions.Compiled);   // lecture et rédaction d'un cours : rail compact
+        new(@"/app/(cours/([0-9a-fA-F-]{36}(/modifier)?|nouveau)|explorer)/?($|[?#])", System.Text.RegularExpressions.RegexOptions.Compiled);
 
     private record NavItem(string Href, string Label, string Icon, string? Feature = null);
 

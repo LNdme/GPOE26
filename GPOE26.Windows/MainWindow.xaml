@@ -11,16 +11,16 @@
         <MicaBackdrop />
     </Window.SystemBackdrop>
 
-    <!-- Toute l'interface hérite de la police de terminal et de la petite taille (Shell.FontSize suit le réglage) -->
-    <UserControl x:Name="Shell" FontFamily="{StaticResource AppFont}" FontSize="12">
+    <!-- Interface éditoriale moderne (Shell.FontSize suit le réglage de taille de texte) -->
+    <UserControl x:Name="Shell" FontFamily="{StaticResource AppFont}" FontSize="13.5">
     <Grid x:Name="Root">
         <Grid.RowDefinitions>
-            <RowDefinition Height="34" />
+            <RowDefinition Height="38" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
         <!-- ═══ Barre de titre (dans celle de Windows) : menu, nom, connexion — rien d'autre ═══ -->
-        <Grid x:Name="TitleBarArea" Padding="4,0,0,0">
+        <Grid x:Name="TitleBarArea" Padding="6,0,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
@@ -29,10 +29,10 @@
             </Grid.ColumnDefinitions>
             <Button x:Name="MenuToggle" Style="{StaticResource IconButton}" Click="OnMenuToggle" Visibility="Collapsed"
                     VerticalAlignment="Center" ToolTipService.ToolTip="Menu (Ctrl+B)" AutomationProperties.Name="Menu">
-                <FontIcon Glyph="&#xE700;" FontSize="13" />
+                <FontIcon Glyph="&#xE700;" FontSize="14" />
             </Button>
             <Grid x:Name="TitleBarDrag" Grid.Column="1" Background="Transparent">
-                <TextBlock Text="GPOE26" Margin="8,0" VerticalAlignment="Center"
+                <TextBlock Text="GPOE26" Margin="8,0" VerticalAlignment="Center" FontWeight="SemiBold"
                            Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </Grid>
             <!-- État de la connexion : un point ; le texte n'apparaît que hors connexion -->
@@ -57,18 +57,18 @@
 
         <!-- ════════════════════ Connexion ════════════════════ -->
         <ScrollViewer x:Name="LoginView" Grid.Row="1" Visibility="Collapsed">
-            <Border MaxWidth="400" Margin="24,48" Padding="28" VerticalAlignment="Center"
-                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
-                <StackPanel Spacing="12">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Border Width="26" Height="26" CornerRadius="6" Background="{ThemeResource AccentFillColorDefaultBrush}">
-                            <TextBlock Text="G" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                       Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+            <Border MaxWidth="420" Margin="24,48" Padding="32" VerticalAlignment="Center"
+                    Background="{ThemeResource EditorialSurfaceBrush}"
+                    BorderBrush="{ThemeResource EditorialBorderBrush}" BorderThickness="1" CornerRadius="14">
+                <StackPanel Spacing="14">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Border Width="32" Height="32" CornerRadius="9" Background="{ThemeResource EditorialAccentSoftBrush}">
+                            <TextBlock Text="G" FontWeight="Bold" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Foreground="{ThemeResource EditorialAccentBrush}" />
                         </Border>
-                        <TextBlock Text="GPOE26" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                        <TextBlock Text="GPOE26" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
                     </StackPanel>
-                    <TextBlock Text="Ton espace d'étude, même hors connexion." Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Text="Votre espace de lecture et d'étude, même hors connexion." Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
 
                     <StackPanel x:Name="SignInForm" Spacing="10">
                         <SelectorBar x:Name="LoginMode" SelectionChanged="OnLoginModeChanged">
