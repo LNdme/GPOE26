@@ -70,6 +70,9 @@ else
     // Action publique pour replier/déplier un panneau depuis la page hôte (bouton « Sommaire »)
     public Task TogglePanelAsync(string id) => Ctx.TogglePanelAsync(id);
 
+    // Action publique pour replier un panneau en rail latéral (ex. Assistant IA pendant la vue Original + IA)
+    public Task CollapsePanelAsync(string id) => Ctx.CollapsePanelAsync(id);
+
     private string GridTemplate =>
         WorkspaceSizing.BuildGridTemplate(Ctx.State, Ctx.AllIds);
 

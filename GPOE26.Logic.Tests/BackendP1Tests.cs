@@ -249,6 +249,22 @@ public class BackendP1Tests
         Assert.Equal("2612.99999", result.Papers![0].Id);
     }
 
+    [Fact]
+    public void Arxiv_thumbnail_resolver_extracts_first_scientific_figure_and_skips_logos()
+    {
+        const string html = """
+            <html><body>
+            <img src="https://static.arxiv.org/static/design-system/latest/logos/arxiv-logo.svg" />
+            <img src="data:image/png;base64,AAAA" />
+            <img src="2612.37754v1/img_overview.png" alt="Figure 1" />
+            <img src="2612.37754v1/img_second.png" alt="Figure 2" />
+            </body></html>
+            """;
+
+        var url = ArxivThumbnailResolver.ExtractFirstFigureUrl(html, new Uri("https://arxiv.org/html/2612.37754v1"));
+        Assert.Equal("https://arxiv.org/html/2612.37754v1/img_overview.png", url);
+    }
+
     // ─── Marque plateforme configurable ────────────────────────────────────────
 
     [Fact]

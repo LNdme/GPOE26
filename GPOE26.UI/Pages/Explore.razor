@@ -167,20 +167,32 @@
 
                         <p class="ax-paper-abstract">@paper.Abstract</p>
 
-                        <div class="ax-paper-preview" role="button" tabindex="0"
+                        <div class="ax-paper-preview @(paper.ThumbnailUrl is { Length: > 0 } ? "has-figure" : "")" role="button" tabindex="0"
                              @onclick="() => OpenDetailAsync(paper, pdfTab: true)"
                              @onkeydown="@(e => OnPreviewKeyAsync(e, paper))">
-                            <div class="ax-paper-preview-sheet">
-                                <div>
-                                    <div class="ax-paper-preview-head">@paper.Title</div>
-                                    <div class="ax-paper-preview-meta">
-                                        @string.Join(", ", paper.Authors.Take(3))@(paper.Authors.Count > 3 ? " et al." : "") · PDF arXiv
-                                    </div>
+                            @if (paper.ThumbnailUrl is { Length: > 0 } thumb)
+                            {
+                                <div class="ax-paper-figure-frame">
+                                    <img src="@thumb" alt="Figure principale de l'article : @paper.Title" loading="lazy" referrerpolicy="no-referrer" />
+                                    <span class="ax-figure-pill">
+                                        <Icon Name="file" Size="13" /> Lire le PDF
+                                    </span>
                                 </div>
-                                <span class="ga-btn secondary small">
-                                    <Icon Name="file" Size="14" /> Lire le PDF
-                                </span>
-                            </div>
+                            }
+                            else
+                            {
+                                <div class="ax-paper-preview-sheet">
+                                    <div>
+                                        <div class="ax-paper-preview-head">@paper.Title</div>
+                                        <div class="ax-paper-preview-meta">
+                                            @string.Join(", ", paper.Authors.Take(3))@(paper.Authors.Count > 3 ? " et al." : "") · PDF arXiv
+                                        </div>
+                                    </div>
+                                    <span class="ga-btn secondary small">
+                                        <Icon Name="file" Size="14" /> Lire le PDF
+                                    </span>
+                                </div>
+                            }
                         </div>
 
                         <div class="ax-card-footer">
@@ -304,6 +316,14 @@
                             <Icon Name="external" Size="15" /> Voir sur arXiv
                         </a>
                     </div>
+
+                    @if (selected.ThumbnailUrl is { Length: > 0 } detailThumb)
+                    {
+                        <figure class="ax-detail-figure">
+                            <img src="@detailThumb" alt="Figure extraite de l'article @selected.Title" referrerpolicy="no-referrer" />
+                            <figcaption class="ga-small ga-muted">Figure extraite de la publication officielle arXiv:@selected.Id.</figcaption>
+                        </figure>
+                    }
 
                     <div class="ax-ai-overview">
                         <span class="ax-section-kicker">Étudier cet article dans GPOE26</span>

@@ -14,7 +14,8 @@ public sealed record ArxivPaper(
     IReadOnlyList<string> Authors,
     string Abstract,
     DateTimeOffset PublishedAt,
-    string Url);
+    string Url,
+    string? ThumbnailUrl = null);
 
 public sealed record ArxivRankRequest(
     string Query,
@@ -220,7 +221,11 @@ public sealed class ArxivFeedCache(TimeProvider? time = null)
     }
 }
 
-public sealed class ArxivExplorerService(HttpClient client, IArxivRanker ranker, ArxivFeedCache? cache = null)
+public sealed class ArxivExplorerService(
+    HttpClient client,
+    IArxivRanker ranker,
+    ArxivFeedCache? cache = null,
+    ArxivThumbnailResolver? thumbnails = null)
 {
     private static readonly XNamespace Atom = "http://www.w3.org/2005/Atom";
     private static readonly Regex VersionSuffix = new(@"v\d+$", RegexOptions.CultureInvariant | RegexOptions.Compiled);
@@ -257,13 +262,19 @@ public sealed class ArxivExplorerService(HttpClient client, IArxivRanker ranker,
         }
 
         if (!string.Equals(request.Mode, "recommended", StringComparison.OrdinalIgnoreCase))
-            return new ArxivSearchResult(papers, "latest", null,
-                papers.ToDictionary(paper => paper.Id, _ => "Tri chronologique par date de publication."));
+        {
+            var enrichedLatest = thumbnails is null ? papers : await thumbnails.EnrichAsync(papers, 8, cancellationToken);
+            return new ArxivSearchResult(enrichedLatest, "latest", null,
+                enrichedLatest.ToDictionary(paper => paper.Id, _ => "Tri chronologique par date de publication."));
+        }
 
         if (context is null)
-            return new ArxivSearchResult(papers, "latest",
+        {
+            var enrichedNoProfile = thumbnails is null ? papers : await thumbnails.EnrichAsync(papers, 8, cancellationToken);
+            return new ArxivSearchResult(enrichedNoProfile, "latest",
                 contextError ?? "Le profil de recommandation est indisponible; affichage chronologique.",
-                papers.ToDictionary(paper => paper.Id, _ => "Affiché par date de publication; profil indisponible."));
+                enrichedNoProfile.ToDictionary(paper => paper.Id, _ => "Affiché par date de publication; profil indisponible."));
+        }
 
         var rankResult = await ranker.RankAsync(new ArxivRankRequest(
             query,
@@ -279,9 +290,12 @@ public sealed class ArxivExplorerService(HttpClient client, IArxivRanker ranker,
             request.UseHistory ? context.Interactions : []), cancellationToken);
 
         if (rankResult.Papers is not { Count: > 0 } ranked)
-            return new ArxivSearchResult(papers, "latest",
+        {
+            var enrichedFallback = thumbnails is null ? papers : await thumbnails.EnrichAsync(papers, 8, cancellationToken);
+            return new ArxivSearchResult(enrichedFallback, "latest",
                 rankResult.Error ?? "Le classement personnalisé est indisponible; affichage chronologique.",
-                papers.ToDictionary(paper => paper.Id, _ => "Affiché par date de publication; classement indisponible."));
+                enrichedFallback.ToDictionary(paper => paper.Id, _ => "Affiché par date de publication; classement indisponible."));
+        }
 
         var byId = papers.ToDictionary(paper => paper.Id, StringComparer.OrdinalIgnoreCase);
         var ordered = new List<ArxivPaper>(papers.Count);
@@ -307,7 +321,8 @@ public sealed class ArxivExplorerService(HttpClient client, IArxivRanker ranker,
             }
         }
 
-        return new ArxivSearchResult(ordered, "recommended", null, reasons);
+        var enrichedOrdered = thumbnails is null ? ordered : await thumbnails.EnrichAsync(ordered, 8, cancellationToken);
+        return new ArxivSearchResult(enrichedOrdered, "recommended", null, reasons);
     }
 
     public static IReadOnlyList<ArxivPaper> ParseFeed(string xml)
