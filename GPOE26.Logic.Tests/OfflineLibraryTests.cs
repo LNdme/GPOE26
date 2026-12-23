@@ -168,6 +168,7 @@ public sealed class OfflineLibraryTests : IDisposable
         Assert.Contains("&lt;script&gt;", html);
         Assert.Contains("https://offline.gpoe26.local/u/papers/p.pdf", html);
         Assert.Contains("offline-delete-article", html);
+        Assert.Contains("article-ask-agent", html);
 
         var courseEntry = new OfflineCourseEntry(
             Guid.NewGuid(),

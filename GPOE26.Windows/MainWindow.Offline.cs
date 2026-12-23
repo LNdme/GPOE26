@@ -226,11 +226,29 @@ public sealed partial class MainWindow
         await RenderDiscoverAsync("Préférence enregistrée pour affiner vos prochaines découvertes.");
     }
 
-    private async Task ImportArticleAsCourseAsync(string paperId)
+    private async Task ImportArticleAsCourseAsync(string paperId, string? initialQuestion = null)
     {
-        if (!IsOnlineNow || _app.UserId is not { } userId) return;
+        if (_app.UserId is not { } userId) return;
         var paper = FindKnownPaper(paperId) ?? (await _offline.Library.GetArticleAsync(userId, paperId))?.Paper;
         if (paper is null) return;
+
+        // Si l'article a déjà été importé dans Mes cours, on le rouvre directement (marche même hors connexion !)
+        var existing = _courses.FirstOrDefault(c =>
+            string.Equals(c.Title, paper.Title, StringComparison.OrdinalIgnoreCase)
+            || (!string.IsNullOrWhiteSpace(c.Description) && c.Description.Contains(paper.Id, StringComparison.OrdinalIgnoreCase)));
+        if (existing is not null)
+        {
+            await CloseStageAsync();
+            if (SelectCourse(existing.Id))
+                await OpenTutorAsync(initialQuestion);
+            return;
+        }
+
+        if (!IsOnlineNow)
+        {
+            await OpenTutorAsync(initialQuestion);
+            return;
+        }
 
         await ToolView.ShowToolAsync(ToolPages.Loading($"Import de « {paper.Title} » en cours pour discuter avec l'agent…"));
         var res = await _courseApi.ImportLinkAsync(paper.Url);
@@ -243,7 +261,7 @@ public sealed partial class MainWindow
         await RefreshCoursesAsync();
         await CloseStageAsync();
         if (SelectCourse(res.Value.Id))
-            await OpenTutorAsync(null);
+            await OpenTutorAsync(initialQuestion);
     }
 
     // ══════════════════════════ Bibliothèque hors connexion & suppression ══════════════════════════
@@ -305,6 +323,12 @@ public sealed partial class MainWindow
 
             case "article-import" when action.Value is { Length: > 0 } paperId:
                 await ImportArticleAsCourseAsync(paperId);
+                return true;
+
+            case "article-ask-agent" when action.Value is { Length: > 0 } payload:
+                var sep = payload.IndexOf('|');
+                if (sep > 0)
+                    await ImportArticleAsCourseAsync(payload[..sep], payload[(sep + 1)..]);
                 return true;
 
             case "offline-delete-article" when action.Value is { Length: > 0 } paperId:

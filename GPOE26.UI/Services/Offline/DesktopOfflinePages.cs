@@ -123,6 +123,14 @@ public static class DesktopOfflinePages
         sb.Append("""<section class="paper-section"><div class="group">RÉSUMÉ</div>""");
         sb.Append($"""<p class="paper-abstract">{E(paper.Abstract)}</p></section>""");
 
+        // Raccourcis pour interroger l'agent directement sur cet article
+        sb.Append("""<section class="paper-section"><div class="group">INTERROGER L'AGENT SUR CET ARTICLE</div>""");
+        sb.Append("""<div class="actions" style="margin-top:6px">""");
+        sb.Append($"""<button class="btn small primary" data-action="article-ask-agent" data-value="{E($"{paper.Id}|Résume l'article « {paper.Title} » (arXiv:{paper.Id}) en 5 points essentiels.")}">Résumer en 5 points</button>""");
+        sb.Append($"""<button class="btn small" data-action="article-ask-agent" data-value="{E($"{paper.Id}|Explique la méthode principale et les équations clés de l'article « {paper.Title} ».")}">Expliquer la méthode</button>""");
+        sb.Append($"""<button class="btn small" data-action="article-ask-agent" data-value="{E($"{paper.Id}|Quelles sont les limites et applications concrètes de « {paper.Title} » ?")}">Limites &amp; applications</button>""");
+        sb.Append("</div></section>");
+
         // Visionneuse PDF locale hors connexion (ou lien vers téléchargement)
         var pdfUrl = OfflineLibraryManager.ToOfflineUrl(entry.LocalPdfRelativePath);
         sb.Append("""<section class="paper-section"><div class="pdf-head"><div class="group" style="margin:0">DOCUMENT ORIGINAL (PDF)</div>""");

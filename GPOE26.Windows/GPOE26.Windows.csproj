@@ -38,8 +38,8 @@
   <ItemGroup>
     <!-- KaTeX du site, pour afficher les formules du cours et du tuteur même hors connexion -->
     <Content Include="..\GPOE26.Web\wwwroot\lib\katex\**\*" Link="Assets\katex\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <!-- Polices du cours et de l'interface (Fontsource, licence SIL OFL) : lecture hors connexion -->
-    <Content Include="..\GPOE26.Web\wwwroot\fonts\source-serif-4-*.woff2;..\GPOE26.Web\wwwroot\fonts\fraunces-*.woff2;..\GPOE26.Web\wwwroot\fonts\dm-sans-*.woff2" Link="Assets\fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Polices du cours (les mêmes que le site, licence SIL OFL) : lecture hors connexion -->
+    <Content Include="..\GPOE26.Web\wwwroot\fonts\source-serif-4-*.woff2;..\GPOE26.Web\wwwroot\fonts\fraunces-*.woff2" Link="Assets\fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\reader\**\*" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
