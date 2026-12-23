@@ -10,16 +10,44 @@ public sealed class AgentProfileRoutingTests
         var catalog = AgentProfileCatalog.CreateDefault();
 
         var ids = catalog.Profiles.Select(profile => profile.Id).ToHashSet(StringComparer.Ordinal);
-        Assert.Equal(5, ids.Count);
+        Assert.Equal(7, ids.Count);
         Assert.Contains(AgentProfileIds.Pedagogical, ids);
+        Assert.Contains(AgentProfileIds.SimulationAndCoding, ids);
+        Assert.Contains(AgentProfileIds.DataAnalysis, ids);
         Assert.Contains(AgentProfileIds.Research, ids);
         Assert.Contains(AgentProfileIds.ScientificExplanation, ids);
         Assert.Contains(AgentProfileIds.CourseAuthor, ids);
         Assert.Contains(AgentProfileIds.Personal, ids);
     }
 
+    [Fact]
+    public void BuiltInProfilesAreUniversalAndExposeCodingAndDataSpecializations()
+    {
+        var catalog = AgentProfileCatalog.CreateDefault();
+
+        foreach (var profile in catalog.Profiles)
+        {
+            Assert.DoesNotContain("camerounais", profile.Instructions, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Cameroun", profile.Instructions, StringComparison.OrdinalIgnoreCase);
+        }
+
+        Assert.True(catalog.TryGet(AgentProfileIds.SimulationAndCoding, out var simProfile));
+        Assert.Contains("```simulation", simProfile.Instructions, StringComparison.Ordinal);
+        Assert.Contains("dc-circuit", simProfile.Instructions, StringComparison.Ordinal);
+        Assert.Contains("plot", simProfile.Instructions, StringComparison.Ordinal);
+        Assert.Contains("[p. N]", simProfile.Instructions, StringComparison.Ordinal);
+        Assert.Contains("cours.read_current", simProfile.AllowedToolNames);
+
+        Assert.True(catalog.TryGet(AgentProfileIds.DataAnalysis, out var dataProfile));
+        Assert.Contains("p-values", dataProfile.Instructions, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("[p. N]", dataProfile.Instructions, StringComparison.Ordinal);
+        Assert.Contains("cours.read_current", dataProfile.AllowedToolNames);
+    }
+
     [Theory]
     [InlineData(AgentProfileIds.Pedagogical)]
+    [InlineData(AgentProfileIds.SimulationAndCoding)]
+    [InlineData(AgentProfileIds.DataAnalysis)]
     [InlineData(AgentProfileIds.Research)]
     [InlineData(AgentProfileIds.ScientificExplanation)]
     [InlineData(AgentProfileIds.CourseAuthor)]

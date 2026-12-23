@@ -233,3 +233,11 @@ details.solution > summary { color: var(--good); }
 .stat-pill span { color: var(--muted); font-size: 0.9em; }
 .offline-card { display: grid; gap: 3px; }
 .offline-title { font-weight: 600; color: var(--fg); }
+
+.ax-cite-pill {
+  display: inline-block; margin: 0 2px; padding: 0 5px;
+  border-radius: 4px; background: var(--code); border: 1px solid var(--line);
+  color: var(--accent); font-family: var(--mono); font-size: 0.84em; line-height: 1.45;
+  white-space: nowrap;
+}
+

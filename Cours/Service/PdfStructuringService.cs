@@ -78,13 +78,13 @@ public class PdfStructuringService(ILogger<PdfStructuringService> logger)
         using var document = PdfDocument.Open(pdf);
         var blocks = new List<PdfBlock>();
         var candidates = new List<Candidate>();
-        var raw = new StringBuilder();
         var pageCount = document.NumberOfPages;
+        var rawPages = new List<(int PageNumber, string? Text)>(pageCount);
         var formulas = 0;
 
         foreach (var page in document.GetPages())
         {
-            raw.AppendLine(page.Text);
+            rawPages.Add((page.Number, page.Text));
             using var rendered = new PageRenderer(pdf, page, logger);
 
             // Page scannée : aucun texte exploitable, on garde son image entière
@@ -160,8 +160,8 @@ public class PdfStructuringService(ILogger<PdfStructuringService> logger)
 
         var saved = SaveFigures(candidates, courseId, webRoot);
         return new PdfStructure(
-            PdfMarkdownBuilder.RemoveControlChars(PdfMarkdownBuilder.Build(blocks, saved, pageCount)),
-            PdfMarkdownBuilder.RemoveControlChars(raw.ToString().Trim()),
+            PdfMarkdownBuilder.RemoveControlChars(PdfMarkdownBuilder.Build(blocks, saved, pageCount, includePageMarkers: pageCount > 1)),
+            PdfMarkdownBuilder.RemoveControlChars(PdfExtractorService.FormatPages(rawPages)),
             saved.Count, formulas);
     }
 

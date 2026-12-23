@@ -42,7 +42,26 @@ public static class MarkdownRenderer
             .Select(h => new TocEntry(h.GetAttributes().Id ?? "", InlineText(h.Inline), h.Level))
             .Where(t => t.Id.Length > 0)
             .ToList();
-        return (document.ToHtml(Pipeline), toc);
+        return (DecorateCitations(document.ToHtml(Pipeline)), toc);
+    }
+
+    /// <summary>
+    /// Transforme les citations de sources et de pages PDF ([C1], [D2], [p. 4], [C1, p. 4], [D2, p. 12]) en badges lisibles
+    /// sans jamais toucher au contenu des blocs &lt;pre&gt;, &lt;code&gt; ni des balises HTML existantes.
+    /// </summary>
+    public static string DecorateCitations(string html)
+    {
+        if (string.IsNullOrEmpty(html) || !html.Contains('[')) return html;
+        return CitationToken.Replace(html, match =>
+        {
+            if (match.Groups[1].Success) return match.Value;
+            var label = match.Groups[2].Value;
+            var page = match.Groups[3].Success ? match.Groups[3].Value
+                : match.Groups[4].Success ? match.Groups[4].Value : null;
+            return page is not null
+                ? $@"<span class=""ax-cite-pill"" data-page=""{page}"">{label}</span>"
+                : $@"<span class=""ax-cite-pill"">{label}</span>";
+        });
     }
 
     /// <summary>Un lien ou une image dont l'adresse n'est pas sûre pointe vers « # » ; un lien automatique redevient du texte.</summary>
@@ -92,6 +111,11 @@ public static class MarkdownRenderer
         new(@"\\\[((?:(?!\n[ \t]*\n|\]\().)+?)\\\](?!\()", System.Text.RegularExpressions.RegexOptions.Singleline);
     private static readonly System.Text.RegularExpressions.Regex InlineDelimiters =
         new(@"\\\(((?:(?!\n[ \t]*\n).)+?)\\\)", System.Text.RegularExpressions.RegexOptions.Singleline);
+
+    // Groupe 1 : blocs <pre>, <code> ou balises HTML ignorés ; Groupe 2 : marqueur de citation strict ; Groupe 3 : numéro de page éventuel
+    private static readonly System.Text.RegularExpressions.Regex CitationToken =
+        new(@"(<pre\b[^>]*>[\s\S]*?</pre>|<code\b[^>]*>[\s\S]*?</code>|<[^>]+>)|(\[(?:(?:C\d+|D\d+)(?:,\s*p\.\s*(\d+))?|p\.\s*(\d+))\])",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
 
     private static string InlineText(ContainerInline? inline) =>
         inline is null ? "" : string.Concat(inline.Descendants<LiteralInline>().Select(l => l.Content.ToString()));

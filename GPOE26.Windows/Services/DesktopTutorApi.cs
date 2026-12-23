@@ -19,6 +19,6 @@ public sealed class DesktopTutorApi(IHttpClientFactory factory, SessionState ses
 
     /// <param name="model">Modèle choisi dans le sélecteur ; null = « Automatique » (ordre du serveur).</param>
     public Task<ApiResult<TutorExchange>> AskStreamAsync(Guid courseId, string? message, Guid? imageId, string? model,
-        Func<string, Task> onDelta, CancellationToken ct = default) =>
-        PostStreamAsync<TutorExchange>($"/tutor/courses/{courseId}/messages/stream", new { message, imageId, model }, onDelta, ct);
+        Func<string, Task> onDelta, CancellationToken ct = default, string? profileId = null, Func<string, Task>? onStatus = null) =>
+        PostStreamAsync<TutorExchange>($"/tutor/courses/{courseId}/messages/stream", new { message, imageId, model, profileId }, onDelta, ct, onStatus);
 }
