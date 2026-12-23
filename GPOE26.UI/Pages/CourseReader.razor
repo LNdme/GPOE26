@@ -93,13 +93,19 @@ else
             </div>
 
             <div class="ga-actions">
+                <button type="button" class="ax-act-btn @(_sideTab == SideTab.Annotations ? "on" : "")" title="Annoter le passage sélectionné ou voir mes notes" @onclick="AnnotateSelectionAsync">
+                    <Icon Name="bookmark" Size="14" /> Notes@(_annotationCount > 0 ? $" ({_annotationCount})" : "")
+                </button>
+                <button type="button" class="ax-act-btn @(_sideTab == SideTab.Versions ? "on" : "")" title="Historique des versions du cours" @onclick="OpenVersionsAsync">
+                    <Icon Name="history" Size="14" /> Versions@(_versionCount > 0 ? $" ({_versionCount})" : "")
+                </button>
                 @if (Session.HasFeature("tutor-ai"))
                 {
                     <button type="button" class="ax-act-btn" title="Citer le texte sélectionné dans l'assistant" @onclick="QuoteSelectionToTutorAsync">
                         <Icon Name="quote" Size="14" /> Citer au tuteur
                     </button>
                 }
-                <button type="button" class="ax-act-btn" title="Ouvrir l'assistant (Alt+T)" @onclick="OpenTutorAsync">
+                <button type="button" class="ax-act-btn @(_sideTab == SideTab.Tutor ? "on" : "")" title="Ouvrir l'assistant (Alt+T)" @onclick="OpenTutorAsync">
                     <Icon Name="spark" Size="14" /> Assistant
                 </button>
             </div>
@@ -449,22 +455,53 @@ else
         }
     </WorkspacePanel>
 
-    <WorkspacePanel Id="tuteur" Title="Assistant IA" Icon="spark" StartCollapsed="@(PdfSources.Count > 0)" ShortcutKey="t">
-        @if (Session.HasFeature("tutor-ai"))
-        {
-            <TutorPanel CourseId="_course.Id" CourseTitle="@_course.Title" Docked="true"
-                        QuotedPassage="@_quotedPassage" OnClearQuote="() => _quotedPassage = null" />
-        }
-        else
-        {
-            <div class="tu-lock">
-                <a class="ga-premium-lock" href="/app/abonnement">
-                    <Icon Name="chat" Size="22" />
-                    <span><strong>Assistant IA</strong><br /><span class="ga-small ga-muted">Posez vos questions sur ce cours avec une formule incluant le tuteur.</span></span>
-                </a>
-                <a class="ga-btn ghost small" href="/app/tuteur/@_course.Id"><Icon Name="history" /> Relire mes discussions</a>
-            </div>
-        }
+    <WorkspacePanel Id="tuteur" Title="@SidePanelTitle" Icon="@SidePanelIcon" StartCollapsed="@(PdfSources.Count > 0)" ShortcutKey="t">
+        <div class="ax-side-tabs" role="tablist" aria-label="Outils de lecture">
+            <button type="button" role="tab" class="ax-side-tab @(_sideTab == SideTab.Tutor ? "on" : "")"
+                    aria-selected="@Aria.State(_sideTab == SideTab.Tutor)" @onclick="() => _sideTab = SideTab.Tutor">
+                <Icon Name="spark" Size="14" /> Assistant
+            </button>
+            <button type="button" role="tab" class="ax-side-tab @(_sideTab == SideTab.Annotations ? "on" : "")"
+                    aria-selected="@Aria.State(_sideTab == SideTab.Annotations)" @onclick="() => _sideTab = SideTab.Annotations">
+                <Icon Name="bookmark" Size="14" /> Notes@(_annotationCount > 0 ? $" ({_annotationCount})" : "")
+            </button>
+            <button type="button" role="tab" class="ax-side-tab @(_sideTab == SideTab.Versions ? "on" : "")"
+                    aria-selected="@Aria.State(_sideTab == SideTab.Versions)" @onclick="() => _sideTab = SideTab.Versions">
+                <Icon Name="history" Size="14" /> Versions@(_versionCount > 0 ? $" ({_versionCount})" : "")
+            </button>
+        </div>
+
+        <div class="ax-side-tab-body">
+            @if (_sideTab == SideTab.Annotations)
+            {
+                <CourseAnnotationsPanel CourseId="_course.Id"
+                                        DraftAnchorText="@_annotationAnchor"
+                                        OnClearDraftAnchor="() => _annotationAnchor = null"
+                                        OnCountChanged="c => _annotationCount = c" />
+            }
+            else if (_sideTab == SideTab.Versions)
+            {
+                <CourseVersionsPanel CourseId="_course.Id"
+                                     IsOwner="@(_course.OwnerId == Me.Id)"
+                                     OnRestored="OnVersionRestored"
+                                     OnCountChanged="c => _versionCount = c" />
+            }
+            else if (Session.HasFeature("tutor-ai"))
+            {
+                <TutorPanel CourseId="_course.Id" CourseTitle="@_course.Title" Docked="true"
+                            QuotedPassage="@_quotedPassage" OnClearQuote="() => _quotedPassage = null" />
+            }
+            else
+            {
+                <div class="tu-lock">
+                    <a class="ga-premium-lock" href="/app/abonnement">
+                        <Icon Name="chat" Size="22" />
+                        <span><strong>Assistant IA</strong><br /><span class="ga-small ga-muted">Posez vos questions sur ce cours avec une formule incluant le tuteur.</span></span>
+                    </a>
+                    <a class="ga-btn ghost small" href="/app/tuteur/@_course.Id"><Icon Name="history" /> Relire mes discussions</a>
+                </div>
+            }
+        </div>
     </WorkspacePanel>
     </Workspace>
 
@@ -480,10 +517,13 @@ else
     [Parameter] public Guid Id { get; set; }
 
     private enum ReaderTab { Overview, Course, Pdf, Split }
+    private enum SideTab { Tutor, Annotations, Versions }
 
     private bool _loading = true;
     private ReaderTab _viewTab = ReaderTab.Course;
-    private string? _error, _info, _html, _quotedPassage;
+    private SideTab _sideTab = SideTab.Tutor;
+    private string? _error, _info, _html, _quotedPassage, _annotationAnchor;
+    private int _annotationCount, _versionCount;
     private CourseDetail? _course;
     private List<TocEntry> _toc = new();
     private List<StudentAssessment> _related = new();
@@ -494,6 +534,20 @@ else
     private Guid? _activePdfSourceId;
     private string? _activePdfDataUrl, _activePdfBlobUrl;
     private Workspace? _ws;
+
+    private string SidePanelTitle => _sideTab switch
+    {
+        SideTab.Annotations => "Mes annotations",
+        SideTab.Versions => "Versions",
+        _ => "Assistant IA"
+    };
+
+    private string SidePanelIcon => _sideTab switch
+    {
+        SideTab.Annotations => "bookmark",
+        SideTab.Versions => "history",
+        _ => "spark"
+    };
 
     private List<CourseSourceInfo> PdfSources =>
         (_course?.Sources ?? []).Where(s => s.Kind == CourseSourceKind.Pdf).ToList();
@@ -513,7 +567,41 @@ else
     }
 
     private Task ToggleSommaireAsync() => _ws?.TogglePanelAsync("sommaire") ?? Task.CompletedTask;
-    private Task OpenTutorAsync() => _ws?.OpenPanelAsync("tuteur") ?? Task.CompletedTask;
+
+    private Task OpenTutorAsync()
+    {
+        _sideTab = SideTab.Tutor;
+        return _ws?.OpenPanelAsync("tuteur") ?? Task.CompletedTask;
+    }
+
+    private Task OpenVersionsAsync()
+    {
+        _sideTab = SideTab.Versions;
+        return _ws?.OpenPanelAsync("tuteur") ?? Task.CompletedTask;
+    }
+
+    private async Task AnnotateSelectionAsync()
+    {
+        try
+        {
+            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/GPOE26.UI/gpoe-app.js");
+            var selected = await _module.InvokeAsync<string>("selectedPageText", 600);
+            if (!string.IsNullOrWhiteSpace(selected))
+                _annotationAnchor = selected;
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+        _sideTab = SideTab.Annotations;
+        if (_ws is not null)
+            await _ws.OpenPanelAsync("tuteur");
+    }
+
+    private void OnVersionRestored(CourseDetail restored)
+    {
+        Show(restored);
+        _info = "La version sélectionnée a été restaurée.";
+    }
+
     private CancellationTokenSource? _poll, _studyClock;
     private int _analysisVersion;
     private const int StudyTickMinutes = 2;
@@ -661,7 +749,12 @@ else
         var result = await Courses.GetAsync(Id);
         _error = result.Error;
         Show(result.Value);
-        if (result.Ok) _feedback = (await Courses.FeedbackAsync(Id)).Value;
+        if (result.Ok)
+        {
+            _feedback = (await Courses.FeedbackAsync(Id)).Value;
+            _annotationCount = (await Courses.AnnotationsAsync(Id)).Value?.Count ?? 0;
+            _versionCount = (await Courses.VersionsAsync(Id)).Value?.Count ?? 0;
+        }
 
         if (Session.Role != UserRole.Teacher) StartStudyClock();
         if (Session.CanLearn)
