@@ -30,7 +30,7 @@ public sealed class TutorCourseToolExecutorTests
 
         Assert.False(result.IsError);
         Assert.Equal("## [C1] Cours «Fractions»\nContenu autorisé", result.Content);
-        var tool = Assert.Single(executor.Tools);
+        var tool = Assert.Single(executor.Tools, t => t.Name == AgentToolNames.ReadCurrentCourse);
         Assert.Equal("cours.read_current", tool.Name);
         Assert.DoesNotContain("userId", tool.InputSchemaJson, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("courseId", tool.InputSchemaJson, StringComparison.OrdinalIgnoreCase);
