@@ -131,6 +131,7 @@
   overflow-y: auto; overflow-x: hidden;
   scrollbar-width: thin; scrollbar-color: var(--ga-line) transparent;
 }
+.ga-sidebar > * { flex-shrink: 0; }
 .ga-nav a span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ga-badge-box { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ga-side-resizer { display: none; }
@@ -667,6 +668,29 @@
   font-family: var(--ga-font); font-size: 15px; line-height: 1.65;
   display: flex; flex-direction: column; gap: 10px;
 }
+.ax-overview-toc {
+  list-style: none; margin: 0; padding: 0;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.ax-overview-toc li a {
+  display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 8px;
+  color: var(--ga-text); text-decoration: none; font-size: 14.5px; font-weight: 500;
+  transition: background-color .14s ease, color .14s ease;
+}
+.ax-overview-toc li a::before {
+  content: ""; width: 5px; height: 5px; border-radius: 999px; flex: 0 0 5px;
+  background: var(--ga-accent); opacity: .75;
+}
+.ax-overview-toc li a:hover { background: var(--ga-surface); color: var(--ga-accent-text); }
+.ax-overview-toc li.l3 a { padding-left: 24px; font-size: 13.5px; color: var(--ga-muted); }
+
+.ax-info-notice {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 14px; border-radius: 12px;
+  background: var(--ga-surface); border: 1px solid var(--ga-line);
+  color: var(--ga-muted); font-size: 13.5px; line-height: 1.45;
+}
+.ax-info-notice svg { color: var(--ga-accent-text); flex-shrink: 0; }
 
 /* Visionneuse PDF intégrée avec mode lecture sombre */
 .ax-pdf-stage {
@@ -679,9 +703,9 @@
   font-family: var(--ga-font);
 }
 .ax-pdf-frame {
-  width: 100%; flex: 1 1 auto; min-height: 72vh; border: 0; background: #fff;
+  width: 100%; flex: 1 1 auto; min-height: 72vh; border: 0; background: var(--ga-bg-2);
 }
-.ax-pdf-frame.dark-invert { filter: invert(.90) hue-rotate(180deg) contrast(.95); background: #111; }
+.ax-pdf-frame.dark-invert { filter: invert(.90) hue-rotate(180deg) contrast(.95); background: #fff; }
 
 /* Bouton flottant Assistant sur mobile (captures 1, 2, 8) */
 .ax-fab {

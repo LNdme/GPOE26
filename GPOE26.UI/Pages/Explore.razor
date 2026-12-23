@@ -4,6 +4,7 @@
 @inject IHttpClientFactory HttpFactory
 @inject RecommendationApi RecommendationApi
 @inject ICourseApi Courses
+@inject IJSRuntime JS
 
 <PageTitle>Explorer arXiv — GPOE26</PageTitle>
 
@@ -118,7 +119,7 @@
     {
         @if (!_savedOnly && _result?.Notice is { Length: > 0 } notice)
         {
-            <div class="ga-alert" role="status">@notice</div>
+            <div class="ax-info-notice" role="status"><Icon Name="spark" Size="15" /><span>@notice</span></div>
         }
 
         @if (DisplayedPapers.Count == 0)
@@ -143,7 +144,7 @@
                             <span>@reason</span>
                         </div>
 
-                        <button type="button" class="ax-paper-title" @onclick="() => OpenDetail(paper, pdfTab: false)">
+                        <button type="button" class="ax-paper-title" @onclick="() => OpenDetailAsync(paper, pdfTab: false)">
                             @paper.Title
                         </button>
 
@@ -167,8 +168,8 @@
                         <p class="ax-paper-abstract">@paper.Abstract</p>
 
                         <div class="ax-paper-preview" role="button" tabindex="0"
-                             @onclick="() => OpenDetail(paper, pdfTab: true)"
-                             @onkeydown="@(e => OnPreviewKey(e, paper))">
+                             @onclick="() => OpenDetailAsync(paper, pdfTab: true)"
+                             @onkeydown="@(e => OnPreviewKeyAsync(e, paper))">
                             <div class="ax-paper-preview-sheet">
                                 <div>
                                     <div class="ax-paper-preview-head">@paper.Title</div>
@@ -227,7 +228,7 @@
                         Résumé
                     </button>
                     <button type="button" role="tab" class="ax-pill-tab @(_detailPdf ? "on" : "")"
-                            aria-selected="@Aria.State(_detailPdf)" @onclick="() => _detailPdf = true">
+                            aria-selected="@Aria.State(_detailPdf)" @onclick="OpenPdfTabAsync">
                         Document PDF
                     </button>
                 </div>
@@ -287,7 +288,7 @@
                         <p style="margin:0; font-family:var(--ga-reading); font-size:17px; line-height:1.72">@selected.Abstract</p>
                     </div>
 
-                    <button type="button" class="ga-btn big block" @onclick="() => _detailPdf = true">
+                    <button type="button" class="ga-btn big block" @onclick="OpenPdfTabAsync">
                         <Icon Name="file" Size="18" /> Lire le document PDF
                     </button>
 
@@ -340,7 +341,8 @@
     private string? _interactionMessage, _error, _importingId;
     private ExplorerSearchResult? _result;
     private ExplorerPaper? _detail;
-    private bool _detailPdf, _pdfDark;
+    private bool _detailPdf, _pdfDark, _pdfDarkSynced;
+    private IJSObjectReference? _jsModule;
     private readonly HashSet<string> _saved = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, ExplorerPaper> _savedPapers = new(StringComparer.OrdinalIgnoreCase);
 
@@ -416,19 +418,37 @@
         }
     }
 
-    private void OpenDetail(ExplorerPaper paper, bool pdfTab)
+    private async Task SyncPdfThemeIfNeededAsync()
+    {
+        if (_pdfDarkSynced) return;
+        _pdfDarkSynced = true;
+        try
+        {
+            _jsModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/GPOE26.UI/gpoe-app.js");
+            _pdfDark = await _jsModule.InvokeAsync<string>("getTheme") == "dark";
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+    }
+
+    private async Task OpenDetailAsync(ExplorerPaper paper, bool pdfTab)
     {
         _detail = paper;
         _detailPdf = pdfTab;
+        if (pdfTab) await SyncPdfThemeIfNeededAsync();
         _ = RecordInteractionAsync(paper.Id, RecommendationAction.Viewed);
+    }
+
+    private async Task OpenPdfTabAsync()
+    {
+        await SyncPdfThemeIfNeededAsync();
+        _detailPdf = true;
     }
 
     private void CloseDetail() => _detail = null;
 
-    private void OnPreviewKey(KeyboardEventArgs e, ExplorerPaper paper)
-    {
-        if (e.Key is "Enter" or " ") OpenDetail(paper, pdfTab: true);
-    }
+    private Task OnPreviewKeyAsync(KeyboardEventArgs e, ExplorerPaper paper) =>
+        e.Key is "Enter" or " " ? OpenDetailAsync(paper, pdfTab: true) : Task.CompletedTask;
 
     private static string PdfUrl(ExplorerPaper paper) => $"https://arxiv.org/pdf/{Uri.EscapeDataString(paper.Id)}";
 

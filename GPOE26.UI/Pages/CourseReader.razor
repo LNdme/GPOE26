@@ -32,7 +32,7 @@ else
             {
                 <a class="ws-toc-link @(t.Level == 3 ? "l3" : "")"
                    href="@($"{Nav.ToBaseRelativePath(Nav.Uri).Split('#')[0]}#{t.Id}")"
-                   @onclick="() => _viewTab = ReaderTab.Course">@t.Title</a>
+                   @onclick="ShowCourseTab">@t.Title</a>
             }
         </nav>
         <div class="ws-toc-actions">
@@ -75,7 +75,7 @@ else
                         Aperçu
                     </button>
                     <button type="button" role="tab" class="ax-pill-tab @(_viewTab == ReaderTab.Course ? "on" : "")"
-                            aria-selected="@Aria.State(_viewTab == ReaderTab.Course)" @onclick="() => _viewTab = ReaderTab.Course">
+                            aria-selected="@Aria.State(_viewTab == ReaderTab.Course)" @onclick="ShowCourseTab">
                         Cours
                     </button>
                     @if (PdfSources.Count > 0)
@@ -175,7 +175,7 @@ else
                         </div>
                     }
 
-                    <button type="button" class="ga-btn big block" @onclick="() => _viewTab = ReaderTab.Course">
+                    <button type="button" class="ga-btn big block" @onclick="ShowCourseTab">
                         <Icon Name="book" Size="18" /> Lire le cours complet
                     </button>
 
@@ -208,15 +208,15 @@ else
                     {
                         <section class="ax-ai-overview" aria-label="Plan du cours">
                             <span class="ax-section-kicker">Structure du document</span>
-                            <ol style="margin:0; padding-left:20px; display:flex; flex-direction:column; gap:6px">
+                            <ul class="ax-overview-toc">
                                 @foreach (var item in _toc)
                                 {
-                                    <li>
+                                    <li class="@(item.Level == 3 ? "l3" : "")">
                                         <a href="@($"{Nav.ToBaseRelativePath(Nav.Uri).Split('#')[0]}#{item.Id}")"
-                                           @onclick="() => _viewTab = ReaderTab.Course">@item.Title</a>
+                                           @onclick="ShowCourseTab">@item.Title</a>
                                     </li>
                                 }
-                            </ol>
+                            </ul>
                         </section>
                     }
 
@@ -406,7 +406,7 @@ else
     private CourseFeedback? _feedback;
     private string? _feedbackError;
     private bool _voting, _mathPending, _restructuring;
-    private bool _loadingPdf, _pdfDark;
+    private bool _loadingPdf, _pdfDark, _pdfDarkSynced;
     private Guid? _activePdfSourceId;
     private string? _activePdfDataUrl;
     private Workspace? _ws;
@@ -422,12 +422,31 @@ else
         : _restructuring ? "L'agent relit le cours…"
         : null;
 
+    private void ShowCourseTab()
+    {
+        _viewTab = ReaderTab.Course;
+        _mathPending = true;
+    }
+
     private Task ToggleSommaireAsync() => _ws?.TogglePanelAsync("sommaire") ?? Task.CompletedTask;
     private Task OpenTutorAsync() => _ws?.OpenPanelAsync("tuteur") ?? Task.CompletedTask;
     private CancellationTokenSource? _poll, _studyClock;
     private int _analysisVersion;
     private const int StudyTickMinutes = 2;
     private IJSObjectReference? _module;
+
+    private async Task SyncPdfThemeIfNeededAsync()
+    {
+        if (_pdfDarkSynced) return;
+        _pdfDarkSynced = true;
+        try
+        {
+            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/GPOE26.UI/gpoe-app.js");
+            _pdfDark = await _module.InvokeAsync<string>("getTheme") == "dark";
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+    }
 
     private async Task QuoteSelectionToTutorAsync()
     {
@@ -447,6 +466,7 @@ else
 
     private async Task OpenPdfTabAsync()
     {
+        await SyncPdfThemeIfNeededAsync();
         _viewTab = ReaderTab.Pdf;
         if (ActivePdfSource is { } src)
             await LoadPdfSourceAsync(src.Id);
@@ -454,6 +474,7 @@ else
 
     private async Task OpenSpecificPdfAsync(Guid sourceId)
     {
+        await SyncPdfThemeIfNeededAsync();
         _activePdfSourceId = sourceId;
         _viewTab = ReaderTab.Pdf;
         await LoadPdfSourceAsync(sourceId);
