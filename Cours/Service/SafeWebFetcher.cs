@@ -97,7 +97,7 @@ public static partial class SafeWebFetcher
         return uri;
     }
 
-    /// <summary>Un lien de partage ouvre une page de visualisation : on vise directement le document.</summary>
+    /// <summary>Un lien de partage ou de dépôt ouvre une page de visualisation : on vise directement le document brut ou le PDF.</summary>
     public static Uri NormalizeShareLink(Uri uri)
     {
         if (uri.Host.Equals("drive.google.com", StringComparison.OrdinalIgnoreCase))
@@ -120,6 +120,21 @@ public static partial class SafeWebFetcher
         }
         if (uri.Host.EndsWith("dropbox.com", StringComparison.OrdinalIgnoreCase) && uri.Query.Contains("dl=0", StringComparison.Ordinal))
             return new Uri(uri.AbsoluteUri.Replace("dl=0", "dl=1", StringComparison.Ordinal));
+        if (uri.Host.Equals("arxiv.org", StringComparison.OrdinalIgnoreCase) || uri.Host.Equals("www.arxiv.org", StringComparison.OrdinalIgnoreCase))
+        {
+            var match = ArxivAbstract().Match(uri.AbsolutePath);
+            if (match.Success)
+            {
+                var id = match.Groups[1].Value.TrimEnd('/');
+                return new Uri($"https://arxiv.org/pdf/{id}.pdf");
+            }
+        }
+        if (uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) || uri.Host.Equals("www.github.com", StringComparison.OrdinalIgnoreCase))
+        {
+            var match = GitHubBlob().Match(uri.AbsolutePath);
+            if (match.Success)
+                return new Uri($"https://raw.githubusercontent.com/{match.Groups[1].Value}/{match.Groups[2].Value}/{match.Groups[3].Value}/{match.Groups[4].Value}");
+        }
         return uri;
     }
 
@@ -130,7 +145,7 @@ public static partial class SafeWebFetcher
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, uri);
         request.Headers.UserAgent.ParseAdd("GPOE26-CourseImport/1.0");
-        request.Headers.Accept.ParseAdd("text/html,application/xhtml+xml,application/pdf,image/*;q=0.8,*/*;q=0.5");
+        request.Headers.Accept.ParseAdd("text/html,application/xhtml+xml,application/pdf,text/markdown,text/plain,application/json;q=0.7,image/*;q=0.6,*/*;q=0.5");
 
         HttpResponseMessage response;
         try
@@ -182,4 +197,6 @@ public static partial class SafeWebFetcher
 
     [GeneratedRegex(@"^/file/d/([\w-]+)")] private static partial Regex DriveFile();
     [GeneratedRegex(@"^/(document|presentation)/d/([\w-]+)")] private static partial Regex GoogleDocument();
+    [GeneratedRegex(@"^/abs/([a-z\-]+/\d{7}(?:v\d+)?|\d{4}\.\d{4,5}(?:v\d+)?)/?$", RegexOptions.IgnoreCase)] private static partial Regex ArxivAbstract();
+    [GeneratedRegex(@"^/([^/]+)/([^/]+)/blob/([^/]+)/(.+)$")] private static partial Regex GitHubBlob();
 }

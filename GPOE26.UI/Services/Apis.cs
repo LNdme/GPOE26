@@ -117,6 +117,15 @@ public interface ICourseApi
     Task<ApiResult<CourseSummary>> SetLibrariesAsync(Guid id, List<Guid> organizationIds);
     Task<ApiResult<bool>> RemoveFromLibraryAsync(Guid organizationId, Guid id);
     Task<ApiResult<CourseDetail>> CopyAsync(Guid id);
+    Task<ApiResult<CourseDetail>> ImportDocumentAsync(ImageUpload document);
+    Task<ApiResult<List<CourseVersionSummary>>> VersionsAsync(Guid id);
+    Task<ApiResult<CourseVersionDetail>> VersionAsync(Guid id, int versionNumber);
+    Task<ApiResult<CourseVersionSummary>> CreateVersionAsync(Guid id, string? changeSummary);
+    Task<ApiResult<CourseDetail>> RestoreVersionAsync(Guid id, int versionNumber);
+    Task<ApiResult<List<CourseAnnotationInfo>>> AnnotationsAsync(Guid id, int? page = null);
+    Task<ApiResult<CourseAnnotationInfo>> CreateAnnotationAsync(Guid id, int? pageNumber, string? anchorText, string note, string? color = null);
+    Task<ApiResult<CourseAnnotationInfo>> UpdateAnnotationAsync(Guid id, Guid annotationId, string note, string? color = null);
+    Task<ApiResult<bool>> DeleteAnnotationAsync(Guid id, Guid annotationId);
 }
 
 /// <summary>Images insérées dans un cours (hébergées par le service du site).</summary>
@@ -327,6 +336,21 @@ public class CourseApi(IHttpClientFactory f, SessionState s) : ApiBase(f, s, Api
         PutAsync<CourseSummary>($"/cours/{id}/library", new { organizationIds });
     public Task<ApiResult<bool>> RemoveFromLibraryAsync(Guid organizationId, Guid id) => DeleteAsync<bool>($"/cours/library/{organizationId}/{id}");
     public Task<ApiResult<CourseDetail>> CopyAsync(Guid id) => PostAsync<CourseDetail>($"/cours/{id}/copy");
+    public Task<ApiResult<CourseDetail>> ImportDocumentAsync(ImageUpload document) => UploadAsync<CourseDetail>("/cours/import-document", document);
+    public Task<ApiResult<List<CourseVersionSummary>>> VersionsAsync(Guid id) => GetAsync<List<CourseVersionSummary>>($"/cours/{id}/versions");
+    public Task<ApiResult<CourseVersionDetail>> VersionAsync(Guid id, int versionNumber) => GetAsync<CourseVersionDetail>($"/cours/{id}/versions/{versionNumber}");
+    public Task<ApiResult<CourseVersionSummary>> CreateVersionAsync(Guid id, string? changeSummary) =>
+        PostAsync<CourseVersionSummary>($"/cours/{id}/versions", new { changeSummary });
+    public Task<ApiResult<CourseDetail>> RestoreVersionAsync(Guid id, int versionNumber) =>
+        PostAsync<CourseDetail>($"/cours/{id}/versions/{versionNumber}/restore");
+    public Task<ApiResult<List<CourseAnnotationInfo>>> AnnotationsAsync(Guid id, int? page = null) =>
+        GetAsync<List<CourseAnnotationInfo>>(page is > 0 ? $"/cours/{id}/annotations?page={page.Value}" : $"/cours/{id}/annotations");
+    public Task<ApiResult<CourseAnnotationInfo>> CreateAnnotationAsync(Guid id, int? pageNumber, string? anchorText, string note, string? color = null) =>
+        PostAsync<CourseAnnotationInfo>($"/cours/{id}/annotations", new { pageNumber, anchorText, note, color });
+    public Task<ApiResult<CourseAnnotationInfo>> UpdateAnnotationAsync(Guid id, Guid annotationId, string note, string? color = null) =>
+        PutAsync<CourseAnnotationInfo>($"/cours/{id}/annotations/{annotationId}", new { note, color });
+    public Task<ApiResult<bool>> DeleteAnnotationAsync(Guid id, Guid annotationId) =>
+        DeleteAsync<bool>($"/cours/{id}/annotations/{annotationId}");
 }
 
 public class MediaApi(IHttpClientFactory f, SessionState s) : ApiBase(f, s, ApiClients.Site), IMediaApi
