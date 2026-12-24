@@ -53,6 +53,8 @@ builder.Services.AddHttpClient("user", c => { c.BaseAddress = new Uri(builder.Co
 builder.Services.AddHttpClient("quiz", c => { c.BaseAddress = new Uri(builder.Configuration["Services:Quiz"] ?? "http://localhost:5163"); c.Timeout = platformTimeout; });
 // Site de l'établissement (actualités, événements…) : lu par l'agent de l'administration avec le jeton de la personne
 builder.Services.AddHttpClient("site", c => { c.BaseAddress = new Uri(builder.Configuration["Services:ApiService"] ?? "http://localhost:5455"); c.Timeout = platformTimeout; });
+// Contenu intégral d'articles arXiv (extraction PDF + sommaire) : délai plus long que les appels courts
+builder.Services.AddHttpClient("explorer-site", c => { c.BaseAddress = new Uri(builder.Configuration["Services:ApiService"] ?? "http://localhost:5455"); c.Timeout = TimeSpan.FromSeconds(45); });
 builder.Services.AddScoped<PlatformClients>();
 builder.Services.AddScoped<AiQuota>();
 builder.Services.AddHostedService<TutorImageCleanup>();
@@ -161,6 +163,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 app.MapTutorEndpoints();
+app.MapPaperAssistantEndpoints();
 app.MapAgentEndpoints();
 app.MapInsightEndpoints();
 app.MapSiteAgentEndpoints();

@@ -70,9 +70,9 @@
                 }
 
                 <div class="ga-nav">
-                    @foreach (var item in Items(me.Role).Concat(SpaceItems()).Concat(McpItems(me)))
+                    @foreach (var item in PrimaryItems(me))
                     {
-                        <NavLink href="@item.Href" title="@item.Label" aria-label="@item.Label" Match="@(item.Href == "/app" ? NavLinkMatch.All : NavLinkMatch.Prefix)">
+                        <NavLink href="@item.Href" title="@item.Label" aria-label="@item.Label" Match="@(item.Exact ? NavLinkMatch.All : NavLinkMatch.Prefix)">
                             <Icon Name="@item.Icon" Size="19" /> <span>@item.Label</span>
                             @if (item.Feature is { } feature && !Session.HasFeature(feature))
                             {
@@ -81,44 +81,17 @@
                         </NavLink>
                     }
                 </div>
-                @if (!Items(me.Role).Concat(SpaceItems()).Concat(McpItems(me)).Any())
-                {
-                    <p class="ga-small ga-muted">
-                        @(_workspaces.Count > 1
-                            ? "Choisissez un espace pour afficher les pages accessibles."
-                            : "Aucune page n'est disponible sans rôle dans un espace actif.")
-                    </p>
-                }
-
-                @* Lot P3 : toute personne apprend. Un enseignant ou un parent retrouve ici ce que son menu n'a pas déjà *@
-                @if (LearnItems(me).ToList() is { Count: > 0 } learn)
-                {
-                    <div class="ga-nav-title">Apprendre</div>
-                    <div class="ga-nav">
-                        @foreach (var item in learn)
-                        {
-                            <NavLink href="@item.Href" title="@item.Label" aria-label="@item.Label" Match="NavLinkMatch.Prefix">
-                                <Icon Name="@item.Icon" Size="19" /> <span>@item.Label</span>
-                                @if (item.Feature is { } feature && !Session.HasFeature(feature))
-                                {
-                                    <span class="ga-tag lime">PRO</span>
-                                }
-                            </NavLink>
-                        }
-                    </div>
-                }
-
-                <div class="ga-nav-title">Plateforme</div>
-                <div class="ga-nav">
-                    <NavLink href="/app/espaces" title="Mes espaces" aria-label="Mes espaces"><Icon Name="layers" Size="19" /> <span>Mes espaces</span></NavLink>
-                    <a href="/" title="Site public" aria-label="Site public"><Icon Name="home" Size="19" /> <span>Site public</span></a>
-                    @if (me.CanEditSite)
-                    {
-                        <a href="/admin" title="@(me.IsAdmin ? "Administration" : "Gérer le site")" aria-label="@(me.IsAdmin ? "Administration" : "Gérer le site")"><Icon Name="shield" Size="19" /> <span>@(me.IsAdmin ? "Administration" : "Gérer le site")</span></a>
-                    }
-                </div>
 
                 <div class="ga-sidebar-foot">
+                    <div class="ga-nav ga-nav-compact">
+                        <NavLink href="/app/profil" title="Paramètres et abonnement" aria-label="Paramètres et abonnement"><Icon Name="settings" Size="17" /> <span>Paramètres</span></NavLink>
+                        @if (me.CanEditSite)
+                        {
+                            <a href="/admin" title="@(me.IsAdmin ? "Administration" : "Gérer le site")" aria-label="@(me.IsAdmin ? "Administration" : "Gérer le site")"><Icon Name="shield" Size="17" /> <span>@(me.IsAdmin ? "Administration" : "Gérer le site")</span></a>
+                        }
+                        <a href="/" title="Site public" aria-label="Site public"><Icon Name="home" Size="17" /> <span>Site public</span></a>
+                    </div>
+
                     <button type="button" class="ga-theme-btn" title="@(_darkTheme ? "Passer en mode clair" : "Passer en mode sombre")"
                             aria-label="@(_darkTheme ? "Passer en mode clair" : "Passer en mode sombre")" @onclick="ToggleThemeAsync">
                         <Icon Name="@(_darkTheme ? "sun" : "moon")" Size="17" />
@@ -282,77 +255,31 @@
         catch (JSException) { }
     }
 
-    // Lecture, rédaction et Explorer : le menu se réduit en rail d'icônes fin (style alphaXiv)
+    // Lecture, rédaction, Explorer (article/PDF/assistant) et Chercheurs : le menu se réduit en rail d'icônes fin (style alphaXiv)
     private static readonly System.Text.RegularExpressions.Regex ReaderPath =
-        new(@"/app/(cours/([0-9a-fA-F-]{36}(/modifier)?|nouveau)|explorer)/?($|[?#])", System.Text.RegularExpressions.RegexOptions.Compiled);
+        new(@"/app/(cours/([0-9a-fA-F-]{36}(/modifier)?|nouveau)|explorer(/.*)?|assistant(/.*)?|chercheurs(/.*)?)/?($|[?#])", System.Text.RegularExpressions.RegexOptions.Compiled);
 
-    private record NavItem(string Href, string Label, string Icon, string? Feature = null);
-
-    private static IEnumerable<NavItem> Items(UserRole role) => role switch
-    {
-        UserRole.Teacher =>
-        [
-            new("/app", "Mes classes", "users"),
-            new("/app/evaluations", "Épreuves et devoirs", "file"),
-            new("/app/cours", "Mes cours", "book"),
-            new("/app/explorer", "Explorer arXiv", "search"),
-            new("/app/assistant", "Assistant IA", "spark", "teacher-agent"),
-            new("/app/abonnement", "Abonnement", "card"),
-        ],
-        UserRole.Parent =>
-        [
-            new("/app", "Vue d'ensemble", "grid"),
-            new("/app/explorer", "Explorer arXiv", "search"),
-            new("/app/abonnement", "Abonnement et paiements", "card"),
-        ],
-        _ =>
-        [
-            new("/app", "Plan d'études", "compass"),
-            new("/app/cours", "Mes cours", "book"),
-            new("/app/explorer", "Explorer arXiv", "search"),
-            new("/app/evaluations", "Évaluations", "check"),
-            new("/app/emploi-du-temps", "Emploi du temps", "calendar"),
-            new("/app/tuteur", "Tuteur IA", "spark", "tutor-ai"),
-            new("/app/historique", "Mon historique", "history"),
-            new("/app/abonnement", "Abonnement", "card"),
-        ]
-    };
+    private record NavItem(string Href, string Label, string Icon, bool Exact = false, string? Feature = null);
 
     /// <summary>
-    /// Entrées d'apprentissage pour qui porte la casquette « learner » sans être élève (enseignant, parent) :
-    /// seulement celles que le menu de son rôle n'a pas déjà.
+    /// Barre latérale épurée (style alphaXiv) : uniquement les 5 destinations essentielles.
+    /// Les devoirs, quiz, emploi du temps, historique, bibliothèque, espaces et MCP restent accessibles
+    /// directement depuis le tableau de bord, chaque cours et les paramètres.
     /// </summary>
-    private IEnumerable<NavItem> LearnItems(UserProfile me)
+    private IEnumerable<NavItem> PrimaryItems(UserProfile me)
     {
-        if (me.Role == UserRole.Student || !Session.HasHat(UserHats.Learner)) return [];
-        var present = Items(me.Role).Select(i => i.Href).ToHashSet();
-        NavItem[] learn =
-        [
-            new("/app/cours", "Mes cours", "book"),
-            new("/app/explorer", "Explorer arXiv", "search"),
-            new("/app/tuteur", "Tuteur IA", "spark", "tutor-ai"),
-            // Lot J1 : un parent qui a rejoint une classe y compose aussi (un enseignant les trouve sur sa propre page)
-            new("/app/evaluations", "Évaluations", "check"),
-            new("/app/emploi-du-temps", "Emploi du temps", "calendar"),
-            // Lot J5 : l'historique et le partage, pour toute personne qui apprend
-            new("/app/historique", "Mon historique", "history"),
-        ];
-        return learn.Where(i => !present.Contains(i.Href));
+        yield return new("/app", me.Role == UserRole.Teacher ? "Tableau de bord" : me.Role == UserRole.Parent ? "Vue d'ensemble" : "Tableau de bord", "compass", Exact: true);
+        yield return new("/app/explorer", "Explorer", "search", Exact: true);
+        yield return new("/app/assistant", "Assistant", "spark");
+        if (me.Role != UserRole.Parent || Session.HasHat(UserHats.Learner))
+            yield return new("/app/cours", "Mes cours", "book");
+        yield return new("/app/chercheurs", "Chercheurs", "users");
     }
 
-    // Espaces que la personne gère (responsable, gestionnaire, enseignant indépendant) : lien « Mon établissement »
+    // Espaces gérés (utilisés pour le lien rapide sur le tableau de bord)
     private List<MySpace> _managed = [];
-    // Établissements où la personne enseigne ou qu'elle gère : lien « Bibliothèque » (lot 8)
     private bool _inSchool;
     private Guid? _spacesLoadedFor;
-
-    private IEnumerable<NavItem> SpaceItems()
-    {
-        if (_inSchool) yield return new NavItem("/app/bibliotheque", "Bibliothèque", "book");
-        if (_managed.Count == 0) yield break;
-        var label = _managed.All(s => s.Type == OrganizationType.Independent) ? "Mes élèves et codes" : "Mon établissement";
-        yield return new NavItem("/app/etablissement", label, "building");
-    }
 
     private async Task LoadSpacesAsync()
     {
@@ -372,14 +299,6 @@
         WorkspaceKind.Organization => "Espace organisation",
         _ => "Espace de travail"
     };
-
-    // Extensions MCP (harnais d'agent) : autorisations dans l'espace de travail actif, administration pour un administrateur
-    private IEnumerable<NavItem> McpItems(UserProfile me)
-    {
-        if (Session.ActiveWorkspace is null) yield break;
-        yield return new NavItem("/app/mcp", "Autorisations MCP", "key");
-        if (me.IsAdmin) yield return new NavItem("/app/admin/mcp", "Administration MCP", "key");
-    }
 
     protected override async Task OnInitializedAsync()
     {

@@ -107,7 +107,19 @@ public static class SiteSchema
             ""Features"" jsonb NOT NULL,
             CONSTRAINT ""PK_SubscriptionPlans"" PRIMARY KEY (""Id"")
         )",
-        @"CREATE UNIQUE INDEX IF NOT EXISTS ""IX_SubscriptionPlans_Code"" ON ""SubscriptionPlans"" (""Code"")"
+        @"CREATE UNIQUE INDEX IF NOT EXISTS ""IX_SubscriptionPlans_Code"" ON ""SubscriptionPlans"" (""Code"")",
+
+        @"CREATE TABLE IF NOT EXISTS ""ResearcherFollows"" (
+            ""Id"" uuid NOT NULL,
+            ""UserId"" uuid NOT NULL,
+            ""ResearcherId"" text NOT NULL,
+            ""Name"" text NOT NULL,
+            ""Affiliation"" text,
+            ""AvatarUrl"" text,
+            ""FollowedAt"" timestamp with time zone NOT NULL,
+            CONSTRAINT ""PK_ResearcherFollows"" PRIMARY KEY (""Id"")
+        )",
+        @"CREATE UNIQUE INDEX IF NOT EXISTS ""IX_ResearcherFollows_UserId_ResearcherId"" ON ""ResearcherFollows"" (""UserId"", ""ResearcherId"")"
     };
 
     public static async Task EnsureAsync(ApiServiceContext db, CancellationToken ct = default)

@@ -1,380 +1,371 @@
 @page "/app/explorer"
 @layout AppLayout
 @inherits AppPage
-@inject IHttpClientFactory HttpFactory
+@implements IAsyncDisposable
+@inject ExplorerApi Api
 @inject RecommendationApi RecommendationApi
 @inject ICourseApi Courses
 @inject IJSRuntime JS
 
-<PageTitle>Explorer arXiv — GPOE26</PageTitle>
+<PageTitle>Explorer — GPOE26</PageTitle>
 
-<div class="ax-explore">
-    <form class="ax-searchbar" @onsubmit="SearchAsync" @onsubmit:preventDefault role="search" aria-label="Recherche arXiv">
-        <Icon Name="search" Size="18" />
-        <label for="arxiv-query" class="ga-sr-only">Sujet ou mots-clés</label>
-        <input id="arxiv-query" @bind="_query" @bind:event="oninput" maxlength="200"
-               placeholder="Rechercher un article, un auteur ou un sujet sur arXiv…" />
-        @if (!string.IsNullOrEmpty(_query))
-        {
-            <button type="button" class="ga-icon-btn" style="width:30px; height:30px" aria-label="Effacer la recherche" @onclick="ClearQuery">
-                <Icon Name="x" Size="16" />
-            </button>
-        }
-        <button type="submit" class="ax-search-submit" disabled="@_busy" aria-label="Lancer la recherche">
-            <Icon Name="search" Size="17" />
-        </button>
-    </form>
-
-    <div class="ax-filterbar">
-        <div class="ax-filterbar-left">
-            <div class="ax-pill-tabs" role="tablist" aria-label="Ordre du fil">
-                <button type="button" role="tab" class="ax-pill-tab @(_mode == "recommended" && !_savedOnly ? "on" : "")"
-                        aria-selected="@Aria.State(_mode == "recommended" && !_savedOnly)" disabled="@_busy"
-                        @onclick="@(() => ChangeModeAsync("recommended"))">
-                    <Icon Name="spark" Size="14" /> Pour vous
-                </button>
-                <button type="button" role="tab" class="ax-pill-tab @(_mode == "latest" && !_savedOnly ? "on" : "")"
-                        aria-selected="@Aria.State(_mode == "latest" && !_savedOnly)" disabled="@_busy"
-                        @onclick="@(() => ChangeModeAsync("latest"))">
-                    <Icon Name="clock" Size="14" /> Plus récents
-                </button>
-                <button type="button" role="tab" class="ax-pill-tab @(_savedOnly ? "on" : "")"
-                        aria-selected="@Aria.State(_savedOnly)" disabled="@_busy"
-                        @onclick="() => _savedOnly = true">
-                    <Icon Name="bookmark" Size="14" /> Enregistrés@(_savedPapers.Count > 0 ? $" ({_savedPapers.Count})" : "")
-                </button>
-            </div>
-
-            <button type="button" class="ax-act-btn @(_privacyOpen ? "on" : "")"
-                    aria-expanded="@Aria.State(_privacyOpen)" @onclick="() => _privacyOpen = !_privacyOpen">
-                <Icon Name="sliders" Size="14" /> Confidentialité
-            </button>
-        </div>
-
-        <a class="ga-btn secondary small" href="/app/cours/nouveau">
-            <Icon Name="plus" Size="15" /> Importer un cours
-        </a>
-    </div>
-
-    @if (_privacyOpen)
-    {
-        <section class="ax-privacy-panel" aria-labelledby="explorer-privacy">
-            <div class="ga-row between">
-                <h2 id="explorer-privacy" class="ga-h3">Personnalisation et confidentialité</h2>
-                <button type="button" class="ga-icon-btn" style="width:30px; height:30px" aria-label="Fermer les préférences" @onclick="() => _privacyOpen = false">
+<div class="ax-explore-grid">
+    <div class="ax-explore-main" @ref="_feedRoot">
+        <form class="ax-searchbar" @onsubmit="SearchAsync" @onsubmit:preventDefault role="search" aria-label="Recherche arXiv">
+            <label for="arxiv-query" class="ga-sr-only">Sujet ou mots-clés</label>
+            <input id="arxiv-query" @bind="_query" @bind:event="oninput" maxlength="200"
+                   placeholder="Rechercher un article, un auteur ou un sujet sur arXiv…" />
+            @if (!string.IsNullOrEmpty(_query))
+            {
+                <button type="button" class="ga-icon-btn" style="width:30px; height:30px" aria-label="Effacer la recherche" @onclick="ClearQuery">
                     <Icon Name="x" Size="16" />
                 </button>
-            </div>
-            <p class="ga-small ga-muted" style="margin:0">
-                Le niveau, l'objectif, les matières, les types de documents et les centres d'intérêt de votre profil servent au classement.
-                Le texte de vos conversations avec le tuteur n'est jamais lu ni transmis au moteur de recommandation.
-            </p>
-            <label class="ga-check">
-                <input type="checkbox" @bind="_useHistory" disabled="@(!CanUseRecommendationHistory)" />
-                <span class="ga-small">Utiliser mes actions arXiv enregistrées pour personnaliser ce fil.</span>
-            </label>
-            <div class="ga-row between">
-                <span class="ga-small ga-muted">
-                    @(CanUseRecommendationHistory
-                        ? (_useHistory ? "Actions enregistrées actives pour ce fil." : "Actions enregistrées exclues de ce fil.")
-                        : "L'enregistrement des actions est désactivé dans votre profil.")
-                </span>
-                <div class="ga-actions">
-                    <a class="ga-btn ghost small" href="/app/profil">Préférences profil</a>
-                    <button type="button" class="ga-btn ghost small" disabled="@(!CanUseRecommendationHistory || _clearingHistory)" @onclick="ClearHistoryAsync">
-                        @(_clearingHistory ? "Effacement…" : "Effacer mes actions")
+            }
+            <button type="submit" class="ax-search-submit" disabled="@_busy" aria-label="Lancer la recherche">
+                <Icon Name="search" Size="17" />
+            </button>
+        </form>
+
+        <div class="ax-filterbar">
+            <div class="ax-filterbar-left">
+                <button type="button" class="ax-icon-filter @(_privacyOpen ? "on" : "")"
+                        title="Personnalisation et confidentialité" aria-label="Confidentialité"
+                        aria-expanded="@Aria.State(_privacyOpen)" @onclick="() => _privacyOpen = !_privacyOpen">
+                    <Icon Name="sliders" Size="15" />
+                </button>
+
+                <div class="ax-pill-tabs" role="tablist" aria-label="Ordre du fil">
+                    <button type="button" role="tab" class="ax-pill-tab @(_mode == "recommended" && !_savedOnly ? "on" : "")"
+                            aria-selected="@Aria.State(_mode == "recommended" && !_savedOnly)" disabled="@_busy"
+                            @onclick="@(() => ChangeModeAsync("recommended"))">
+                        Pour vous
+                    </button>
+                    <button type="button" role="tab" class="ax-pill-tab @(_mode == "trending" && !_savedOnly ? "on" : "")"
+                            aria-selected="@Aria.State(_mode == "trending" && !_savedOnly)" disabled="@_busy"
+                            @onclick="@(() => ChangeModeAsync("trending"))">
+                        Tendances
+                    </button>
+                    <button type="button" role="tab" class="ax-pill-tab @(_mode == "latest" && !_savedOnly ? "on" : "")"
+                            aria-selected="@Aria.State(_mode == "latest" && !_savedOnly)" disabled="@_busy"
+                            @onclick="@(() => ChangeModeAsync("latest"))">
+                        Plus récents
+                    </button>
+                    <button type="button" role="tab" class="ax-pill-tab @(_savedOnly ? "on" : "")"
+                            aria-selected="@Aria.State(_savedOnly)" disabled="@_busy"
+                            @onclick="() => _savedOnly = true">
+                        Enregistrés@(_savedPapers.Count > 0 ? $" ({_savedPapers.Count})" : "")
                     </button>
                 </div>
             </div>
-        </section>
-    }
 
-    <Alert Message="@_error" />
-    @if (_interactionMessage is not null)
-    {
-        <Alert Message="@_interactionMessage" Kind="@(_interactionFailed ? "error" : "success")" />
-    }
+            <a class="ax-act-btn" href="/app/cours/nouveau">
+                <Icon Name="plus" Size="14" /> Publier / Importer
+            </a>
+        </div>
 
-    @if (_busy)
-    {
-        <Loading Text="Recherche dans le catalogue arXiv…" />
-    }
-    else if (DisplayedPapers.Count == 0 && _result is null && !_savedOnly)
-    {
-        <section class="ga-card" aria-label="Découvrir des sujets">
-            <span class="ax-section-kicker">Explorer la recherche scientifique</span>
-            <h1 class="ga-h2" style="font-family:var(--ga-display); font-size:26px">De l'article scientifique à votre cours personnel</h1>
-            <p class="ga-muted" style="margin:0">
-                Recherchez des publications réelles d'arXiv, lisez leur résumé ou le PDF directement ici, puis importez-les en un clic dans vos cours pour les étudier avec le tuteur IA.
-            </p>
-            <div class="ax-topic-strip">
-                @foreach (var topic in SuggestedTopics)
-                {
-                    <button type="button" class="ga-chip" @onclick="() => SearchTopicAsync(topic)">@topic</button>
-                }
-            </div>
-        </section>
-    }
-    else
-    {
-        @if (!_savedOnly && _result?.Notice is { Length: > 0 } notice)
+        @if (_privacyOpen)
         {
-            <div class="ax-info-notice" role="status"><Icon Name="spark" Size="15" /><span>@notice</span></div>
+            <section class="ax-privacy-panel" aria-labelledby="explorer-privacy">
+                <div class="ga-row between">
+                    <h2 id="explorer-privacy" class="ga-h3">Personnalisation et confidentialité</h2>
+                    <button type="button" class="ga-icon-btn" style="width:30px; height:30px" aria-label="Fermer" @onclick="() => _privacyOpen = false">
+                        <Icon Name="x" Size="16" />
+                    </button>
+                </div>
+                <p class="ga-small ga-muted" style="margin:0">
+                    Le niveau, l'objectif, les matières et les centres d'intérêt de votre profil servent au classement.
+                    Le texte de vos discussions avec l'assistant n'est jamais transmis au moteur de recommandation.
+                </p>
+                <label class="ga-check">
+                    <input type="checkbox" @bind="_useHistory" disabled="@(!CanUseRecommendationHistory)" />
+                    <span class="ga-small">Utiliser mes actions arXiv enregistrées pour personnaliser ce fil.</span>
+                </label>
+                <div class="ga-row between">
+                    <span class="ga-small ga-muted">
+                        @(CanUseRecommendationHistory
+                            ? (_useHistory ? "Actions enregistrées actives." : "Actions enregistrées exclues.")
+                            : "Enregistrement désactivé dans votre profil.")
+                    </span>
+                    <div class="ga-actions">
+                        <a class="ga-btn ghost small" href="/app/profil">Préférences</a>
+                        <button type="button" class="ga-btn ghost small" disabled="@(!CanUseRecommendationHistory || _clearingHistory)" @onclick="ClearHistoryAsync">
+                            @(_clearingHistory ? "Effacement…" : "Effacer")
+                        </button>
+                    </div>
+                </div>
+            </section>
         }
 
-        @if (DisplayedPapers.Count == 0)
+        <Alert Message="@_error" />
+        @if (_interactionMessage is not null)
         {
-            <div class="ga-empty">
-                <strong>@(_savedOnly ? "Aucun article enregistré pour cette session." : "Aucun article arXiv trouvé pour cette recherche.")</strong>
-                <span>@(_savedOnly ? "Cliquez sur le marque-page d'un article pour le retrouver ici." : "Essayez d'autres mots-clés ou choisissez un thème suggéré.")</span>
-            </div>
+            <Alert Message="@_interactionMessage" Kind="@(_interactionFailed ? "error" : "success")" />
+        }
+
+        @if (_busy)
+        {
+            <Loading Text="Recherche dans le catalogue arXiv…" />
+        }
+        else if (DisplayedPapers.Count == 0 && _result is null && !_savedOnly)
+        {
+            <section class="ga-card" aria-label="Découvrir des sujets">
+                <span class="ax-section-kicker">Explorer la recherche scientifique</span>
+                <h1 class="ga-h2" style="font-family:var(--ga-display); font-size:26px">Articles arXiv, aperçus IA et lecture assistée</h1>
+                <p class="ga-muted" style="margin:0">
+                    Explorez des publications réelles d'arXiv, lisez leur aperçu IA détaillé et le PDF complet avec sommaire et assistant sur le texte intégral, ou découvrez le profil des chercheurs.
+                </p>
+                <div class="ax-topic-strip">
+                    @foreach (var topic in SuggestedTopics)
+                    {
+                        <button type="button" class="ga-chip" @onclick="() => SearchTopicAsync(topic)">@topic</button>
+                    }
+                </div>
+            </section>
         }
         else
         {
-            <section class="ax-feed" aria-label="Publications trouvées">
-                @foreach (var paper in DisplayedPapers)
-                {
-                    var isSaved = _saved.Contains(paper.Id);
-                    var reason = _result?.Reasons.TryGetValue(paper.Id, out var r) == true ? r : "Publication du catalogue arXiv.";
-                    <article class="ax-paper-card">
-                        <div class="ax-paper-kicker">
-                            <span class="ga-tag grey">arXiv:@paper.Id</span>
-                            <span>@RelativeDate(paper.PublishedAt)</span>
-                            <span>·</span>
-                            <span>@reason</span>
-                        </div>
-
-                        <button type="button" class="ax-paper-title" @onclick="() => OpenDetailAsync(paper, pdfTab: false)">
-                            @paper.Title
-                        </button>
-
-                        @if (paper.Authors.Count > 0)
-                        {
-                            <div class="ax-author-row">
-                                @foreach (var author in paper.Authors.Take(4))
-                                {
-                                    <span class="ax-author-chip">
-                                        <span class="ax-author-dot" aria-hidden="true">@Labels.Initial(author)</span>
-                                        <span>@author</span>
-                                    </span>
-                                }
-                                @if (paper.Authors.Count > 4)
-                                {
-                                    <span class="ga-small ga-muted">+@(paper.Authors.Count - 4) autres</span>
-                                }
-                            </div>
-                        }
-
-                        <p class="ax-paper-abstract">@paper.Abstract</p>
-
-                        <div class="ax-paper-preview @(paper.ThumbnailUrl is { Length: > 0 } ? "has-figure" : "")" role="button" tabindex="0"
-                             @onclick="() => OpenDetailAsync(paper, pdfTab: true)"
-                             @onkeydown="@(e => OnPreviewKeyAsync(e, paper))">
-                            @if (paper.ThumbnailUrl is { Length: > 0 } thumb)
-                            {
-                                <div class="ax-paper-figure-frame">
-                                    <img src="@thumb" alt="Figure principale de l'article : @paper.Title" loading="lazy" referrerpolicy="no-referrer" />
-                                    <span class="ax-figure-pill">
-                                        <Icon Name="file" Size="13" /> Lire le PDF
-                                    </span>
-                                </div>
-                            }
-                            else
-                            {
-                                <div class="ax-paper-preview-sheet">
-                                    <div>
-                                        <div class="ax-paper-preview-head">@paper.Title</div>
-                                        <div class="ax-paper-preview-meta">
-                                            @string.Join(", ", paper.Authors.Take(3))@(paper.Authors.Count > 3 ? " et al." : "") · PDF arXiv
-                                        </div>
-                                    </div>
-                                    <span class="ga-btn secondary small">
-                                        <Icon Name="file" Size="14" /> Lire le PDF
-                                    </span>
-                                </div>
-                            }
-                        </div>
-
-                        <div class="ax-card-footer">
-                            <div class="ax-icon-actions">
-                                <button type="button" class="ax-act-btn" title="Article pertinent"
-                                        @onclick="@(() => RecordInteractionAsync(paper.Id, RecommendationAction.Feedback, RecommendationFeedback.Relevant))">
-                                    <Icon Name="thumb-up" Size="14" /> Pertinent
-                                </button>
-                                <button type="button" class="ax-act-btn @(isSaved ? "on" : "")"
-                                        aria-pressed="@Aria.State(isSaved)" @onclick="() => ToggleSavedAsync(paper)">
-                                    <Icon Name="@(isSaved ? "bookmark-fill" : "bookmark")" Size="14" /> @(isSaved ? "Enregistré" : "Enregistrer")
-                                </button>
-                                <button type="button" class="ax-act-btn" title="Moins d'articles comme celui-ci"
-                                        @onclick="@(() => RecordInteractionAsync(paper.Id, RecommendationAction.Feedback, RecommendationFeedback.LessLikeThis))">
-                                    <Icon Name="thumb-down" Size="14" />
-                                </button>
-                            </div>
-
-                            <div class="ax-icon-actions">
-                                <button type="button" class="ga-btn small" disabled="@(_importingId == paper.Id)"
-                                        @onclick="() => ImportToCourseAsync(paper)">
-                                    <Icon Name="plus" Size="14" /> @(_importingId == paper.Id ? "Import…" : "Importer en cours")
-                                </button>
-                                <a class="ax-act-btn" href="@paper.Url" target="_blank" rel="noopener noreferrer"
-                                   @onclick="@(() => RecordInteractionAsync(paper.Id, RecommendationAction.Viewed))">
-                                    <Icon Name="external" Size="14" /> arXiv
-                                </a>
-                            </div>
-                        </div>
-                    </article>
-                }
-            </section>
-        }
-    }
-</div>
-
-@if (_detail is { } selected)
-{
-    <div class="ax-detail-overlay" @onclick="CloseDetail">
-        <aside class="ax-detail-sheet" role="dialog" aria-modal="true" aria-label="@selected.Title" @onclick:stopPropagation="true">
-            <header class="ax-detail-head">
-                <div class="ax-pill-tabs" role="tablist" aria-label="Vue de l'article">
-                    <button type="button" role="tab" class="ax-pill-tab @(!_detailPdf ? "on" : "")"
-                            aria-selected="@Aria.State(!_detailPdf)" @onclick="() => _detailPdf = false">
-                        Résumé
-                    </button>
-                    <button type="button" role="tab" class="ax-pill-tab @(_detailPdf ? "on" : "")"
-                            aria-selected="@Aria.State(_detailPdf)" @onclick="OpenPdfTabAsync">
-                        Document PDF
-                    </button>
-                </div>
-
-                <div class="ga-actions">
-                    @if (_detailPdf)
-                    {
-                        <button type="button" class="ax-act-btn @(_pdfDark ? "on" : "")"
-                                aria-pressed="@Aria.State(_pdfDark)" @onclick="() => _pdfDark = !_pdfDark">
-                            <Icon Name="@(_pdfDark ? "sun" : "moon")" Size="14" /> Lecture sombre
-                        </button>
-                    }
-                    <button type="button" class="ga-btn small" disabled="@(_importingId == selected.Id)"
-                            @onclick="() => ImportToCourseAsync(selected)">
-                        <Icon Name="plus" Size="14" /> @(_importingId == selected.Id ? "Import…" : "Importer en cours")
-                    </button>
-                    <button type="button" class="ga-icon-btn" aria-label="Fermer l'aperçu" @onclick="CloseDetail">
-                        <Icon Name="x" Size="20" />
-                    </button>
-                </div>
-            </header>
-
-            @if (_detailPdf)
+            @if (!_savedOnly && _result?.Notice is { Length: > 0 } notice)
             {
-                <div class="ax-detail-body pdf-mode">
-                    <div class="ax-pdf-toolbar">
-                        <span class="ga-small ga-muted">arXiv:@selected.Id</span>
-                        <a class="ax-act-btn" href="@PdfUrl(selected)" target="_blank" rel="noopener noreferrer">
-                            <Icon Name="external" Size="14" /> Ouvrir le PDF dans un onglet
-                        </a>
-                    </div>
-                    <iframe class="ax-pdf-frame @(_pdfDark ? "dark-invert" : "")"
-                            src="@PdfUrl(selected)" title="@selected.Title"></iframe>
+                <div class="ax-info-notice" role="status"><Icon Name="spark" Size="15" /><span>@notice</span></div>
+            }
+
+            @if (DisplayedPapers.Count == 0)
+            {
+                <div class="ga-empty">
+                    <strong>@(_savedOnly ? "Aucun article enregistré pour cette session." : "Aucun article arXiv trouvé pour cette recherche.")</strong>
+                    <span>@(_savedOnly ? "Cliquez sur le marque-page d'un article pour le retrouver ici." : "Essayez d'autres mots-clés ou choisissez un thème suggéré.")</span>
                 </div>
             }
             else
             {
-                <div class="ax-detail-body">
-                    <span class="ga-small ga-muted">Publié le @selected.PublishedAt.ToLocalTime().ToString("d") · arXiv:@selected.Id</span>
-                    <h1 style="font-family:var(--ga-display); font-size:clamp(24px, 3.4vw, 32px); line-height:1.18; margin:0">@selected.Title</h1>
-
-                    @if (selected.Authors.Count > 0)
+                <section class="ax-feed" aria-label="Publications trouvées">
+                    @foreach (var paper in DisplayedPapers)
                     {
-                        <div class="ax-author-row">
-                            @foreach (var author in selected.Authors)
+                        var isSaved = _saved.Contains(paper.Id);
+                        var isLiked = _liked.Contains(paper.Id);
+                        var followedAuthor = paper.Authors.FirstOrDefault(a => _followedAuthorNames.Contains(a));
+                        <article class="ax-paper-card">
+                            @if (followedAuthor is not null)
                             {
-                                <span class="ax-author-chip">
-                                    <span class="ax-author-dot" aria-hidden="true">@Labels.Initial(author)</span>
-                                    <span>@author</span>
-                                </span>
+                                <div class="ax-followed-banner">
+                                    <Icon Name="user" Size="13" />
+                                    <span>Par <a href="@ResearcherHref(followedAuthor)"><strong>@followedAuthor</strong></a>, un chercheur que vous suivez</span>
+                                </div>
                             }
-                        </div>
+
+                            <a class="ax-paper-title" href="/app/explorer/abs/@Uri.EscapeDataString(paper.Id)">
+                                @paper.Title
+                            </a>
+
+                            @if (paper.Authors.Count > 0)
+                            {
+                                <div class="ax-author-row">
+                                    @foreach (var author in paper.Authors.Take(4))
+                                    {
+                                        <a class="ax-author-chip clickable" href="@ResearcherHref(author)" title="Voir le profil chercheur de @author">
+                                            <span class="ax-author-dot" aria-hidden="true">@Labels.Initial(author)</span>
+                                            <span>@author</span>
+                                        </a>
+                                    }
+                                    @if (paper.Authors.Count > 4)
+                                    {
+                                        <span class="ga-small ga-muted">+@(paper.Authors.Count - 4)</span>
+                                    }
+                                </div>
+                            }
+
+                            <div class="ax-paper-abstract">@((MarkupString)MarkdownRenderer.Render(TrimAbstract(paper.Abstract)).Html)</div>
+
+                            <a class="ax-paper-preview @(paper.ThumbnailUrl is { Length: > 0 } ? "has-figure" : "")"
+                               href="/app/explorer/pdf/@Uri.EscapeDataString(paper.Id)">
+                                @if (paper.ThumbnailUrl is { Length: > 0 } thumb)
+                                {
+                                    <div class="ax-paper-figure-frame">
+                                        <img src="@thumb" alt="Figure principale de l'article : @paper.Title" loading="lazy" referrerpolicy="no-referrer" />
+                                        <span class="ax-figure-pill">
+                                            <Icon Name="file" Size="13" /> Lire le PDF &amp; Assistant
+                                        </span>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="ax-paper-preview-sheet">
+                                        <div>
+                                            <div class="ax-paper-preview-head">@paper.Title</div>
+                                            <div class="ax-paper-preview-meta">
+                                                arXiv:@paper.Id · @string.Join(", ", paper.Authors.Take(3))@(paper.Authors.Count > 3 ? " et al." : "")
+                                            </div>
+                                        </div>
+                                        <span class="ga-btn secondary small">
+                                            <Icon Name="file" Size="14" /> Ouvrir le PDF
+                                        </span>
+                                    </div>
+                                }
+                            </a>
+
+                            <div class="ax-card-footer">
+                                <div class="ax-icon-actions">
+                                    <button type="button" class="ax-act-btn @(isLiked ? "on" : "")" title="Article pertinent"
+                                            @onclick="() => LikePaperAsync(paper)">
+                                        <Icon Name="thumb-up" Size="14" /> @(isLiked ? "Aimé" : "Pertinent")
+                                    </button>
+                                    <button type="button" class="ax-act-btn @(isSaved ? "on" : "")"
+                                            aria-pressed="@Aria.State(isSaved)" @onclick="() => ToggleSavedAsync(paper)">
+                                        <Icon Name="@(isSaved ? "bookmark-fill" : "bookmark")" Size="14" /> @(isSaved ? "Enregistré" : "Enregistrer")
+                                    </button>
+                                    <button type="button" class="ax-act-btn" title="Copier le lien de l'article"
+                                            @onclick="() => SharePaperAsync(paper)">
+                                        <Icon Name="share" Size="14" />
+                                    </button>
+                                    <span class="ax-card-date">@RelativeDate(paper.PublishedAt)</span>
+                                </div>
+
+                                <div class="ax-icon-actions">
+                                    <a class="ax-act-btn" href="/app/explorer/pdf/@Uri.EscapeDataString(paper.Id)">
+                                        <Icon Name="spark" Size="14" /> Assistant
+                                    </a>
+                                    <button type="button" class="ax-act-btn" disabled="@(_importingId == paper.Id)"
+                                            @onclick="() => ImportToCourseAsync(paper)">
+                                        <Icon Name="plus" Size="14" /> @(_importingId == paper.Id ? "Import…" : "Cours")
+                                    </button>
+                                </div>
+                            </div>
+                        </article>
                     }
+                </section>
+            }
+        }
+    </div>
 
-                    <div class="ga-stack" style="gap:6px">
-                        <span class="ax-section-kicker">Résumé</span>
-                        <p style="margin:0; font-family:var(--ga-reading); font-size:17px; line-height:1.72">@selected.Abstract</p>
-                    </div>
+    <aside class="ax-right-rail" aria-label="Chercheurs et raccourcis">
+        <section class="ax-rail-card" aria-labelledby="h-researchers">
+            <div class="ax-rail-card-head">
+                <h2 id="h-researchers">Chercheurs à suivre</h2>
+                <a href="/app/chercheurs" class="ax-rail-link">Voir tout</a>
+            </div>
 
-                    <button type="button" class="ga-btn big block" @onclick="OpenPdfTabAsync">
-                        <Icon Name="file" Size="18" /> Lire le document PDF
-                    </button>
-
-                    <div class="ga-row">
-                        <button type="button" class="ax-act-btn" @onclick="@(() => RecordInteractionAsync(selected.Id, RecommendationAction.Feedback, RecommendationFeedback.Relevant))">
-                            <Icon Name="thumb-up" Size="15" /> Pertinent
-                        </button>
-                        <button type="button" class="ax-act-btn @(_saved.Contains(selected.Id) ? "on" : "")"
-                                aria-pressed="@Aria.State(_saved.Contains(selected.Id))" @onclick="() => ToggleSavedAsync(selected)">
-                            <Icon Name="@(_saved.Contains(selected.Id) ? "bookmark-fill" : "bookmark")" Size="15" /> @(_saved.Contains(selected.Id) ? "Enregistré" : "Enregistrer")
-                        </button>
-                        <a class="ax-act-btn" href="@selected.Url" target="_blank" rel="noopener noreferrer">
-                            <Icon Name="external" Size="15" /> Voir sur arXiv
-                        </a>
-                    </div>
-
-                    @if (selected.ThumbnailUrl is { Length: > 0 } detailThumb)
+            @if (_suggestedResearchers.Count == 0)
+            {
+                <p class="ga-small ga-muted" style="margin:0">Chargement des profils…</p>
+            }
+            else
+            {
+                <div class="ax-researcher-mini-list">
+                    @foreach (var r in _suggestedResearchers.Take(5))
                     {
-                        <figure class="ax-detail-figure">
-                            <img src="@detailThumb" alt="Figure extraite de l'article @selected.Title" referrerpolicy="no-referrer" />
-                            <figcaption class="ga-small ga-muted">Figure extraite de la publication officielle arXiv:@selected.Id.</figcaption>
-                        </figure>
-                    }
-
-                    <div class="ax-ai-overview">
-                        <span class="ax-section-kicker">Étudier cet article dans GPOE26</span>
-                        <p style="margin:0; color:var(--ga-muted)">
-                            Importez cet article dans « Mes cours » pour obtenir sa structure lisible, poser vos questions au tuteur IA avec citations sourcées et générer 5 exercices d'entraînement.
-                        </p>
-                        <div>
-                            <button type="button" class="ga-btn secondary small" disabled="@(_importingId == selected.Id)"
-                                    @onclick="() => ImportToCourseAsync(selected)">
-                                <Icon Name="spark" Size="15" /> @(_importingId == selected.Id ? "Import en cours…" : "Créer un cours privé à partir de cet article")
+                        var following = _followedIds.Contains(r.Id);
+                        <div class="ax-researcher-mini">
+                            <a class="ax-researcher-mini-info" href="/app/chercheurs/@Uri.EscapeDataString(r.Id)">
+                                <span class="ax-researcher-avatar" aria-hidden="true">@Labels.Initial(r.Name)</span>
+                                <span class="ax-researcher-meta">
+                                    <strong>
+                                        @r.Name
+                                        @if (r.Verified)
+                                        {
+                                            <span class="ax-verified" title="Profil vérifié"><Icon Name="verified" Size="13" /></span>
+                                        }
+                                    </strong>
+                                    <small>@(r.Affiliation ?? "Chercheur")</small>
+                                </span>
+                            </a>
+                            <button type="button" class="ax-follow-pill @(following ? "on" : "")"
+                                    disabled="@(_togglingResearcherId == r.Id)"
+                                    @onclick="() => ToggleFollowAsync(r)">
+                                @(following ? "Suivi" : "+ Suivre")
                             </button>
                         </div>
-                    </div>
+                    }
                 </div>
             }
-        </aside>
-    </div>
-}
+        </section>
+
+        <section class="ax-rail-card ax-rail-promo" aria-labelledby="h-assistant-promo">
+            <div class="ax-rail-promo-head">
+                <span class="ax-starter-ico" aria-hidden="true"><Icon Name="bot" Size="16" /></span>
+                <strong id="h-assistant-promo">Assistant de recherche</strong>
+            </div>
+            <p class="ga-small ga-muted" style="margin:0">
+                Analysez le texte intégral des articles, comparez plusieurs publications avec <code>@@</code> et créez des checklists de reproduction.
+            </p>
+            <div class="ax-rail-promo-links">
+                <a href="/app/assistant" class="ax-rail-link">Ouvrir l'Assistant</a>
+                <a href="/app/chercheurs" class="ga-small ga-muted">Annuaire chercheurs</a>
+            </div>
+        </section>
+    </aside>
+</div>
 
 @code {
     private static readonly string[] SuggestedTopics =
     [
         "vision language models",
-        "quantum physics",
         "reinforcement learning",
+        "quantum physics",
         "graph neural networks",
         "applied mathematics",
         "computational biology"
     ];
 
-    private ExplorerApi? _api;
-    private string _query = "";
+    private string _query = "vision language models";
     private string _mode = "recommended";
-    private bool _savedOnly, _privacyOpen, _busy, _useHistory, _clearingHistory, _interactionFailed;
-    private string? _interactionMessage, _error, _importingId;
+    private bool _savedOnly, _privacyOpen, _busy, _useHistory, _clearingHistory, _interactionFailed, _needsMath;
+    private string? _interactionMessage, _error, _importingId, _togglingResearcherId;
     private ExplorerSearchResult? _result;
-    private ExplorerPaper? _detail;
-    private bool _detailPdf, _pdfDark, _pdfDarkSynced;
-    private IJSObjectReference? _jsModule;
+    private List<ResearcherSummary> _suggestedResearchers = [];
     private readonly HashSet<string> _saved = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _liked = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, ExplorerPaper> _savedPapers = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _followedIds = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _followedAuthorNames = new(StringComparer.OrdinalIgnoreCase);
+    private ElementReference _feedRoot;
+    private IJSObjectReference? _js;
 
     private bool CanUseRecommendationHistory => Session.Profile?.RecommendationHistoryEnabled == true;
     private IReadOnlyList<ExplorerPaper> DisplayedPapers =>
         _savedOnly ? _savedPapers.Values.ToList() : (_result?.Papers ?? []);
 
-    protected override Task LoadAsync()
+    protected override async Task LoadAsync()
     {
-        _api = new ExplorerApi(HttpFactory, Session);
         _useHistory = CanUseRecommendationHistory;
-        return Task.CompletedTask;
+        var profileSubjects = Session.Profile?.FocusSubjects;
+        if (profileSubjects is { Count: > 0 })
+            _query = profileSubjects[0];
+
+        var researchersTask = LoadResearchersAsync();
+        var searchTask = SearchAsync();
+        await Task.WhenAll(researchersTask, searchTask);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_needsMath) return;
+        _needsMath = false;
+        try
+        {
+            _js ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/GPOE26.UI/gpoe-app.js");
+            await _js.InvokeVoidAsync("renderMath", _feedRoot);
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+    }
+
+    private async Task LoadResearchersAsync()
+    {
+        var suggested = await Api.GetSuggestedResearchersAsync();
+        if (suggested.Ok && suggested.Value is not null)
+            _suggestedResearchers = suggested.Value;
+
+        var following = await Api.GetFollowingResearchersAsync();
+        if (following.Ok && following.Value is not null)
+        {
+            _followedIds.Clear();
+            _followedAuthorNames.Clear();
+            foreach (var f in following.Value)
+            {
+                _followedIds.Add(f.Id);
+                _followedAuthorNames.Add(f.Name);
+            }
+        }
     }
 
     private void ClearQuery()
@@ -400,7 +391,6 @@
 
     private async Task SearchAsync()
     {
-        if (_api is null) return;
         if (string.IsNullOrWhiteSpace(_query))
         {
             _error = "Saisissez un sujet ou des mots-clés.";
@@ -422,7 +412,7 @@
                 profile?.FocusSubjects ?? [],
                 _useHistory && CanUseRecommendationHistory,
                 []);
-            var response = await _api.SearchAsync(request);
+            var response = await Api.SearchAsync(request);
             if (!response.Ok || response.Value is null)
             {
                 _error = response.Error ?? "La recherche arXiv est momentanément indisponible.";
@@ -431,6 +421,7 @@
             }
 
             _result = response.Value;
+            _needsMath = true;
         }
         finally
         {
@@ -438,51 +429,53 @@
         }
     }
 
-    private async Task SyncPdfThemeIfNeededAsync()
+    private async Task ToggleFollowAsync(ResearcherSummary r)
     {
-        if (_pdfDarkSynced) return;
-        _pdfDarkSynced = true;
+        _togglingResearcherId = r.Id;
         try
         {
-            _jsModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/GPOE26.UI/gpoe-app.js");
-            _pdfDark = await _jsModule.InvokeAsync<string>("getTheme") == "dark";
+            if (_followedIds.Contains(r.Id))
+            {
+                var res = await Api.UnfollowResearcherAsync(r.Id);
+                if (res.Ok)
+                {
+                    _followedIds.Remove(r.Id);
+                    _followedAuthorNames.Remove(r.Name);
+                }
+            }
+            else
+            {
+                var res = await Api.FollowResearcherAsync(r.Id, r.Name, r.Affiliation, r.AvatarUrl);
+                if (res.Ok)
+                {
+                    _followedIds.Add(r.Id);
+                    _followedAuthorNames.Add(r.Name);
+                }
+            }
         }
-        catch (JSDisconnectedException) { }
-        catch (JSException) { }
-    }
-
-    private async Task OpenDetailAsync(ExplorerPaper paper, bool pdfTab)
-    {
-        _detail = paper;
-        _detailPdf = pdfTab;
-        if (pdfTab) await SyncPdfThemeIfNeededAsync();
-        _ = RecordInteractionAsync(paper.Id, RecommendationAction.Viewed);
-    }
-
-    private async Task OpenPdfTabAsync()
-    {
-        await SyncPdfThemeIfNeededAsync();
-        _detailPdf = true;
-    }
-
-    private void CloseDetail() => _detail = null;
-
-    private Task OnPreviewKeyAsync(KeyboardEventArgs e, ExplorerPaper paper) =>
-        e.Key is "Enter" or " " ? OpenDetailAsync(paper, pdfTab: true) : Task.CompletedTask;
-
-    private static string PdfUrl(ExplorerPaper paper) => $"https://arxiv.org/pdf/{Uri.EscapeDataString(paper.Id)}";
-
-    private static string RelativeDate(DateTimeOffset published)
-    {
-        var days = Math.Max(0, (int)(DateTimeOffset.UtcNow - published).TotalDays);
-        return days switch
+        finally
         {
-            0 => "Aujourd'hui",
-            1 => "Hier",
-            < 30 => $"Il y a {days} jours",
-            < 365 => $"Il y a {days / 30} mois",
-            _ => published.ToLocalTime().ToString("d")
-        };
+            _togglingResearcherId = null;
+        }
+    }
+
+    private async Task LikePaperAsync(ExplorerPaper paper)
+    {
+        _liked.Add(paper.Id);
+        await RecordInteractionAsync(paper.Id, RecommendationAction.Feedback, RecommendationFeedback.Relevant);
+    }
+
+    private async Task SharePaperAsync(ExplorerPaper paper)
+    {
+        try
+        {
+            _js ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/GPOE26.UI/gpoe-app.js");
+            var url = $"{Nav.BaseUri.TrimEnd('/')}/app/explorer/abs/{Uri.EscapeDataString(paper.Id)}";
+            await _js.InvokeAsync<bool>("copyText", url);
+            _interactionFailed = false;
+            _interactionMessage = "Lien de l'article copié dans le presse-papiers.";
+        }
+        catch { }
     }
 
     private async Task ImportToCourseAsync(ExplorerPaper paper)
@@ -514,23 +507,12 @@
         }
     }
 
-    private async Task RecordInteractionAsync(
-        string itemId,
-        RecommendationAction action,
-        RecommendationFeedback? feedback = null)
+    private async Task RecordInteractionAsync(string itemId, RecommendationAction action, RecommendationFeedback? feedback = null)
     {
         if (!CanUseRecommendationHistory) return;
-
-        var result = await RecommendationApi.RecordInteractionAsync(new(
-            RecommendationCatalog.Arxiv,
-            itemId,
-            action,
-            feedback,
-            UseHistory: true));
+        var result = await RecommendationApi.RecordInteractionAsync(new(RecommendationCatalog.Arxiv, itemId, action, feedback, UseHistory: true));
         _interactionFailed = !result.Ok;
-        _interactionMessage = result.Ok
-            ? "Action enregistrée pour vos recommandations."
-            : result.Error ?? "Impossible d'enregistrer cette action.";
+        _interactionMessage = result.Ok ? "Préférence enregistrée." : result.Error;
     }
 
     private async Task ClearHistoryAsync()
@@ -540,8 +522,31 @@
         var result = await RecommendationApi.ClearInteractionsAsync();
         _clearingHistory = false;
         _interactionFailed = !result.Ok;
-        _interactionMessage = result.Ok
-            ? "Vos actions arXiv enregistrées ont été effacées."
-            : result.Error ?? "Impossible d'effacer vos actions enregistrées.";
+        _interactionMessage = result.Ok ? "Vos actions arXiv enregistrées ont été effacées." : result.Error;
+    }
+
+    private static string ResearcherHref(string authorName) =>
+        $"/app/chercheurs/{Uri.EscapeDataString(authorName)}";
+
+    private static string TrimAbstract(string text) =>
+        text.Length > 340 ? text[..337].TrimEnd() + "…" : text;
+
+    private static string RelativeDate(DateTimeOffset published)
+    {
+        var days = Math.Max(0, (int)(DateTimeOffset.UtcNow - published).TotalDays);
+        return days switch
+        {
+            0 => "Aujourd'hui",
+            1 => "Hier",
+            < 30 => $"Il y a {days} j",
+            < 365 => $"Il y a {days / 30} mois",
+            _ => published.ToLocalTime().ToString("d")
+        };
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try { if (_js is not null) await _js.DisposeAsync(); }
+        catch (JSDisconnectedException) { }
     }
 }

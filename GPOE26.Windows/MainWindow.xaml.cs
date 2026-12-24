@@ -89,6 +89,7 @@ public sealed partial class MainWindow : Window
             if (_layout.AgentOpen && ModelButton.IsEnabled) ModelButton.Flyout.ShowAt(ModelButton);
         });
         ToolView.ActionRequested += async (_, action) => await OnToolActionAsync(action);
+        ChatView.ActionRequested += async (_, action) => await OnToolActionAsync(action);
         AddShortcut(VirtualKey.Escape, VirtualKeyModifiers.None, () => { if (_tool is not null) _ = CloseStageAsync(); });
 
         Root.Loaded += async (_, _) => await StartAsync();
@@ -356,9 +357,13 @@ public sealed partial class MainWindow : Window
         await ChatView.SetMessagesAsync(lines);
     }
 
-    private Task ShowChatPlaceholderAsync() => ChatView.ShowEmptyAsync(_current is null
-        ? "Le tuteur t'aide sur le cours que tu lis. Choisis d'abord un cours."
-        : "Pose ta question sur ce cours : le tuteur explique pas à pas, et peut vérifier la photo de ta copie.");
+    private Task ShowChatPlaceholderAsync()
+    {
+        if (_openArticleId is not null || _current is null)
+            return ChatView.ShowAssistantEmptyAsync(GPOE26.UI.Services.Offline.DesktopOfflinePages.AssistantEmptyCards(_openArticleId, _openArticleTitle));
+
+        return ChatView.ShowEmptyAsync("Pose ta question sur ce cours : l'assistant explique pas à pas, et peut vérifier la photo de ta copie.");
+    }
 
     private static ChatLine ToLine(TutorMessage m) => m.FromStudent
         ? new ChatLine("user", m.ImageId is null ? m.Content : $"📷 {m.Content}", null, m.CreatedAt.ToLocalTime().ToString("HH:mm"))
@@ -388,16 +393,31 @@ public sealed partial class MainWindow : Window
 
     private async Task SendAsync()
     {
-        if (_asking is not null || _current is not { } course || _app.IsReadOnly || !_net.IsOnline) return;
+        if (_asking is not null || _app.IsReadOnly || !_net.IsOnline) return;
         var text = QuestionBox.Text.Trim();
-        if (text.Length == 0 && _attachment is null) return;
+        if (text.Length == 0 && _attachment is null && string.IsNullOrWhiteSpace(_quotedText)) return;
         if (TryRunCommand(text)) { QuestionBox.Text = ""; return; }   // « /quiz », « /exercices »…
 
+        // Mode article scientifique ou Assistant autonome : texte intégral + citations [pN] sans import obligatoire
+        if (_openArticleId is not null || _current is null)
+        {
+            QuestionBox.Text = "";
+            await SendPaperAssistantAsync(text);
+            return;
+        }
+
+        var course = _current;
         _asking = new CancellationTokenSource();
         var attachment = _attachment;
+        var quote = _quotedText;
         QuestionBox.Text = "";
+        SetQuote(null);
         AgentNotice.IsOpen = false;
-        SetBusy(true, attachment is null ? "Le tuteur réfléchit…" : "Envoi de la photo…");
+        SetBusy(true, attachment is null ? "L'assistant réfléchit…" : "Envoi de la photo…");
+
+        var composedText = string.IsNullOrWhiteSpace(quote)
+            ? text
+            : $"Extrait cité :\n> {quote}\n\n{(text.Length > 0 ? text : "Explique cet extrait.")}";
 
         try
         {
@@ -408,22 +428,22 @@ public sealed partial class MainWindow : Window
                 if (!upload.Ok) { Fail(upload.Error, text); return; }
                 imageId = upload.Value!.Id;
                 SetAttachment(null);
-                SetBusy(true, "Le tuteur lit ta copie…");
+                SetBusy(true, "L'assistant lit ta copie…");
             }
 
             // Affichage immédiat de la question, puis de la réponse au fil de l'eau
-            var question = new ChatLine("user", attachment is null ? text : $"📷 {(text.Length > 0 ? text : "Voici ma copie")}", null, null);
+            var question = new ChatLine("user", attachment is null ? composedText : $"📷 {(composedText.Length > 0 ? composedText : "Voici ma copie")}", null, null);
             if (_conversation is { Messages.Count: > 0 }) await RenderConversationAsync(question);
             else await ChatView.SetMessagesAsync(new[] { question });
 
             var answer = new System.Text.StringBuilder();
             var lastPaint = DateTime.MinValue;
-            var result = await _desktopTutor.AskStreamAsync(course.Id, text.Length > 0 ? text : null, imageId, _model, async piece =>
+            var result = await _desktopTutor.AskStreamAsync(course.Id, composedText.Length > 0 ? composedText : null, imageId, _model, async piece =>
             {
                 answer.Append(piece);
                 if (DateTime.UtcNow - lastPaint < TimeSpan.FromMilliseconds(120)) return;   // pas un rendu par mot
                 lastPaint = DateTime.UtcNow;
-                SetBusy(true, "Le tuteur écrit…");
+                SetBusy(true, "L'assistant écrit…");
                 await ChatView.UpdateLastAsync(new ChatLine("assistant", null, MarkdownRenderer.Render(answer.ToString()).Html, null, Typing: true));
             }, _asking.Token);
 
@@ -456,7 +476,7 @@ public sealed partial class MainWindow : Window
     private void Fail(string? error, string question)
     {
         if (QuestionBox.Text.Length == 0) QuestionBox.Text = question;   // la question n'est pas perdue
-        Notice(AgentNotice, InfoBarSeverity.Error, "", error ?? "Le tuteur n'a pas pu répondre. Réessaie dans un instant.");
+        Notice(AgentNotice, InfoBarSeverity.Error, "", error ?? "L'assistant n'a pas pu répondre. Réessaie dans un instant.");
     }
 
     private void SetBusy(bool busy, string? status)
@@ -471,24 +491,30 @@ public sealed partial class MainWindow : Window
         ModelButton.IsEnabled = AttachButton.IsEnabled = ClearChatButton.IsEnabled = !busy;
     }
 
-    /// <summary>Saisie possible seulement en ligne, connecté, avec un cours ouvert.</summary>
+    /// <summary>Saisie possible en ligne sur un cours, un article arXiv ouvert ou en mode Assistant autonome.</summary>
     private void UpdateComposer()
     {
-        var canAsk = _current is not null && !_app.IsReadOnly && _net.IsOnline;
+        var canAsk = !_app.IsReadOnly && _net.IsOnline;
         QuestionBox.IsEnabled = SendButton.IsEnabled = AttachButton.IsEnabled = ModelButton.IsEnabled = ClearChatButton.IsEnabled = canAsk;
-        if (_current is not null && !canAsk)
+        if (!canAsk)
             Notice(AgentNotice, InfoBarSeverity.Informational, "Hors connexion",
-                "Relis ton cours et la discussion ; tu pourras de nouveau poser des questions dès le retour de la connexion.");
+                "Relis tes cours, articles et discussions ; tu pourras de nouveau interroger l'assistant dès le retour de la connexion.");
     }
 
     private async void OnClearChat(object sender, RoutedEventArgs e)
     {
-        if (_current is not { } course) return;
+        if (_openArticleId is not null || _current is null)
+        {
+            await ClearPaperChatAsync();
+            return;
+        }
+
+        var course = _current;
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot,
             Title = "Effacer la discussion ?",
-            Content = $"Tous les échanges avec le tuteur sur « {course.Title} » seront supprimés, ici et sur le site.",
+            Content = $"Tous les échanges avec l'assistant sur « {course.Title} » seront supprimés, ici et sur le site.",
             PrimaryButtonText = "Effacer",
             CloseButtonText = "Annuler",
             DefaultButton = ContentDialogButton.Close
@@ -507,7 +533,18 @@ public sealed partial class MainWindow : Window
         await RenderConversationAsync();
     }
 
-    // ── Photo de la copie ──
+    // ── Citation de passage & photo de la copie ──
+
+    private string? _quotedText;
+
+    private void OnRemoveQuote(object sender, RoutedEventArgs e) => SetQuote(null);
+
+    private void SetQuote(string? text)
+    {
+        _quotedText = string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+        QuoteText.Text = _quotedText is null ? "" : $"« {_quotedText} »";
+        QuoteChip.Visibility = _quotedText is null ? Visibility.Collapsed : Visibility.Visible;
+    }
 
     private async void OnAttachPhoto(object sender, RoutedEventArgs e)
     {

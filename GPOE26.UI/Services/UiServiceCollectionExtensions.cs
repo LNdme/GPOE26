@@ -28,6 +28,7 @@ public static class UiServiceCollectionExtensions
         services.AddScoped<ISpaceApi, SpaceApi>();
         services.AddScoped<IHistoryApi, HistoryApi>();   // lot J5 : Mon historique
         services.AddScoped<ExplorerApi>();
+        services.AddScoped<PaperAssistantApi>();
         services.AddScoped<RecommendationApi>();
         services.AddScoped<Components.Workspace.IWorkspaceStore, Components.Workspace.BrowserWorkspaceStore>();
         return services;

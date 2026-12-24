@@ -67,8 +67,17 @@ builder.Services.AddHttpClient("quiz", client =>
     });
 
 builder.Services.AddHttpClient("apiservice", client =>
-    client.BaseAddress = new Uri(apiServiceUrl))
-    .AddStandardResilienceHandler(options => options.Retry.DisableForUnsafeHttpMethods());
+{
+    client.BaseAddress = new Uri(apiServiceUrl);
+    client.Timeout = TimeSpan.FromMinutes(2);
+})
+    .AddStandardResilienceHandler(options =>
+    {
+        options.AttemptTimeout.Timeout = TimeSpan.FromMinutes(2);
+        options.TotalRequestTimeout.Timeout = TimeSpan.FromMinutes(2);
+        options.CircuitBreaker.SamplingDuration = TimeSpan.FromMinutes(5);
+        options.Retry.DisableForUnsafeHttpMethods();
+    });
 
 builder.Services.AddScoped<ApiClient>();
 // Agent de l'administration : exécution des actions confirmées et rafraîchissement des pages ouvertes
@@ -126,6 +135,18 @@ app.MapGet("/uploads/images/{*path}", async (string path, IHttpClientFactory fac
         var stream = await response.Content.ReadAsStreamAsync();
         var contentType = response.Content.Headers.ContentType?.ToString() ?? "image/jpeg";
         return Results.Stream(stream, contentType);
+    }
+    return Results.NotFound();
+});
+
+app.MapGet("/api/explorer/pdf/{*id}", async (string id, IHttpClientFactory factory, CancellationToken ct) =>
+{
+    var client = factory.CreateClient("apiservice");
+    var response = await client.GetAsync($"/api/explore/papers/{Uri.EscapeDataString(id)}/pdf", HttpCompletionOption.ResponseHeadersRead, ct);
+    if (response.IsSuccessStatusCode)
+    {
+        var stream = await response.Content.ReadAsStreamAsync(ct);
+        return Results.Stream(stream, "application/pdf", enableRangeProcessing: false);
     }
     return Results.NotFound();
 });

@@ -166,3 +166,35 @@ export function revokeObjectUrl(url) {
         if (url && url.startsWith('blob:')) URL.revokeObjectURL(url);
     } catch { }
 }
+
+/** Copie un texte (BibTeX, AI Overview, lien) dans le presse-papiers. */
+export async function copyText(text) {
+    try {
+        if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(text || '');
+            return true;
+        }
+    } catch { }
+    try {
+        const area = document.createElement('textarea');
+        area.value = text || '';
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        const ok = document.execCommand('copy');
+        area.remove();
+        return ok;
+    } catch {
+        return false;
+    }
+}
+
+/** Ouvre la boîte d'impression sur un iframe PDF same-origin. */
+export function printFrame(selector) {
+    try {
+        const frame = document.querySelector(selector);
+        frame?.contentWindow?.print();
+    } catch { }
+}
+

@@ -138,13 +138,9 @@
                     <StackPanel Spacing="1">
                         <Button x:Name="NewQuestionButton" Style="{StaticResource ToolRow}" Click="OnNewQuestion">
                             <Grid ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="18" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                <FontIcon Glyph="&#xE710;" FontSize="13" /><TextBlock Grid.Column="1" Text="Nouvelle question" /></Grid>
+                                <FontIcon Glyph="&#xE8BD;" FontSize="13" /><TextBlock Grid.Column="1" Text="Assistant" /></Grid>
                         </Button>
-                        <Button x:Name="CreateCourseRow" Style="{StaticResource ToolRow}" Tag="create" Click="OnToolClick">
-                            <Grid ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="18" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                <FontIcon Glyph="&#xE8A5;" FontSize="13" /><TextBlock Grid.Column="1" Text="Créer un cours" /></Grid>
-                        </Button>
-                        <AutoSuggestBox x:Name="CourseSearch" Margin="4,6,4,2" PlaceholderText="Rechercher…"
+                        <AutoSuggestBox x:Name="CourseSearch" Margin="4,6,4,2" PlaceholderText="Rechercher un cours…"
                                         QueryIcon="Find" TextChanged="OnCourseSearch" />
                     </StackPanel>
 
@@ -152,49 +148,27 @@
                         <StackPanel Spacing="1" Padding="0,0,0,8">
                             <Button Style="{StaticResource SectionToggle}" Click="OnSectionToggle" Tag="tools">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <TextBlock Text="OUTILS" />
+                                    <TextBlock Text="NAVIGATION" />
                                     <FontIcon x:Name="ToolsChevron" Glyph="&#xE70D;" FontSize="9" />
                                 </StackPanel>
                             </Button>
                             <StackPanel x:Name="ToolsList" Spacing="1">
                                 <Button x:Name="DiscoverRow" Style="{StaticResource ToolRow}" Tag="discover" Click="OnToolClick">
                                     <Grid ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="18" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                        <FontIcon Glyph="&#xE721;" FontSize="13" /><TextBlock Grid.Column="1" Text="Découvrir" /></Grid>
+                                        <FontIcon Glyph="&#xE721;" FontSize="13" /><TextBlock Grid.Column="1" Text="Explorer" /></Grid>
+                                </Button>
+                                <Button x:Name="ResearchersRow" Style="{StaticResource ToolRow}" Tag="researchers" Click="OnToolClick">
+                                    <Grid ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="18" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                        <FontIcon Glyph="&#xE716;" FontSize="13" /><TextBlock Grid.Column="1" Text="Chercheurs" /></Grid>
                                 </Button>
                                 <Button x:Name="OfflineRow" Style="{StaticResource ToolRow}" Tag="offline" Click="OnToolClick">
                                     <Grid ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="18" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                         <FontIcon Glyph="&#xE896;" FontSize="13" /><TextBlock Grid.Column="1" Text="Hors connexion" />
                                         <TextBlock x:Name="OfflineBadge" Grid.Column="2" Style="{StaticResource RowHint}" /></Grid>
                                 </Button>
-                                <Button x:Name="QuizRow" Style="{StaticResource ToolRow}" Tag="quiz" Click="OnToolClick">
-                                    <Grid ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="18" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                        <FontIcon Glyph="&#xE9D5;" FontSize="13" /><TextBlock Grid.Column="1" Text="Quiz" /></Grid>
-                                </Button>
-                                <Button x:Name="ProblemsRow" Style="{StaticResource ToolRow}" Tag="problems" Click="OnToolClick">
-                                    <Grid ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="18" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                        <FontIcon Glyph="&#xE70F;" FontSize="13" /><TextBlock Grid.Column="1" Text="Exercices corrigés" /></Grid>
-                                </Button>
-                                <Button x:Name="AssessmentsRow" Style="{StaticResource ToolRow}" Tag="assessments" Click="OnToolClick">
-                                    <Grid ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="18" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                        <FontIcon Glyph="&#xE7C3;" FontSize="13" /><TextBlock x:Name="AssessmentsLabel" Grid.Column="1" Text="Devoirs" />
-                                        <TextBlock x:Name="AssessmentsBadge" Grid.Column="2" Style="{StaticResource RowHint}" /></Grid>
-                                </Button>
-                                <Button x:Name="PinnedRow" Style="{StaticResource ToolRow}" Tag="pinned" Click="OnToolClick">
-                                    <Grid ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="18" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                        <FontIcon Glyph="&#xE718;" FontSize="13" /><TextBlock Grid.Column="1" Text="Fiches épinglées" />
-                                        <TextBlock x:Name="PinnedBadge" Grid.Column="2" Style="{StaticResource RowHint}" /></Grid>
-                                </Button>
-                                <Button x:Name="PlanRow" Style="{StaticResource ToolRow}" Tag="plan" Click="OnToolClick">
+                                <Button x:Name="CreateCourseRow" Style="{StaticResource ToolRow}" Tag="create" Click="OnToolClick">
                                     <Grid ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="18" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                        <FontIcon Glyph="&#xE787;" FontSize="13" /><TextBlock Grid.Column="1" Text="Plan du jour" /></Grid>
-                                </Button>
-                                <Button x:Name="ProgressRow" Style="{StaticResource ToolRow}" Tag="progress" Click="OnToolClick">
-                                    <Grid ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="18" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                        <FontIcon Glyph="&#xE9D2;" FontSize="13" /><TextBlock Grid.Column="1" Text="Mes progrès" /></Grid>
-                                </Button>
-                                <Button x:Name="MemoryRow" Style="{StaticResource ToolRow}" Tag="memory" Click="OnToolClick">
-                                    <Grid ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="18" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                        <FontIcon Glyph="&#xEA80;" FontSize="13" /><TextBlock Grid.Column="1" Text="Mémoire du tuteur" /></Grid>
+                                        <FontIcon Glyph="&#xE8A5;" FontSize="13" /><TextBlock Grid.Column="1" Text="Créer un cours" /></Grid>
                                 </Button>
                             </StackPanel>
 
@@ -231,7 +205,7 @@
                         </StackPanel>
                     </ScrollViewer>
 
-                    <!-- Compte et réglages -->
+                    <!-- Compte, parcours et réglages -->
                     <Grid Grid.Row="2" Padding="6,8,0,0" ColumnSpacing="8" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -244,11 +218,19 @@
                             <TextBlock x:Name="UserDetail" Style="{StaticResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
                                        Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                         </StackPanel>
-                        <Button Grid.Column="2" Style="{StaticResource IconButton}" AutomationProperties.Name="Réglages"
-                                ToolTipService.ToolTip="Réglages">
+                        <Button Grid.Column="2" Style="{StaticResource IconButton}" AutomationProperties.Name="Parcours et réglages"
+                                ToolTipService.ToolTip="Parcours et réglages">
                             <FontIcon Glyph="&#xE713;" FontSize="13" />
                             <Button.Flyout>
                                 <MenuFlyout Placement="TopEdgeAlignedRight">
+                                    <MenuFlyoutSubItem Text="Mon parcours">
+                                        <MenuFlyoutItem x:Name="AssessmentsMenuItem" Text="Devoirs" Tag="assessments" Click="OnToolClick" />
+                                        <MenuFlyoutItem x:Name="PlanMenuItem" Text="Plan du jour" Tag="plan" Click="OnToolClick" />
+                                        <MenuFlyoutItem x:Name="ProgressMenuItem" Text="Mes progrès" Tag="progress" Click="OnToolClick" />
+                                        <MenuFlyoutItem x:Name="PinnedMenuItem" Text="Fiches épinglées" Tag="pinned" Click="OnToolClick" />
+                                        <MenuFlyoutItem x:Name="MemoryMenuItem" Text="Mémoire de l'assistant" Tag="memory" Click="OnToolClick" />
+                                    </MenuFlyoutSubItem>
+                                    <MenuFlyoutSeparator />
                                     <MenuFlyoutSubItem Text="Thème">
                                         <RadioMenuFlyoutItem x:Name="ThemeSystem" Text="Celui de Windows" GroupName="theme" Click="OnThemeClick" Tag="system" />
                                         <RadioMenuFlyoutItem x:Name="ThemeLight" Text="Clair" GroupName="theme" Click="OnThemeClick" Tag="light" />
@@ -276,10 +258,11 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <!-- En-tête sur une ligne : matière › titre, puis trois icônes -->
+                    <!-- En-tête sur une ligne : matière › titre, puis S'exercer (lié au cours), sommaire, mode lecture et assistant -->
                     <Grid Padding="12,4,4,4" ColumnSpacing="2" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
@@ -287,19 +270,30 @@
                         <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap">
                             <Run x:Name="CourseMeta" Foreground="{ThemeResource TextFillColorTertiaryBrush}" /><Run x:Name="CourseTitle" Text="Choisis un cours" FontWeight="SemiBold" />
                         </TextBlock>
-                        <Button x:Name="TocButton" Grid.Column="1" Style="{StaticResource IconButton}" IsEnabled="False"
+                        <Button x:Name="CoursePracticeButton" Grid.Column="1" Style="{StaticResource IconButton}"
+                                ToolTipService.ToolTip="Quiz, exercices et devoirs liés à ce cours" AutomationProperties.Name="Quiz et exercices">
+                            <FontIcon Glyph="&#xE9D5;" FontSize="13" />
+                            <Button.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                    <MenuFlyoutItem Text="Quiz sur ce cours" Tag="quiz" Click="OnToolClick" />
+                                    <MenuFlyoutItem Text="Exercices corrigés" Tag="problems" Click="OnToolClick" />
+                                    <MenuFlyoutItem Text="Devoirs et évaluations" Tag="assessments" Click="OnToolClick" />
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
+                        <Button x:Name="TocButton" Grid.Column="2" Style="{StaticResource IconButton}" IsEnabled="False"
                                 ToolTipService.ToolTip="Sommaire" AutomationProperties.Name="Sommaire">
                             <FontIcon Glyph="&#xE8FD;" FontSize="13" />
                             <Button.Flyout>
                                 <MenuFlyout x:Name="TocFlyout" Placement="BottomEdgeAlignedRight" />
                             </Button.Flyout>
                         </Button>
-                        <Button x:Name="FocusButton" Grid.Column="2" Style="{StaticResource IconButton}" Click="OnFocusToggle"
+                        <Button x:Name="FocusButton" Grid.Column="3" Style="{StaticResource IconButton}" Click="OnFocusToggle"
                                 ToolTipService.ToolTip="Mode lecture : le cours seul (Ctrl+Maj+F)" AutomationProperties.Name="Mode lecture">
                             <FontIcon x:Name="FocusIcon" Glyph="&#xE740;" FontSize="13" />
                         </Button>
-                        <Button x:Name="AgentButton" Grid.Column="3" Style="{StaticResource IconButton}" Click="OnAgentToggle"
-                                ToolTipService.ToolTip="Tuteur IA (Ctrl+J)" AutomationProperties.Name="Afficher ou masquer le tuteur IA">
+                        <Button x:Name="AgentButton" Grid.Column="4" Style="{StaticResource IconButton}" Click="OnAgentToggle"
+                                ToolTipService.ToolTip="Assistant (Ctrl+J)" AutomationProperties.Name="Afficher ou masquer l'Assistant">
                             <FontIcon Glyph="&#xE8BD;" FontSize="13" />
                         </Button>
                     </Grid>
@@ -309,7 +303,7 @@
 
                 <controls:PaneSplitter x:Name="AgentSplitter" Grid.Column="3" TargetIsAfter="True" />
 
-                <!-- ── Tuteur IA : la discussion sur le cours ouvert ─────────── -->
+                <!-- ── Assistant : analyse du texte intégral d'un article ou du cours ouvert ─────────── -->
                 <Grid x:Name="AgentPane" Grid.Column="4" Margin="0,0,6,6" CornerRadius="8"
                       Background="{ThemeResource LayerFillColorDefaultBrush}"
                       BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
@@ -329,14 +323,14 @@
                         <Ellipse x:Name="AgentBusyDot" Width="7" Height="7" Margin="0,0,8,0" Visibility="Collapsed"
                                  Fill="{ThemeResource AccentFillColorDefaultBrush}" VerticalAlignment="Center" />
                         <TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap">
-                            <Run Text="Tuteur IA" FontWeight="SemiBold" /><Run x:Name="AgentSubtitle" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                            <Run Text="Assistant" FontWeight="SemiBold" /><Run x:Name="AgentSubtitle" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                         </TextBlock>
                         <Button x:Name="ClearChatButton" Grid.Column="2" Style="{StaticResource IconButton}" Click="OnClearChat"
-                                ToolTipService.ToolTip="Effacer la discussion sur ce cours" AutomationProperties.Name="Effacer la discussion">
+                                ToolTipService.ToolTip="Effacer la discussion" AutomationProperties.Name="Effacer la discussion">
                             <FontIcon Glyph="&#xE74D;" FontSize="12" />
                         </Button>
                         <Button Grid.Column="3" Style="{StaticResource IconButton}" Click="OnCloseAgent"
-                                ToolTipService.ToolTip="Fermer le panneau (Ctrl+J)" AutomationProperties.Name="Fermer le tuteur">
+                                ToolTipService.ToolTip="Fermer le panneau (Ctrl+J)" AutomationProperties.Name="Fermer l'assistant">
                             <FontIcon Glyph="&#xE711;" FontSize="12" />
                         </Button>
                     </Grid>
@@ -345,7 +339,7 @@
 
                     <InfoBar x:Name="AgentNotice" Grid.Row="2" IsOpen="False" IsClosable="True" Margin="10,0,10,4" />
 
-                    <!-- Zone de saisie : la question, puis photo · tokens et contexte · modèle · envoi -->
+                    <!-- Zone de saisie façon alphaXiv : citation éventuelle, question, trombone, contexte, modèle, envoi -->
                     <Border x:Name="Composer" Grid.Row="3" Margin="8,2,8,8" CornerRadius="12" Padding="10,8,8,8"
                             Background="{ThemeResource ControlFillColorDefaultBrush}"
                             BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
@@ -354,8 +348,23 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
-                            <Border x:Name="AttachmentChip" Visibility="Collapsed" HorizontalAlignment="Left" CornerRadius="6" Padding="6,1,1,1"
+                            <Border x:Name="QuoteChip" Visibility="Collapsed" HorizontalAlignment="Stretch" CornerRadius="6" Padding="8,4,4,4"
+                                    Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                                <Grid ColumnSpacing="6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="QuoteText" VerticalAlignment="Center" MaxLines="2" TextTrimming="CharacterEllipsis" TextWrapping="Wrap"
+                                               Style="{StaticResource CaptionTextBlockStyle}" />
+                                    <Button Grid.Column="1" Style="{StaticResource IconButton}" Padding="4" Click="OnRemoveQuote" AutomationProperties.Name="Retirer la citation">
+                                        <FontIcon Glyph="&#xE711;" FontSize="9" />
+                                    </Button>
+                                </Grid>
+                            </Border>
+                            <Border x:Name="AttachmentChip" Grid.Row="1" Visibility="Collapsed" HorizontalAlignment="Left" CornerRadius="6" Padding="6,1,1,1"
                                     Background="{ThemeResource SubtleFillColorSecondaryBrush}">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <FontIcon Glyph="&#xE722;" FontSize="11" VerticalAlignment="Center" />
@@ -366,11 +375,11 @@
                                     </Button>
                                 </StackPanel>
                             </Border>
-                            <TextBox x:Name="QuestionBox" Grid.Row="1" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="40" MaxHeight="180"
+                            <TextBox x:Name="QuestionBox" Grid.Row="2" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="40" MaxHeight="180"
                                      BorderThickness="0" Background="Transparent" Padding="2,2"
-                                     PlaceholderText="Pose ta question…  « / » pour les commandes"
+                                     PlaceholderText="Pose une question… « @ » pour citer un article, « / » pour les commandes"
                                      PreviewKeyDown="OnQuestionKeyDown" TextChanged="OnQuestionTextChanged"
-                                     AutomationProperties.Name="Question au tuteur">
+                                     AutomationProperties.Name="Question à l'assistant">
                                 <!-- Pas de cadre ni de fond qui change au focus : c'est la bordure arrondie autour qui sert de champ -->
                                 <TextBox.Resources>
                                     <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
@@ -381,7 +390,7 @@
                                     <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
                                 </TextBox.Resources>
                             </TextBox>
-                            <Grid Grid.Row="2" ColumnSpacing="2">
+                            <Grid Grid.Row="3" ColumnSpacing="2">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
@@ -410,7 +419,7 @@
                                 <!-- Choix du modèle d'IA qui répond -->
                                 <DropDownButton x:Name="ModelButton" Grid.Column="3" Padding="6,3" Background="Transparent" BorderThickness="0"
                                                 AutomationProperties.Name="Choix du modèle">
-                                    <TextBlock x:Name="ModelLabel" Text="Automatique" MaxWidth="150" TextTrimming="CharacterEllipsis"
+                                    <TextBlock x:Name="ModelLabel" Text="Intelligent" MaxWidth="150" TextTrimming="CharacterEllipsis"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     <DropDownButton.Flyout>
                                         <MenuFlyout x:Name="ModelFlyout" Placement="TopEdgeAlignedRight" />

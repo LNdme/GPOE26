@@ -1,0 +1,242 @@
+@page "/app/chercheurs/{*Id}"
+@layout AppLayout
+@inherits AppPage
+@inject ExplorerApi Api
+
+<PageTitle>@(_profile?.Name ?? "Profil chercheur") — GPOE26</PageTitle>
+
+<div class="ax-researchers-page">
+    <a class="ga-back" href="/app/chercheurs"><Icon Name="left" /> Tous les chercheurs</a>
+
+    <Alert Message="@_error" />
+
+    @if (_loading)
+    {
+        <Loading Text="Chargement du profil chercheur…" />
+    }
+    else if (_profile is null)
+    {
+        <div class="ga-empty">
+            <strong>Profil chercheur introuvable.</strong>
+            <span>Vérifiez le nom ou lancez une recherche dans l'annuaire.</span>
+        </div>
+    }
+    else
+    {
+        <section class="ax-profile-hero">
+            <div class="ax-profile-hero-main">
+                <span class="ax-researcher-avatar xl" aria-hidden="true">@Labels.Initial(_profile.Name)</span>
+                <div class="ax-profile-hero-text">
+                    <h1>
+                        @_profile.Name
+                        @if (_profile.Verified)
+                        {
+                            <span class="ax-verified" title="Profil académique vérifié"><Icon Name="verified" Size="18" /></span>
+                        }
+                    </h1>
+                    <p class="ga-muted" style="margin:0">
+                        @(_profile.Affiliation ?? "Affiliation non renseignée")@(!string.IsNullOrWhiteSpace(_profile.CountryCode) ? $" · {_profile.CountryCode}" : "")
+                    </p>
+                    <div class="ax-profile-links">
+                        <a class="ax-act-btn" href="@_profile.GoogleScholarUrl" target="_blank" rel="noopener noreferrer">
+                            <Icon Name="external" Size="14" /> Voir sur Google Scholar
+                        </a>
+                        @if (!string.IsNullOrWhiteSpace(_profile.OrcidUrl))
+                        {
+                            <a class="ax-act-btn" href="@_profile.OrcidUrl" target="_blank" rel="noopener noreferrer">
+                                <Icon Name="link" Size="14" /> ORCID
+                            </a>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(_profile.OpenAlexUrl))
+                        {
+                            <a class="ax-act-btn" href="@_profile.OpenAlexUrl" target="_blank" rel="noopener noreferrer">
+                                <Icon Name="globe" Size="14" /> OpenAlex
+                            </a>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <button type="button" class="ax-follow-pill lg @(_profile.IsFollowing ? "on" : "")"
+                    disabled="@_toggling" @onclick="ToggleFollowAsync">
+                @(_profile.IsFollowing ? "Suivi" : "+ Suivre ce chercheur")
+            </button>
+        </section>
+
+        <section class="ax-profile-stats" aria-label="Indicateurs académiques">
+            <div class="ga-stat">
+                <span class="lbl">h-index</span>
+                <span class="val">@(_profile.HIndex > 0 ? _profile.HIndex.ToString() : "—")</span>
+            </div>
+            <div class="ga-stat">
+                <span class="lbl">Citations</span>
+                <span class="val">@(_profile.CitationsCount > 0 ? FormatCount(_profile.CitationsCount) : "—")</span>
+            </div>
+            <div class="ga-stat">
+                <span class="lbl">Publications</span>
+                <span class="val">@(_profile.WorksCount > 0 ? FormatCount(_profile.WorksCount) : "—")</span>
+            </div>
+        </section>
+
+        @if (_profile.Topics.Count > 0)
+        {
+            <section class="ga-card" aria-labelledby="h-topics">
+                <span id="h-topics" class="ax-section-kicker">Domaines de recherche</span>
+                <div class="ax-topic-strip">
+                    @foreach (var topic in _profile.Topics)
+                    {
+                        <span class="ga-tag grey">@topic</span>
+                    }
+                </div>
+            </section>
+        }
+
+        <section class="ga-stack" aria-labelledby="h-works">
+            <h2 id="h-works" class="ga-h2">Publications récentes (@_profile.RecentWorks.Count)</h2>
+            @if (_profile.RecentWorks.Count == 0)
+            {
+                <div class="ga-empty">
+                    <strong>Aucune publication récente récupérée via OpenAlex.</strong>
+                    <span>Consultez l'historique complet de cet auteur directement sur Google Scholar.</span>
+                    <a class="ga-btn secondary small" href="@_profile.GoogleScholarUrl" target="_blank" rel="noopener noreferrer">
+                        <Icon Name="external" Size="14" /> Ouvrir Google Scholar
+                    </a>
+                </div>
+            }
+            else
+            {
+                <div class="ax-feed">
+                    @foreach (var w in _profile.RecentWorks)
+                    {
+                        <article class="ax-paper-card">
+                            <div class="ax-paper-kicker">
+                                @if (w.Year is { } y)
+                                {
+                                    <span class="ga-tag grey">@y</span>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(w.Venue))
+                                {
+                                    <span>@w.Venue</span>
+                                }
+                                @if (w.CitationsCount > 0)
+                                {
+                                    <span>· @w.CitationsCount citation@(w.CitationsCount > 1 ? "s" : "")</span>
+                                }
+                            </div>
+
+                            @if (!string.IsNullOrWhiteSpace(w.ArxivId))
+                            {
+                                <a class="ax-paper-title" href="/app/explorer/abs/@Uri.EscapeDataString(w.ArxivId)">@w.Title</a>
+                            }
+                            else if (!string.IsNullOrWhiteSpace(w.Url))
+                            {
+                                <a class="ax-paper-title" href="@w.Url" target="_blank" rel="noopener noreferrer">@w.Title</a>
+                            }
+                            else
+                            {
+                                <h3 class="ax-paper-title">@w.Title</h3>
+                            }
+
+                            @if (w.CoAuthors.Count > 0)
+                            {
+                                <div class="ax-author-row">
+                                    @foreach (var co in w.CoAuthors)
+                                    {
+                                        <a class="ax-author-chip clickable" href="/app/chercheurs/@Uri.EscapeDataString(co)">
+                                            <span class="ax-author-dot" aria-hidden="true">@Labels.Initial(co)</span>
+                                            <span>@co</span>
+                                        </a>
+                                    }
+                                </div>
+                            }
+
+                            <div class="ax-card-footer">
+                                <div class="ax-icon-actions">
+                                    @if (!string.IsNullOrWhiteSpace(w.ArxivId))
+                                    {
+                                        <a class="ax-act-btn on" href="/app/explorer/abs/@Uri.EscapeDataString(w.ArxivId)">
+                                            <Icon Name="spark" Size="14" /> Aperçu IA
+                                        </a>
+                                        <a class="ax-act-btn" href="/app/explorer/pdf/@Uri.EscapeDataString(w.ArxivId)">
+                                            <Icon Name="file" Size="14" /> Lire le PDF &amp; Assistant
+                                        </a>
+                                    }
+                                    else if (!string.IsNullOrWhiteSpace(w.Url))
+                                    {
+                                        <a class="ax-act-btn" href="@w.Url" target="_blank" rel="noopener noreferrer">
+                                            <Icon Name="external" Size="14" /> Consulter la publication
+                                        </a>
+                                    }
+                                </div>
+                            </div>
+                        </article>
+                    }
+                </div>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    [Parameter] public string Id { get; set; } = "";
+
+    private ResearcherProfile? _profile;
+    private string? _loadedId, _error;
+    private bool _loading = true, _toggling;
+
+    protected override async Task LoadAsync() => await LoadProfileAsync(Uri.UnescapeDataString(Id ?? "").Trim());
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Ready) return;
+        var clean = Uri.UnescapeDataString(Id ?? "").Trim();
+        if (!string.Equals(_loadedId, clean, StringComparison.OrdinalIgnoreCase))
+            await LoadProfileAsync(clean);
+    }
+
+    private async Task LoadProfileAsync(string id)
+    {
+        _loadedId = id;
+        _loading = true;
+        _error = null;
+        var res = await Api.GetResearcherAsync(id);
+        _loading = false;
+        if (!res.Ok || res.Value is null)
+        {
+            _error = res.Error ?? "Profil chercheur introuvable.";
+            _profile = null;
+            return;
+        }
+        _profile = res.Value;
+    }
+
+    private async Task ToggleFollowAsync()
+    {
+        if (_profile is null) return;
+        _toggling = true;
+        try
+        {
+            if (_profile.IsFollowing)
+            {
+                var res = await Api.UnfollowResearcherAsync(_profile.Id);
+                if (res.Ok) _profile = _profile with { IsFollowing = false };
+            }
+            else
+            {
+                var res = await Api.FollowResearcherAsync(_profile.Id, _profile.Name, _profile.Affiliation, _profile.AvatarUrl);
+                if (res.Ok) _profile = _profile with { IsFollowing = true };
+            }
+        }
+        finally
+        {
+            _toggling = false;
+        }
+    }
+
+    private static string FormatCount(int count) => count switch
+    {
+        >= 1_000_000 => $"{count / 1_000_000.0:0.0}M",
+        >= 1_000 => $"{count / 1_000.0:0.0}k",
+        _ => count.ToString()
+    };
+}

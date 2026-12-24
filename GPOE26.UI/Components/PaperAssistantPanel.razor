@@ -1,0 +1,506 @@
+@* Panneau Assistant scientifique façon alphaXiv :
+   état vide 2×2 (reproduction, hypothèses, comparaison, parcours 5 articles),
+   compositeur avec citations de sélection, mentions '@' d'autres articles, sélecteur de mode/modèle
+   et réponses en streaming sur le texte intégral avec citations cliquables [pN]. *@
+@using System.Text.RegularExpressions
+@implements IAsyncDisposable
+@inject PaperAssistantApi AssistantApi
+@inject ExplorerApi ExplorerApi
+@inject SessionState Session
+@inject IJSRuntime JS
+
+<section class="ax-asst @(Standalone ? "standalone" : "docked")" aria-label="Assistant scientifique">
+    <header class="ax-asst-head">
+        <div class="ax-asst-head-left">
+            <strong>Assistant</strong>
+            @if (!string.IsNullOrWhiteSpace(PaperId))
+            {
+                <span class="ax-asst-context-pill" title="@PaperTitle">arXiv:@PaperId</span>
+            }
+            @if (_lastPageCount > 0 && _usedFullText)
+            {
+                <span class="ax-asst-fulltext-pill">Texte intégral · @_lastPageCount p.</span>
+            }
+        </div>
+
+        <div class="ax-asst-head-actions">
+            <div class="ax-menu-wrap">
+                <button type="button" class="ga-icon-btn small" title="Options de l'assistant" aria-label="Options de l'assistant"
+                        @onclick="() => _menuOpen = !_menuOpen">
+                    <Icon Name="more-vertical" Size="16" />
+                </button>
+                @if (_menuOpen)
+                {
+                    <div class="ax-dropdown" role="menu">
+                        <button type="button" role="menuitem" @onclick="ClearConversation">
+                            <Icon Name="trash" Size="14" /> Nouvelle conversation
+                        </button>
+                        @if (OnImportCourse.HasDelegate)
+                        {
+                            <button type="button" role="menuitem" @onclick="ImportCourseClickedAsync">
+                                <Icon Name="plus" Size="14" /> Importer dans Mes cours
+                            </button>
+                        }
+                        <a role="menuitem" href="/app/assistant" @onclick="() => _menuOpen = false">
+                            <Icon Name="expand" Size="14" /> Ouvrir en pleine page
+                        </a>
+                    </div>
+                }
+            </div>
+
+            @if (OnClose.HasDelegate)
+            {
+                <button type="button" class="ga-icon-btn small" title="Fermer l'assistant" aria-label="Fermer l'assistant" @onclick="OnClose">
+                    <Icon Name="x" Size="17" />
+                </button>
+            }
+        </div>
+    </header>
+
+    <div class="ax-asst-body" @ref="_scroll" aria-live="polite">
+        @if (_messages.Count == 0 && !_busy)
+        {
+            <div class="ax-asst-empty">
+                <h2 class="ax-asst-empty-title">
+                    @(string.IsNullOrWhiteSpace(PaperId)
+                        ? "Comprendre, remettre au défi ou développer un document"
+                        : "Comprendre, remettre au défi ou développer ce document")
+                </h2>
+
+                <div class="ax-starter-grid" role="group" aria-label="Suggestions d'analyse">
+                    @foreach (var card in Cards)
+                    {
+                        <button type="button" class="ax-starter-card" disabled="@_busy"
+                                @onclick="() => SendPromptAsync(card.Prompt)">
+                            <span class="ax-starter-top">
+                                <span class="ax-starter-ico" aria-hidden="true"><Icon Name="@card.Icon" Size="15" /></span>
+                                <span class="ax-starter-chev" aria-hidden="true"><Icon Name="chevron-right" Size="14" /></span>
+                            </span>
+                            <span class="ax-starter-label">@card.Title</span>
+                        </button>
+                    }
+                </div>
+            </div>
+        }
+        else
+        {
+            @foreach (var msg in _messages)
+            {
+                <article class="tu-msg @(msg.IsUser ? "me" : "bot")">
+                    @if (msg.IsUser)
+                    {
+                        @if (!string.IsNullOrWhiteSpace(msg.QuotedText))
+                        {
+                            <div class="ax-msg-quote">« @msg.QuotedText »</div>
+                        }
+                        <p class="tu-text">@msg.Content</p>
+                    }
+                    else
+                    {
+                        <div class="tu-md">@((MarkupString)msg.Html)</div>
+                        @if (msg.CitedPages.Count > 0 && OnJumpToPage.HasDelegate)
+                        {
+                            <div class="ax-cite-bar" aria-label="Pages citées">
+                                <span class="ga-small ga-muted">Pages :</span>
+                                @foreach (var pageNum in msg.CitedPages.Take(10))
+                                {
+                                    <button type="button" class="ax-page-cite" @onclick="() => OnJumpToPage.InvokeAsync(pageNum)">
+                                        p.@pageNum
+                                    </button>
+                                }
+                            </div>
+                        }
+                    }
+                </article>
+            }
+
+            @if (_busy)
+            {
+                @if (!string.IsNullOrEmpty(_streamHtml))
+                {
+                    <article class="tu-msg bot streaming" aria-busy="true">
+                        <div class="tu-md">@((MarkupString)_streamHtml)</div>
+                    </article>
+                }
+                else
+                {
+                    <article class="tu-msg bot typing" aria-label="L'assistant analyse l'article">
+                        <span></span><span></span><span></span>
+                        <span class="ga-small ga-muted" style="margin-left:6px">@(_status ?? "Lecture du texte intégral…")</span>
+                    </article>
+                }
+            }
+        }
+    </div>
+
+    <Alert Message="@_error" />
+
+    <form class="ax-asst-composer-wrap" @onsubmit="SendCurrentAsync" @onsubmit:preventDefault>
+        @if (_mentionOpen)
+        {
+            <div class="ax-mention-popover" role="listbox" aria-label="Ajouter un article au contexte">
+                <div class="ax-mention-head">
+                    <Icon Name="search" Size="14" />
+                    <input type="text" placeholder="Rechercher un article arXiv ou saisir un ID (ex. 2401.00001)…"
+                           @bind="_mentionQuery" @bind:event="oninput" @onkeydown="OnMentionKeyDownAsync" />
+                    <button type="button" class="ga-btn ghost small" @onclick="SearchMentionAsync" disabled="@_searchingMention">
+                        @(_searchingMention ? "…" : "Chercher")
+                    </button>
+                    <button type="button" class="ga-icon-btn small" aria-label="Fermer" @onclick="() => _mentionOpen = false">
+                        <Icon Name="x" Size="14" />
+                    </button>
+                </div>
+                <div class="ax-mention-list">
+                    @if (_mentionResults.Count == 0 && !_searchingMention)
+                    {
+                        <div class="ga-small ga-muted" style="padding:10px 12px">
+                            Saisissez un titre, un sujet ou un identifiant arXiv (ex. <code>2612.37755</code>) puis Entrée.
+                        </div>
+                    }
+                    @foreach (var p in _mentionResults.Take(6))
+                    {
+                        <button type="button" class="ax-mention-item" @onclick="() => AddMention(p)">
+                            <span class="ga-tag grey">arXiv:@p.Id</span>
+                            <span class="ax-mention-title">@p.Title</span>
+                        </button>
+                    }
+                </div>
+            </div>
+        }
+
+        <div class="ax-composer">
+            @if (!string.IsNullOrWhiteSpace(QuotedPassage))
+            {
+                <div class="ax-quote-chip">
+                    <Icon Name="quote" Size="14" />
+                    <span>« @QuotedPassage »</span>
+                    <button type="button" class="ga-icon-btn" style="width:24px; height:24px" aria-label="Retirer la citation" @onclick="ClearQuoteAsync">
+                        <Icon Name="x" Size="14" />
+                    </button>
+                </div>
+            }
+
+            @if (_mentioned.Count > 0)
+            {
+                <div class="ax-mention-chips">
+                    @foreach (var m in _mentioned)
+                    {
+                        <span class="ax-mention-chip" title="@m.Title">
+                            <span>@@@m.Id</span>
+                            <button type="button" aria-label="Retirer @m.Id" @onclick="() => RemoveMention(m.Id)">×</button>
+                        </span>
+                    }
+                </div>
+            }
+
+            <label for="ax-asst-input-@_instanceId" class="ga-sr-only">Question à l'assistant</label>
+            <textarea id="ax-asst-input-@_instanceId" rows="2"
+                      placeholder="@(string.IsNullOrWhiteSpace(PaperId)
+                          ? "Posez une question sur un article, ou tapez '@' pour ajouter des articles au contexte…"
+                          : "Posez une question sur cet article ou sélectionnez du texte à citer… '@' pour ajouter d'autres articles")"
+                      maxlength="4000"
+                      value="@_input"
+                      @oninput="OnInputChanged"
+                      @onkeydown="OnKeyDownAsync"
+                      disabled="@_busy"></textarea>
+
+            <div class="ax-composer-foot">
+                <div class="ax-composer-left">
+                    <button type="button" class="ax-composer-ico-btn" title="Ajouter un article (@@)" aria-label="Ajouter un article au contexte"
+                            disabled="@_busy" @onclick="ToggleMentionPicker">
+                        <Icon Name="paperclip" Size="15" />
+                    </button>
+
+                    <label for="ax-mode-@_instanceId" class="ga-sr-only">Mode d'analyse</label>
+                    <select id="ax-mode-@_instanceId" class="ax-mode-select" @bind="_mode" disabled="@_busy" title="Niveau d'analyse">
+                        <option value="intelligent">Intelligent</option>
+                        <option value="deep">Approfondi</option>
+                        <option value="fast">Rapide</option>
+                    </select>
+                </div>
+
+                @if (_busy)
+                {
+                    <button type="button" class="ax-send-circle" title="Arrêter la réponse" aria-label="Arrêter" @onclick="CancelStream">
+                        <Icon Name="x" Size="15" />
+                    </button>
+                }
+                else
+                {
+                    <button type="submit" class="ax-send-circle"
+                            disabled="@(string.IsNullOrWhiteSpace(_input) && string.IsNullOrWhiteSpace(QuotedPassage))"
+                            aria-label="Envoyer">
+                        <Icon Name="arrow-up" Size="16" Stroke="2.2" />
+                    </button>
+                }
+            </div>
+        </div>
+    </form>
+</section>
+
+@code {
+    [Parameter] public string? PaperId { get; set; }
+    [Parameter] public string? PaperTitle { get; set; }
+    [Parameter] public bool Standalone { get; set; }
+    [Parameter] public string? QuotedPassage { get; set; }
+    [Parameter] public EventCallback OnClearQuote { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnImportCourse { get; set; }
+    [Parameter] public EventCallback<int> OnJumpToPage { get; set; }
+
+    private sealed record StarterCard(string Icon, string Title, string Prompt);
+    private sealed record MentionedPaper(string Id, string Title);
+    private sealed record ChatMsg(bool IsUser, string Content, string Html, string? QuotedText, IReadOnlyList<int> CitedPages);
+
+    private static readonly Regex DirectArxivIdRegex = new(@"^(\d{4}\.\d{4,5}|[a-z\-]+/\d{7})$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private static readonly StarterCard[] PaperCards =
+    [
+        new("list-checks", "Transformez ce document en liste de contrôle pour la reproduction",
+            "Transforme cet article en une liste de contrôle complète et actionnable pour la reproduction (architecture, hyperparamètres, jeux de données, prétraitements, métriques et étapes d'entraînement), en citant les pages exactes du PDF."),
+        new("alert-triangle", "Quelles hypothèses pourraient sortir de ces benchmarks ?",
+            "Quelles hypothèses implicites ou explicites de cet article risquent de ne plus tenir en dehors des benchmarks évalués ? Appuie-toi sur le protocole expérimental, les ablations et les limites mentionnées dans le texte intégral."),
+        new("scale", "Comparez cela avec l'approche concurrente la plus forte",
+            "Compare en détail la méthode proposée dans cet article avec les approches concurrentes les plus fortes mentionnées (architecture, coût de calcul, gains chiffrés, compromis et cas où la concurrence reste meilleure), avec citations de pages."),
+        new("book-open", "Construis un parcours de lecture en cinq articles autour de ce travail",
+            "Construis un parcours de lecture structuré en 5 articles autour de ce travail (prérequis, travaux fondateurs cités, approches concurrentes et pistes de prolongement), en expliquant précisément ce qu'apporte chaque étape.")
+    ];
+
+    private static readonly StarterCard[] StandaloneCards =
+    [
+        new("list-checks", "Transformez un article en liste de contrôle pour la reproduction",
+            "Aide-moi à construire une liste de contrôle rigoureuse pour reproduire une méthode d'apprentissage profond (dis-moi quel article @arXiv ajouter ou donne-moi la grille méthodologique complète)."),
+        new("alert-triangle", "Auditer les hypothèses et limites d'une étude",
+            "Quelles questions critiques et vérifications expérimentales dois-je poser pour auditer les hypothèses et biais d'un article scientifique face à ses benchmarks ?"),
+        new("scale", "Comparer deux approches scientifiques (@)",
+            "Explique-moi comment comparer rigoureusement deux approches concurrentes (protocoles, complexité, ablations, compromis) — tu peux mentionner des articles avec '@'."),
+        new("book-open", "Construis un parcours de lecture en cinq articles",
+            "Propose-moi un parcours de lecture progressif en 5 articles fondateurs sur un sujet scientifique de mon choix.")
+    ];
+
+    private StarterCard[] Cards => string.IsNullOrWhiteSpace(PaperId) ? StandaloneCards : PaperCards;
+
+    private readonly string _instanceId = Guid.NewGuid().ToString("N")[..8];
+    private readonly List<ChatMsg> _messages = [];
+    private readonly List<MentionedPaper> _mentioned = [];
+    private List<ExplorerPaper> _mentionResults = [];
+
+    private ElementReference _scroll;
+    private IJSObjectReference? _js;
+    private CancellationTokenSource? _cts;
+
+    private string _input = "";
+    private string _mode = "intelligent";
+    private string _mentionQuery = "";
+    private string? _status, _error, _streamHtml;
+    private string? _loadedPaperId;
+    private bool _busy, _menuOpen, _mentionOpen, _searchingMention, _usedFullText, _needsRender;
+    private int _lastPageCount;
+
+    protected override void OnParametersSet()
+    {
+        if (!string.Equals(_loadedPaperId, PaperId, StringComparison.OrdinalIgnoreCase))
+        {
+            _loadedPaperId = PaperId;
+            _messages.Clear();
+            _error = null;
+            _usedFullText = false;
+            _lastPageCount = 0;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_needsRender) return;
+        _needsRender = false;
+        try
+        {
+            _js ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/GPOE26.UI/gpoe-app.js");
+            await _js.InvokeVoidAsync("renderMath", _scroll);
+            await _js.InvokeVoidAsync("scrollToEnd", _scroll);
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+    }
+
+    private void OnInputChanged(ChangeEventArgs e)
+    {
+        _input = e.Value?.ToString() ?? "";
+        if (_input.EndsWith("@", StringComparison.Ordinal) && !_mentionOpen)
+        {
+            _mentionOpen = true;
+            _mentionQuery = "";
+        }
+    }
+
+    private async Task OnKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !e.ShiftKey)
+            await SendCurrentAsync();
+    }
+
+    private void ToggleMentionPicker()
+    {
+        _mentionOpen = !_mentionOpen;
+        if (_mentionOpen) _mentionQuery = "";
+    }
+
+    private async Task OnMentionKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+            await SearchMentionAsync();
+        else if (e.Key == "Escape")
+            _mentionOpen = false;
+    }
+
+    private async Task SearchMentionAsync()
+    {
+        var q = _mentionQuery.Trim().TrimStart('@');
+        if (string.IsNullOrWhiteSpace(q)) return;
+
+        if (DirectArxivIdRegex.IsMatch(q))
+        {
+            AddMention(new ExplorerPaper(q, $"Article arXiv:{q}", [], "", DateTimeOffset.UtcNow, $"https://arxiv.org/abs/{q}"));
+            return;
+        }
+
+        _searchingMention = true;
+        try
+        {
+            var res = await ExplorerApi.SearchAsync(new ExplorerSearchRequest(q, "latest", null, null, null, false, null, Limit: 6));
+            _mentionResults = res.Ok && res.Value is not null ? res.Value.Papers.ToList() : [];
+        }
+        finally
+        {
+            _searchingMention = false;
+        }
+    }
+
+    private void AddMention(ExplorerPaper paper)
+    {
+        if (!_mentioned.Any(m => m.Id.Equals(paper.Id, StringComparison.OrdinalIgnoreCase)))
+            _mentioned.Add(new MentionedPaper(paper.Id, paper.Title));
+        if (_input.EndsWith("@", StringComparison.Ordinal))
+            _input = _input[..^1];
+        _mentionOpen = false;
+        _mentionQuery = "";
+    }
+
+    private void RemoveMention(string id) =>
+        _mentioned.RemoveAll(m => m.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+
+    private async Task ClearQuoteAsync()
+    {
+        if (OnClearQuote.HasDelegate)
+            await OnClearQuote.InvokeAsync();
+    }
+
+    private void ClearConversation()
+    {
+        _cts?.Cancel();
+        _messages.Clear();
+        _streamHtml = null;
+        _error = null;
+        _menuOpen = false;
+    }
+
+    private async Task ImportCourseClickedAsync()
+    {
+        _menuOpen = false;
+        await OnImportCourse.InvokeAsync();
+    }
+
+    private void CancelStream() => _cts?.Cancel();
+
+    private Task SendCurrentAsync() => SendPromptAsync(_input);
+
+    public async Task SendPromptAsync(string rawPrompt)
+    {
+        var question = (rawPrompt ?? "").Trim();
+        var quote = string.IsNullOrWhiteSpace(QuotedPassage) ? null : QuotedPassage.Trim();
+        if (_busy || (question.Length == 0 && quote is null)) return;
+
+        _error = null;
+        _input = "";
+        _mentionOpen = false;
+        _menuOpen = false;
+
+        var history = _messages
+            .Select(m => new PaperChatTurn(m.IsUser ? "user" : "assistant", m.Content))
+            .ToList();
+
+        _messages.Add(new ChatMsg(true, question.Length > 0 ? question : "Explique cet extrait.", "", quote, []));
+        if (quote is not null && OnClearQuote.HasDelegate)
+            await OnClearQuote.InvokeAsync();
+
+        _busy = true;
+        _status = "Lecture du texte intégral…";
+        _streamHtml = null;
+        _needsRender = true;
+        StateHasChanged();
+
+        _cts?.Dispose();
+        _cts = new CancellationTokenSource();
+
+        var buffer = new System.Text.StringBuilder();
+        var lastPaint = DateTime.MinValue;
+        var mentionedIds = _mentioned.Select(m => m.Id).ToList();
+
+        try
+        {
+            var res = await AssistantApi.AskStreamAsync(
+                paperId: PaperId,
+                message: question,
+                quotedText: quote,
+                mentionedPaperIds: mentionedIds,
+                history: history,
+                mode: _mode,
+                model: null,
+                paperTitle: PaperTitle,
+                localExtractedText: null,
+                onDelta: async piece =>
+                {
+                    buffer.Append(piece);
+                    if (DateTime.UtcNow - lastPaint < TimeSpan.FromMilliseconds(90)) return;
+                    lastPaint = DateTime.UtcNow;
+                    _streamHtml = MarkdownRenderer.Render(buffer.ToString()).Html;
+                    _needsRender = true;
+                    await InvokeAsync(StateHasChanged);
+                },
+                onStatus: async status =>
+                {
+                    _status = status;
+                    await InvokeAsync(StateHasChanged);
+                },
+                ct: _cts.Token);
+
+            if (!res.Ok || res.Value is null)
+            {
+                _error = res.Error ?? "L'assistant n'a pas pu répondre.";
+            }
+            else
+            {
+                var answer = res.Value.Answer;
+                _usedFullText = res.Value.UsedFullText;
+                if (res.Value.PageCount > 0) _lastPageCount = res.Value.PageCount;
+                _messages.Add(new ChatMsg(false, answer, MarkdownRenderer.Render(answer).Html, null, res.Value.CitedPages));
+            }
+        }
+        finally
+        {
+            _busy = false;
+            _status = null;
+            _streamHtml = null;
+            _needsRender = true;
+            StateHasChanged();
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _cts?.Cancel();
+        _cts?.Dispose();
+        try { if (_js is not null) await _js.DisposeAsync(); }
+        catch (JSDisconnectedException) { }
+    }
+}

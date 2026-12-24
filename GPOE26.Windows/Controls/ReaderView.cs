@@ -107,6 +107,8 @@ public sealed class ReaderView : UserControl
 
     public Task ShowEmptyAsync(string text) => CallAsync("showEmpty", text);
 
+    public Task ShowAssistantEmptyAsync(string html) => CallAsync("showAssistantEmpty", html);
+
     /// <summary>Réglage « Taille du texte » : 0, 1 ou 2 points de plus (cours et discussion).</summary>
     public Task SetTextStepAsync(int step) => CallAsync("setTextStep", step);
 

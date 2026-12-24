@@ -1,0 +1,276 @@
+@page "/app/explorer/pdf/{*PaperId}"
+@layout AppLayout
+@inherits AppPage
+@implements IAsyncDisposable
+@inject ExplorerApi Api
+@inject RecommendationApi RecommendationApi
+@inject ICourseApi Courses
+@inject IJSRuntime JS
+
+<PageTitle>@(_paper?.Title ?? $"PDF arXiv:{PaperId}") — GPOE26</PageTitle>
+
+<div class="ax-pdf-workspace @(_tocOpen ? "toc-open" : "") @(_assistantOpen ? "asst-open" : "")">
+    @if (_tocOpen)
+    {
+        <aside class="ax-toc-drawer" aria-label="Sommaire de l'article">
+            <div class="ax-toc-head">
+                <strong>Sommaire</strong>
+                <button type="button" class="ga-icon-btn small" aria-label="Masquer le sommaire" @onclick="() => _tocOpen = false">
+                    <Icon Name="x" Size="15" />
+                </button>
+            </div>
+            <nav class="ax-toc-list">
+                @if (_loading)
+                {
+                    <p class="ga-small ga-muted" style="padding:10px">Extraction du sommaire…</p>
+                }
+                else if (_paper is null || _paper.Sections.Count == 0)
+                {
+                    <p class="ga-small ga-muted" style="padding:10px">Sommaire non détecté dans ce PDF.</p>
+                }
+                else
+                {
+                    @foreach (var sec in _paper.Sections)
+                    {
+                        var isCurrent = _currentPage == sec.StartPage && _activeSectionId == sec.Id;
+                        <button type="button"
+                                class="ax-toc-item level-@sec.Level @(isCurrent ? "on" : "")"
+                                @onclick="() => JumpToSection(sec)">
+                            <span class="ax-toc-label">@(string.IsNullOrEmpty(sec.Number) ? "" : $"{sec.Number} ")@sec.Title</span>
+                            <span class="ax-toc-page">@sec.StartPage</span>
+                        </button>
+                    }
+                }
+            </nav>
+        </aside>
+    }
+
+    <section class="ax-pdf-center" aria-label="Lecteur PDF">
+        <header class="ax-pdf-topbar">
+            <div class="ax-pdf-topbar-group">
+                <button type="button" class="ga-icon-btn small @(_tocOpen ? "on" : "")" title="Sommaire" aria-label="Basculer le sommaire"
+                        @onclick="() => _tocOpen = !_tocOpen">
+                    <Icon Name="menu" Size="16" />
+                </button>
+                <button type="button" class="ax-act-btn @(_liked ? "on" : "")" title="Pertinent" @onclick="LikeAsync">
+                    <Icon Name="thumb-up" Size="14" />
+                </button>
+                <button type="button" class="ax-act-btn @(_saved ? "on" : "")" title="Enregistrer" @onclick="SaveAsync">
+                    <Icon Name="@(_saved ? "bookmark-fill" : "bookmark")" Size="14" />
+                </button>
+                <button type="button" class="ax-act-btn" title="Partager" @onclick="ShareAsync">
+                    <Icon Name="share" Size="14" />
+                </button>
+            </div>
+
+            <div class="ax-pill-tabs" role="tablist" aria-label="Mode d'affichage">
+                <a role="tab" class="ax-pill-tab" href="/app/explorer/abs/@Uri.EscapeDataString(CleanPaperId)" aria-selected="false">Résumé</a>
+                <button type="button" role="tab" class="ax-pill-tab on" aria-selected="true">Papier</button>
+            </div>
+
+            <div class="ax-pdf-topbar-group">
+                <span class="ax-pdf-page-ind" title="Page affichée">
+                    @_currentPage / @(_paper?.PageCount > 0 ? _paper.PageCount.ToString() : "—")
+                </span>
+                <button type="button" class="ga-icon-btn small" title="Zoom arrière" aria-label="Zoom arrière" @onclick="ZoomOut">
+                    <Icon Name="zoom-out" Size="15" />
+                </button>
+                <button type="button" class="ga-icon-btn small" title="Zoom avant" aria-label="Zoom avant" @onclick="ZoomIn">
+                    <Icon Name="zoom-in" Size="15" />
+                </button>
+                <a class="ga-icon-btn small" href="@ProxiedPdfBaseUrl" download="@($"arxiv-{CleanPaperId}.pdf")" title="Télécharger le PDF" aria-label="Télécharger le PDF">
+                    <Icon Name="download" Size="15" />
+                </a>
+                <button type="button" class="ga-icon-btn small" title="Imprimer" aria-label="Imprimer" @onclick="PrintAsync">
+                    <Icon Name="printer" Size="15" />
+                </button>
+                <button type="button" class="ga-icon-btn small @(_pdfDark ? "on" : "")" title="Mode sombre PDF" aria-label="Mode sombre PDF"
+                        @onclick="() => _pdfDark = !_pdfDark">
+                    <Icon Name="@(_pdfDark ? "sun" : "moon")" Size="15" />
+                </button>
+            </div>
+        </header>
+
+        <div class="ax-pdf-viewport">
+            <iframe @key="@_frameReloadKey"
+                    id="ax-paper-pdf-frame"
+                    class="ax-pdf-frame-full @(_pdfDark ? "dark-invert" : "")"
+                    src="@ProxiedPdfUrl"
+                    title="@(_paper?.Title ?? CleanPaperId)"></iframe>
+
+            @* Rail d'actions flottantes en bas à droite (style alphaXiv) *@
+            <div class="ax-reader-float-rail" aria-label="Actions rapides">
+                <a class="ax-float-btn" href="/app/explorer/abs/@Uri.EscapeDataString(CleanPaperId)" title="Infos &amp; Aperçu IA">
+                    <Icon Name="info" Size="16" />
+                </a>
+                <button type="button" class="ax-float-btn" title="Citer la sélection dans l'Assistant" @onclick="QuoteSelectionAsync">
+                    <Icon Name="quote" Size="16" />
+                </button>
+                <button type="button" class="ax-float-btn accent @(_assistantOpen ? "on" : "")" title="Basculer l'Assistant"
+                        @onclick="() => _assistantOpen = !_assistantOpen">
+                    <Icon Name="bot" Size="18" />
+                </button>
+            </div>
+        </div>
+    </section>
+
+    @if (_assistantOpen)
+    {
+        <aside class="ax-pdf-assistant">
+            <PaperAssistantPanel PaperId="@CleanPaperId"
+                                 PaperTitle="@_paper?.Title"
+                                 QuotedPassage="@_quoted"
+                                 OnClearQuote="() => _quoted = null"
+                                 OnClose="() => _assistantOpen = false"
+                                 OnImportCourse="ImportToCourseAsync"
+                                 OnJumpToPage="JumpToPage" />
+        </aside>
+    }
+</div>
+
+@code {
+    [Parameter] public string PaperId { get; set; } = "";
+    [SupplyParameterFromQuery(Name = "page")] public int? InitialPage { get; set; }
+    [SupplyParameterFromQuery(Name = "assistant")] public string? OpenAssistantQuery { get; set; }
+
+    private PaperDetail? _paper;
+    private string? _loadedId, _activeSectionId, _quoted;
+    private bool _loading = true, _tocOpen = true, _assistantOpen = true, _pdfDark, _pdfDarkSynced, _liked, _saved;
+    private int _currentPage = 1;
+    private int _zoom = 100;
+    private int _frameReloadKey = 1;
+    private IJSObjectReference? _js;
+
+    private string CleanPaperId => Uri.UnescapeDataString(PaperId ?? "").Trim();
+    private string ProxiedPdfBaseUrl => $"/api/explorer/pdf/{Uri.EscapeDataString(CleanPaperId)}";
+    private string ProxiedPdfUrl => $"{ProxiedPdfBaseUrl}#page={_currentPage}&zoom={_zoom}";
+
+    protected override async Task LoadAsync()
+    {
+        if (InitialPage is > 0) _currentPage = InitialPage.Value;
+        await SyncPdfThemeAsync();
+        await LoadPaperAsync(CleanPaperId);
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Ready) return;
+        if (InitialPage is > 0 && InitialPage.Value != _currentPage)
+        {
+            _currentPage = InitialPage.Value;
+            _frameReloadKey++;
+        }
+        if (!string.Equals(_loadedId, CleanPaperId, StringComparison.OrdinalIgnoreCase))
+            await LoadPaperAsync(CleanPaperId);
+    }
+
+    private async Task LoadPaperAsync(string id)
+    {
+        _loadedId = id;
+        _loading = true;
+        var res = await Api.GetPaperAsync(id);
+        _loading = false;
+        if (res.Ok && res.Value is not null)
+        {
+            _paper = res.Value;
+            _activeSectionId = _paper.Sections.FirstOrDefault()?.Id;
+        }
+    }
+
+    private async Task SyncPdfThemeAsync()
+    {
+        if (_pdfDarkSynced) return;
+        _pdfDarkSynced = true;
+        try
+        {
+            _js ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/GPOE26.UI/gpoe-app.js");
+            _pdfDark = await _js.InvokeAsync<string>("getTheme") == "dark";
+        }
+        catch { }
+    }
+
+    private void JumpToSection(PaperSection section)
+    {
+        _activeSectionId = section.Id;
+        JumpToPage(section.StartPage);
+    }
+
+    private void JumpToPage(int page)
+    {
+        _currentPage = Math.Max(1, page);
+        _frameReloadKey++;
+    }
+
+    private void ZoomIn()
+    {
+        _zoom = Math.Min(220, _zoom + 15);
+        _frameReloadKey++;
+    }
+
+    private void ZoomOut()
+    {
+        _zoom = Math.Max(60, _zoom - 15);
+        _frameReloadKey++;
+    }
+
+    private async Task PrintAsync()
+    {
+        try
+        {
+            _js ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/GPOE26.UI/gpoe-app.js");
+            await _js.InvokeVoidAsync("printFrame", "#ax-paper-pdf-frame");
+        }
+        catch { }
+    }
+
+    private async Task QuoteSelectionAsync()
+    {
+        try
+        {
+            _js ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/GPOE26.UI/gpoe-app.js");
+            var selected = await _js.InvokeAsync<string>("selectedPageText", 600);
+            if (!string.IsNullOrWhiteSpace(selected))
+            {
+                _quoted = selected;
+                _assistantOpen = true;
+            }
+            else
+            {
+                _assistantOpen = true;
+            }
+        }
+        catch { }
+    }
+
+    private async Task LikeAsync()
+    {
+        _liked = true;
+        await RecommendationApi.RecordInteractionAsync(new(RecommendationCatalog.Arxiv, CleanPaperId, RecommendationAction.Feedback, RecommendationFeedback.Relevant, true));
+    }
+
+    private async Task SaveAsync()
+    {
+        _saved = !_saved;
+        await RecommendationApi.RecordInteractionAsync(new(RecommendationCatalog.Arxiv, CleanPaperId, _saved ? RecommendationAction.Saved : RecommendationAction.Unsaved, null, true));
+    }
+
+    private async Task ShareAsync()
+    {
+        _js ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/GPOE26.UI/gpoe-app.js");
+        await _js.InvokeAsync<bool>("copyText", Nav.Uri);
+    }
+
+    private async Task ImportToCourseAsync()
+    {
+        var url = _paper?.Url ?? $"https://arxiv.org/abs/{CleanPaperId}";
+        var created = await Courses.ImportLinkAsync(url);
+        if (created.Ok && created.Value is not null)
+            Nav.NavigateTo($"/app/cours/{created.Value.Id}");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try { if (_js is not null) await _js.DisposeAsync(); }
+        catch (JSDisconnectedException) { }
+    }
+}

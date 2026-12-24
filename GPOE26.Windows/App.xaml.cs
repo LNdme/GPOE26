@@ -55,7 +55,7 @@ public partial class App : Application
         Client(ApiClients.User, addresses.User, TimeSpan.FromSeconds(30));
         Client(ApiClients.Cours, addresses.Cours, TimeSpan.FromMinutes(3));   // comme le site : mise en forme et génération par l'IA
         Client(ApiClients.Quiz, addresses.Quiz, TimeSpan.FromMinutes(3));     // quiz et exercices générés par des modèles gratuits, parfois lents
-        Client(ApiClients.Site, addresses.ApiService, TimeSpan.FromSeconds(30));
+        Client(ApiClients.Site, addresses.ApiService, TimeSpan.FromMinutes(2));
         Client(ApiClients.Chat, addresses.Chat, TimeSpan.FromMinutes(5));   // réponse du tuteur en flux : jusqu'à quatre minutes
         services.AddHttpClient(DesktopOfflineSync.MediaHttpClientName, c =>
         {

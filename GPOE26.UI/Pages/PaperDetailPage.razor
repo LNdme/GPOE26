@@ -1,0 +1,447 @@
+@page "/app/explorer/abs/{*PaperId}"
+@layout AppLayout
+@inherits AppPage
+@implements IAsyncDisposable
+@inject ExplorerApi Api
+@inject RecommendationApi RecommendationApi
+@inject ICourseApi Courses
+@inject IJSRuntime JS
+
+<PageTitle>@(_paper?.Title ?? $"arXiv:{PaperId}") — GPOE26</PageTitle>
+
+@if (_loading)
+{
+    <div class="ga-page"><Loading Text="Chargement de l'article et extraction du texte intégral…" /></div>
+}
+else if (_paper is null)
+{
+    <div class="ga-page">
+        <Alert Message="@(_error ?? "Article introuvable sur arXiv.")" />
+        <a class="ga-back" href="/app/explorer"><Icon Name="left" /> Retour à Explorer</a>
+    </div>
+}
+else
+{
+    <div class="ax-abs-shell @(_infoOpen ? "with-info" : "")" @ref="_root">
+        <div class="ax-abs-main">
+            <header class="ax-abs-topbar">
+                <div class="ax-abs-topbar-left">
+                    <a class="ga-icon-btn small" href="/app/explorer" title="Retour à Explorer" aria-label="Retour à Explorer">
+                        <Icon Name="left" Size="16" />
+                    </a>
+                    <span class="ga-small ga-muted">Soumis le @_paper.PublishedAt.ToLocalTime().ToString("d MMM yyyy")</span>
+                </div>
+
+                <div class="ax-pill-tabs" role="tablist" aria-label="Mode d'affichage">
+                    <button type="button" role="tab" class="ax-pill-tab on" aria-selected="true">Résumé</button>
+                    <a role="tab" class="ax-pill-tab" href="/app/explorer/pdf/@Uri.EscapeDataString(_paper.Id)" aria-selected="false">Papier</a>
+                </div>
+
+                <div class="ax-abs-topbar-right">
+                    <label for="ax-lang-select" class="ga-sr-only">Langue de l'aperçu IA</label>
+                    <div class="ax-lang-pill">
+                        <Icon Name="globe" Size="14" />
+                        <select id="ax-lang-select" value="@_lang" @onchange="OnLanguageChangedAsync" disabled="@_loadingOverview">
+                            <option value="fr">FR</option>
+                            <option value="en">EN</option>
+                        </select>
+                    </div>
+                    @if (!_infoOpen)
+                    {
+                        <button type="button" class="ga-icon-btn small" title="Afficher les infos de l'article" aria-label="Infos de l'article" @onclick="() => _infoOpen = true">
+                            <Icon Name="info" Size="16" />
+                        </button>
+                    }
+                </div>
+            </header>
+
+            <article class="ax-abs-article">
+                <Alert Message="@_error" />
+                @if (_notice is not null)
+                {
+                    <Alert Message="@_notice" Kind="success" />
+                }
+
+                <h1 class="ax-abs-title">@_paper.Title</h1>
+
+                @if (_paper.EnrichedAuthors.Count > 0 || _paper.Authors.Count > 0)
+                {
+                    <div class="ax-author-row ax-abs-authors">
+                        @if (_paper.EnrichedAuthors.Count > 0)
+                        {
+                            @foreach (var author in _paper.EnrichedAuthors)
+                            {
+                                var target = string.IsNullOrWhiteSpace(author.ResearcherId) ? author.Name : author.ResearcherId;
+                                <a class="ax-author-chip clickable" href="/app/chercheurs/@Uri.EscapeDataString(target)"
+                                   title="@(author.Affiliation is { Length: > 0 } ? $"{author.Name} · {author.Affiliation}" : $"Profil chercheur de {author.Name}")">
+                                    <span class="ax-author-dot" aria-hidden="true">@Labels.Initial(author.Name)</span>
+                                    <span>@author.Name</span>
+                                    @if (author.Verified)
+                                    {
+                                        <span class="ax-verified"><Icon Name="verified" Size="12" /></span>
+                                    }
+                                </a>
+                            }
+                        }
+                        else
+                        {
+                            @foreach (var name in _paper.Authors)
+                            {
+                                <a class="ax-author-chip clickable" href="/app/chercheurs/@Uri.EscapeDataString(name)">
+                                    <span class="ax-author-dot" aria-hidden="true">@Labels.Initial(name)</span>
+                                    <span>@name</span>
+                                </a>
+                            }
+                        }
+                    </div>
+                }
+
+                <section class="ax-abs-block" aria-labelledby="h-abstract">
+                    <span id="h-abstract" class="ax-section-kicker">ABSTRACT</span>
+                    <div class="ax-abs-text">@((MarkupString)MarkdownRenderer.Render(_paper.Abstract).Html)</div>
+                </section>
+
+                <div class="ax-abs-actions">
+                    <a class="ax-view-paper-btn" href="/app/explorer/pdf/@Uri.EscapeDataString(_paper.Id)">
+                        <Icon Name="file" Size="16" /> Lire le papier
+                    </a>
+                    <button type="button" class="ax-act-btn @(_liked ? "on" : "")" @onclick="LikeAsync">
+                        <Icon Name="thumb-up" Size="15" /> @(_liked ? "Aimé" : "Pertinent")
+                    </button>
+                    <button type="button" class="ax-act-btn @(_saved ? "on" : "")" @onclick="SaveAsync">
+                        <Icon Name="@(_saved ? "bookmark-fill" : "bookmark")" Size="15" /> @(_saved ? "Enregistré" : "Enregistrer")
+                    </button>
+                    <button type="button" class="ax-act-btn" title="Copier le lien" @onclick="ShareAsync">
+                        <Icon Name="share" Size="15" />
+                    </button>
+                    <a class="ax-act-btn" href="/app/explorer/pdf/@Uri.EscapeDataString(_paper.Id)?assistant=1" title="Ouvrir l'Assistant sur cet article">
+                        <Icon Name="chat" Size="15" /> Assistant
+                    </a>
+                </div>
+
+                <hr class="ga-divider" />
+
+                <section class="ax-overview-section" aria-labelledby="h-ai-overview">
+                    <div class="ax-overview-head">
+                        <div class="ga-row" style="gap:6px">
+                            <span id="h-ai-overview" class="ax-section-kicker">AI OVERVIEW</span>
+                            @if (_overview?.IsAiGenerated == true)
+                            {
+                                <span class="ga-tag green">Texte intégral (@_paper.PageCount p.)</span>
+                            }
+                            else if (_paper.HasFullText)
+                            {
+                                <span class="ga-tag grey">Extraction intégrale (@_paper.PageCount p.)</span>
+                            }
+                        </div>
+                        <div class="ga-actions">
+                            @if (_overview is not null)
+                            {
+                                <button type="button" class="ax-act-btn" @onclick="CopyOverviewAsync">
+                                    <Icon Name="copy" Size="14" /> @(_copiedOverview ? "Copié" : "Copier")
+                                </button>
+                                <button type="button" class="ax-act-btn" disabled="@_loadingOverview" @onclick="() => LoadOverviewAsync(refresh: true)">
+                                    <Icon Name="refresh" Size="14" /> Régénérer
+                                </button>
+                            }
+                        </div>
+                    </div>
+
+                    @if (_loadingOverview)
+                    {
+                        <div class="ax-overview-loading">
+                            <Loading Text="Rédaction de l'aperçu approfondi à partir du PDF complet…" />
+                        </div>
+                    }
+                    else if (_overview is not null)
+                    {
+                        @if (_overview.Notice is { Length: > 0 } ovNotice)
+                        {
+                            <div class="ax-info-notice"><Icon Name="info" Size="15" /><span>@ovNotice</span></div>
+                        }
+
+                        <div class="ax-overview-prose">
+                            @((MarkupString)RenderOverviewWithPageLinks(_overview.Markdown, _paper.Id))
+                        </div>
+
+                        @if (_overview.Figures.Count > 0)
+                        {
+                            <div class="ax-overview-figures">
+                                @foreach (var fig in _overview.Figures.Take(3))
+                                {
+                                    <figure class="ax-detail-figure">
+                                        <img src="@fig.Url" alt="@(fig.Caption ?? $"Figure de {_paper.Title}")" loading="lazy" referrerpolicy="no-referrer" />
+                                        @if (!string.IsNullOrWhiteSpace(fig.Caption))
+                                        {
+                                            <figcaption>@fig.Caption</figcaption>
+                                        }
+                                    </figure>
+                                }
+                            </div>
+                        }
+                    }
+                </section>
+            </article>
+        </div>
+
+        @if (_infoOpen)
+        {
+            <aside class="ax-paper-info" aria-label="Infos de l'article">
+                <header class="ax-paper-info-head">
+                    <strong>Infos de l'article</strong>
+                    <button type="button" class="ga-icon-btn small" aria-label="Fermer le panneau d'infos" @onclick="() => _infoOpen = false">
+                        <Icon Name="x" Size="16" />
+                    </button>
+                </header>
+
+                <div class="ax-paper-info-body">
+                    <div class="ax-info-links">
+                        <a class="ax-info-action" href="/app/explorer/pdf/@Uri.EscapeDataString(_paper.Id)?assistant=1">
+                            <Icon Name="spark" Size="15" /> Interroger l'Assistant IA
+                        </a>
+                        <button type="button" class="ax-info-action" disabled="@_importing" @onclick="ImportToCourseAsync">
+                            <Icon Name="plus" Size="15" /> @(_importing ? "Import en cours…" : "Importer dans Mes cours")
+                        </button>
+                        <a class="ax-info-action" href="@_paper.Url" target="_blank" rel="noopener noreferrer">
+                            <Icon Name="external" Size="15" /> Voir sur arXiv (@_paper.Id)
+                        </a>
+                    </div>
+
+                    <div class="ax-info-stats">
+                        <span><Icon Name="eye" Size="14" /> @_paper.Views vue@(_paper.Views > 1 ? "s" : "")</span>
+                        <span class="ax-version-pill">@_paper.Version</span>
+                    </div>
+
+                    <div class="ax-info-block">
+                        <div class="ax-info-block-head">
+                            <span class="ax-section-kicker">BIBTEX</span>
+                            <button type="button" class="ax-act-btn" style="min-height:26px; padding:0 8px" @onclick="CopyBibTeXAsync">
+                                <Icon Name="copy" Size="13" /> @(_copiedBib ? "Copié" : "Copier")
+                            </button>
+                        </div>
+                        <pre class="ax-bibtex-box"><code>@_paper.BibTeX</code></pre>
+                    </div>
+
+                    @if (_paper.Sections.Count > 0)
+                    {
+                        <div class="ax-info-block">
+                            <span class="ax-section-kicker">SOMMAIRE (@_paper.PageCount PAGES)</span>
+                            <ul class="ax-info-toc">
+                                @foreach (var sec in _paper.Sections.Where(s => s.Level <= 2).Take(10))
+                                {
+                                    <li>
+                                        <a href="/app/explorer/pdf/@Uri.EscapeDataString(_paper.Id)?page=@sec.StartPage">
+                                            <span>@(string.IsNullOrEmpty(sec.Number) ? "" : $"{sec.Number} ")@sec.Title</span>
+                                            <small>p.@sec.StartPage</small>
+                                        </a>
+                                    </li>
+                                }
+                            </ul>
+                        </div>
+                    }
+
+                    <div class="ax-info-block">
+                        <span class="ax-section-kicker">ARTICLES LIÉS</span>
+                        @if (_related.Count == 0)
+                        {
+                            <p class="ga-small ga-muted" style="margin:0">Recherche d'articles proches…</p>
+                        }
+                        else
+                        {
+                            <div class="ax-related-list">
+                                @foreach (var rel in _related)
+                                {
+                                    <a class="ax-related-item" href="/app/explorer/abs/@Uri.EscapeDataString(rel.Id)">
+                                        @if (rel.ThumbnailUrl is { Length: > 0 } thumb)
+                                        {
+                                            <img src="@thumb" alt="" loading="lazy" referrerpolicy="no-referrer" />
+                                        }
+                                        else
+                                        {
+                                            <span class="ax-related-thumb-ph"><Icon Name="file" Size="16" /></span>
+                                        }
+                                        <span class="ax-related-meta">
+                                            <strong>@rel.Title</strong>
+                                            <small>@rel.PublishedAt.ToLocalTime().ToString("d MMM yyyy")</small>
+                                        </span>
+                                    </a>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+            </aside>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public string PaperId { get; set; } = "";
+
+    private PaperDetail? _paper;
+    private PaperOverview? _overview;
+    private List<ExplorerPaper> _related = [];
+    private string _lang = "fr";
+    private string? _loadedId, _error, _notice;
+    private bool _loading = true, _loadingOverview, _infoOpen = true, _liked, _saved, _importing, _copiedBib, _copiedOverview, _needsMath;
+    private ElementReference _root;
+    private IJSObjectReference? _js;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Ready) return;
+        var clean = Uri.UnescapeDataString(PaperId ?? "").Trim();
+        if (string.Equals(_loadedId, clean, StringComparison.OrdinalIgnoreCase)) return;
+        _loadedId = clean;
+        await LoadPaperAsync(clean);
+    }
+
+    protected override async Task LoadAsync()
+    {
+        var clean = Uri.UnescapeDataString(PaperId ?? "").Trim();
+        _loadedId = clean;
+        await LoadPaperAsync(clean);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_needsMath) return;
+        _needsMath = false;
+        try
+        {
+            _js ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/GPOE26.UI/gpoe-app.js");
+            await _js.InvokeVoidAsync("renderMath", _root);
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+    }
+
+    private async Task LoadPaperAsync(string id)
+    {
+        _loading = true;
+        _error = null;
+        _paper = null;
+        _overview = null;
+        _related = [];
+        StateHasChanged();
+
+        var res = await Api.GetPaperAsync(id);
+        _loading = false;
+        if (!res.Ok || res.Value is null)
+        {
+            _error = res.Error ?? "Article arXiv introuvable.";
+            return;
+        }
+
+        _paper = res.Value;
+        _needsMath = true;
+        StateHasChanged();
+
+        var overviewTask = LoadOverviewAsync(refresh: false);
+        var relatedTask = LoadRelatedAsync(id);
+        await Task.WhenAll(overviewTask, relatedTask);
+    }
+
+    private async Task LoadOverviewAsync(bool refresh)
+    {
+        if (_paper is null) return;
+        _loadingOverview = true;
+        StateHasChanged();
+        try
+        {
+            var res = await Api.GetPaperOverviewAsync(_paper.Id, _lang, refresh);
+            if (res.Ok && res.Value is not null)
+            {
+                _overview = res.Value;
+                _needsMath = true;
+            }
+        }
+        finally
+        {
+            _loadingOverview = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task LoadRelatedAsync(string id)
+    {
+        var res = await Api.GetRelatedPapersAsync(id);
+        if (res.Ok && res.Value is not null)
+        {
+            _related = res.Value;
+            StateHasChanged();
+        }
+    }
+
+    private async Task OnLanguageChangedAsync(ChangeEventArgs e)
+    {
+        _lang = e.Value?.ToString() == "en" ? "en" : "fr";
+        await LoadOverviewAsync(refresh: false);
+    }
+
+    private async Task LikeAsync()
+    {
+        if (_paper is null) return;
+        _liked = true;
+        await RecommendationApi.RecordInteractionAsync(new(RecommendationCatalog.Arxiv, _paper.Id, RecommendationAction.Feedback, RecommendationFeedback.Relevant, true));
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_paper is null) return;
+        _saved = !_saved;
+        await RecommendationApi.RecordInteractionAsync(new(RecommendationCatalog.Arxiv, _paper.Id, _saved ? RecommendationAction.Saved : RecommendationAction.Unsaved, null, true));
+    }
+
+    private async Task ShareAsync()
+    {
+        _js ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/GPOE26.UI/gpoe-app.js");
+        await _js.InvokeAsync<bool>("copyText", Nav.Uri);
+        _notice = "Lien de l'article copié.";
+    }
+
+    private async Task CopyBibTeXAsync()
+    {
+        if (_paper is null) return;
+        _js ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/GPOE26.UI/gpoe-app.js");
+        _copiedBib = await _js.InvokeAsync<bool>("copyText", _paper.BibTeX);
+    }
+
+    private async Task CopyOverviewAsync()
+    {
+        if (_overview is null) return;
+        _js ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/GPOE26.UI/gpoe-app.js");
+        _copiedOverview = await _js.InvokeAsync<bool>("copyText", _overview.Markdown);
+    }
+
+    private async Task ImportToCourseAsync()
+    {
+        if (_paper is null) return;
+        _importing = true;
+        var created = await Courses.ImportLinkAsync(_paper.Url);
+        _importing = false;
+        if (!created.Ok || created.Value is null)
+        {
+            _error = created.Error ?? "Impossible d'importer cet article.";
+            return;
+        }
+        Nav.NavigateTo($"/app/cours/{created.Value.Id}");
+    }
+
+    private static string RenderOverviewWithPageLinks(string markdown, string paperId)
+    {
+        var html = MarkdownRenderer.Render(markdown).Html;
+        var escapedId = Uri.EscapeDataString(paperId);
+        return System.Text.RegularExpressions.Regex.Replace(
+            html,
+            @"\[p\.?\s*(\d+)\]",
+            m => $"<a class=\"ax-page-cite\" href=\"/app/explorer/pdf/{escapedId}?page={m.Groups[1].Value}\">[p{m.Groups[1].Value}]</a>",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try { if (_js is not null) await _js.DisposeAsync(); }
+        catch (JSDisconnectedException) { }
+    }
+}

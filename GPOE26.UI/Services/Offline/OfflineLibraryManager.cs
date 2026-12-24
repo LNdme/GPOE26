@@ -86,11 +86,36 @@ public sealed class OfflineLibraryManager
             LocalPdfRelativePath: existing?.LocalPdfRelativePath,
             TotalBytes: existing?.TotalBytes ?? EstimateJsonBytes(paper),
             SavedAt: existing?.SavedAt ?? now,
-            LastOpenedAt: now);
+            LastOpenedAt: now,
+            Detail: existing?.Detail,
+            Overview: existing?.Overview,
+            ExtractedFullText: existing?.ExtractedFullText);
 
         entry = entry with { TotalBytes = ComputeArticleBytes(entry) };
         await _store.PutRecordAsync(userId, key, entry);
         return entry;
+    }
+
+    public async Task<OfflineArticleEntry?> SaveArticleEnrichmentAsync(
+        Guid userId,
+        string paperId,
+        PaperDetail? detail = null,
+        PaperOverview? overview = null,
+        string? extractedFullText = null)
+    {
+        var key = ArticleKey(paperId);
+        var existing = (await _store.GetRecordAsync<OfflineArticleEntry>(userId, key))?.Value;
+        if (existing is null) return null;
+
+        var updated = existing with
+        {
+            Detail = detail ?? existing.Detail,
+            Overview = overview ?? existing.Overview,
+            ExtractedFullText = !string.IsNullOrWhiteSpace(extractedFullText) ? extractedFullText : existing.ExtractedFullText
+        };
+        updated = updated with { TotalBytes = ComputeArticleBytes(updated) };
+        await _store.PutRecordAsync(userId, key, updated);
+        return updated;
     }
 
     public async Task<OfflineArticleEntry?> GetArticleAsync(Guid userId, string paperId) =>

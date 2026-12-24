@@ -10,7 +10,7 @@ public sealed class AgentProfileRoutingTests
         var catalog = AgentProfileCatalog.CreateDefault();
 
         var ids = catalog.Profiles.Select(profile => profile.Id).ToHashSet(StringComparer.Ordinal);
-        Assert.Equal(7, ids.Count);
+        Assert.Equal(8, ids.Count);
         Assert.Contains(AgentProfileIds.Pedagogical, ids);
         Assert.Contains(AgentProfileIds.SimulationAndCoding, ids);
         Assert.Contains(AgentProfileIds.DataAnalysis, ids);
@@ -18,6 +18,7 @@ public sealed class AgentProfileRoutingTests
         Assert.Contains(AgentProfileIds.ScientificExplanation, ids);
         Assert.Contains(AgentProfileIds.CourseAuthor, ids);
         Assert.Contains(AgentProfileIds.Personal, ids);
+        Assert.Contains(AgentProfileIds.PaperAssistant, ids);
     }
 
     [Fact]
@@ -52,6 +53,7 @@ public sealed class AgentProfileRoutingTests
     [InlineData(AgentProfileIds.ScientificExplanation)]
     [InlineData(AgentProfileIds.CourseAuthor)]
     [InlineData(AgentProfileIds.Personal)]
+    [InlineData(AgentProfileIds.PaperAssistant)]
     public void RouterSelectsRequestedProfile(string profileId)
     {
         var catalog = AgentProfileCatalog.CreateDefault();

@@ -12,6 +12,18 @@
         </div>
     </div>
 
+    <nav class="ax-dash-shortcuts" aria-label="Accès rapides">
+        <a class="ax-act-btn" href="/app/abonnement"><Icon Name="card" Size="14" /> Abonnement &amp; paiements</a>
+        <a class="ax-act-btn" href="/app/espaces"><Icon Name="layers" Size="14" /> Mes espaces</a>
+        @if (Session.HasHat(UserHats.Learner))
+        {
+            <a class="ax-act-btn" href="/app/evaluations"><Icon Name="check" Size="14" /> Évaluations</a>
+            <a class="ax-act-btn" href="/app/emploi-du-temps"><Icon Name="calendar" Size="14" /> Emploi du temps</a>
+            <a class="ax-act-btn" href="/app/historique"><Icon Name="history" Size="14" /> Mon historique</a>
+        }
+        <a class="ax-act-btn" href="/app/mcp"><Icon Name="key" Size="14" /> MCP</a>
+    </nav>
+
     @if (_loading)
     {
         <Loading />
