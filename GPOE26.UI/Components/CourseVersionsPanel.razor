@@ -1,0 +1,225 @@
+@* Panneau latéral d'historique des versions d'un cours (lot P2 — Contenu vivant : « un cours partagé ne change jamais en silence »). *@
+@inject ICourseApi Courses
+
+<section class="ax-side-pane" aria-label="Historique des versions du cours">
+    <header class="ax-side-head">
+        <div class="grow">
+            <strong>Historique des versions</strong>
+            <span class="ga-small ga-muted">Révisions enregistrées et comparaisons</span>
+        </div>
+        <button type="button" class="ga-icon-btn" style="width:30px; height:30px" title="Actualiser" aria-label="Actualiser les versions" disabled="@_loading" @onclick="ReloadAsync">
+            <Icon Name="history" Size="15" />
+        </button>
+    </header>
+
+    <div class="ax-side-scroll">
+        <Alert Message="@_error" />
+        <Alert Message="@_info" Kind="success" />
+
+        @if (IsOwner)
+        {
+            <form class="ax-ver-snapshot-form" @onsubmit="CreateSnapshotAsync" @onsubmit:preventDefault>
+                <label for="ver-summary-@CourseId" class="ga-sr-only">Résumé de la version</label>
+                <input id="ver-summary-@CourseId" class="ga-input" maxlength="400"
+                       placeholder="Résumé de la révision (ex. Correction formule p. 3)…"
+                       @bind="_summary" @bind:event="oninput" disabled="@_creating" />
+                <button type="submit" class="ga-btn small" disabled="@_creating">
+                    <Icon Name="plus" Size="14" /> @(_creating ? "Enregistrement…" : "Enregistrer une version")
+                </button>
+            </form>
+        }
+
+        @if (_loading)
+        {
+            <Loading Text="Chargement de l'historique…" />
+        }
+        else if (_versions.Count == 0)
+        {
+            <div class="ax-side-empty">
+                <Icon Name="layers" Size="20" />
+                <p>@(IsOwner ? "Aucune version archivée pour le moment. Une version est créée automatiquement à chaque publication ou mise à jour d'un cours partagé, ou manuellement ci-dessus." : "Aucune version archivée pour ce cours.")</p>
+            </div>
+        }
+        else
+        {
+            <div class="ax-ver-list">
+                @foreach (var v in _versions)
+                {
+                    var selected = _selectedNumber == v.VersionNumber;
+                    <article class="ax-ver-card @(selected ? "on" : "")">
+                        <button type="button" class="ax-ver-head" aria-expanded="@Aria.State(selected)" @onclick="() => ToggleVersionAsync(v.VersionNumber)">
+                            <span class="ax-ver-badge">v@(v.VersionNumber)</span>
+                            <span class="ax-ver-main">
+                                <strong>@(string.IsNullOrWhiteSpace(v.ChangeSummary) ? v.Title : v.ChangeSummary)</strong>
+                                <span class="ga-small ga-muted">@Labels.Date(v.CreatedAt)</span>
+                            </span>
+                            <Icon Name="chevron-down" Size="15" />
+                        </button>
+
+                        @if (selected)
+                        {
+                            <div class="ax-ver-detail">
+                                @if (_loadingDetail)
+                                {
+                                    <Loading Text="Chargement du détail…" />
+                                }
+                                else if (_detail is { } detail)
+                                {
+                                    <div class="ga-small ga-muted">
+                                        <strong>@detail.Title</strong> · @detail.Subject
+                                    </div>
+
+                                    @if (detail.DiffFromPrevious is { } diff)
+                                    {
+                                        <div class="ax-ver-diff">
+                                            <div class="ax-ver-diff-stats">
+                                                <span class="ax-diff-add">+@diff.AddedLines ligne(s)</span>
+                                                <span class="ax-diff-del">-@diff.RemovedLines ligne(s)</span>
+                                            </div>
+                                            @if (diff.PreviewLines.Count > 0)
+                                            {
+                                                <pre class="ax-ver-diff-pre">@foreach (var line in diff.PreviewLines){<span class="@(line.StartsWith('+') ? "ax-diff-line-add" : "ax-diff-line-del")">@line</span>
+}</pre>
+                                            }
+                                            else
+                                            {
+                                                <span class="ga-small ga-muted">Aucune différence de texte par rapport à la version précédente.</span>
+                                            }
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <span class="ga-small ga-muted">Version initiale archivée (@detail.SnapshotMarkdown.Length caractères).</span>
+                                    }
+
+                                    <details class="ax-ver-preview">
+                                        <summary>Aperçu du contenu archivé</summary>
+                                        <div class="ax-ver-md">@((MarkupString)MarkdownRenderer.Render(detail.SnapshotMarkdown).Html)</div>
+                                    </details>
+
+                                    @if (IsOwner)
+                                    {
+                                        <div class="ga-actions" style="margin-top:8px">
+                                            @if (_confirmRestore == detail.VersionNumber)
+                                            {
+                                                <button type="button" class="ga-btn small" disabled="@_restoring" @onclick="() => RestoreAsync(detail.VersionNumber)">
+                                                    @(_restoring ? "Restauration…" : $"Confirmer la restauration de v{detail.VersionNumber}")
+                                                </button>
+                                                <button type="button" class="ga-btn ghost small" disabled="@_restoring" @onclick="() => _confirmRestore = null">Annuler</button>
+                                            }
+                                            else
+                                            {
+                                                <button type="button" class="ga-btn secondary small" @onclick="() => _confirmRestore = detail.VersionNumber">
+                                                    <Icon Name="history" Size="14" /> Restaurer v@(detail.VersionNumber)
+                                                </button>
+                                            }
+                                        </div>
+                                    }
+                                }
+                            </div>
+                        }
+                    </article>
+                }
+            </div>
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Guid CourseId { get; set; }
+    [Parameter] public bool IsOwner { get; set; }
+    [Parameter] public EventCallback<CourseDetail> OnRestored { get; set; }
+    [Parameter] public EventCallback<int> OnCountChanged { get; set; }
+
+    private readonly List<CourseVersionSummary> _versions = new();
+    private CourseVersionDetail? _detail;
+    private Guid _loadedCourse;
+    private int? _selectedNumber, _confirmRestore;
+    private bool _loading = true, _loadingDetail, _creating, _restoring;
+    private string _summary = "";
+    private string? _error, _info;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedCourse == CourseId) return;
+        _loadedCourse = CourseId;
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        _loading = true;
+        _error = null;
+        var res = await Courses.VersionsAsync(CourseId);
+        _versions.Clear();
+        if (res.Ok && res.Value is not null)
+            _versions.AddRange(res.Value);
+        else
+            _error = res.Error;
+        _loading = false;
+        await NotifyCountAsync();
+    }
+
+    private async Task ToggleVersionAsync(int versionNumber)
+    {
+        _confirmRestore = null;
+        if (_selectedNumber == versionNumber)
+        {
+            _selectedNumber = null;
+            _detail = null;
+            return;
+        }
+        _selectedNumber = versionNumber;
+        _detail = null;
+        _loadingDetail = true;
+        _error = null;
+        var res = await Courses.VersionAsync(CourseId, versionNumber);
+        _loadingDetail = false;
+        if (res.Ok)
+            _detail = res.Value;
+        else
+            _error = res.Error;
+    }
+
+    private async Task CreateSnapshotAsync()
+    {
+        if (_creating) return;
+        _creating = true;
+        _error = null;
+        _info = null;
+        var res = await Courses.CreateVersionAsync(CourseId, string.IsNullOrWhiteSpace(_summary) ? null : _summary.Trim());
+        _creating = false;
+        if (!res.Ok || res.Value is null)
+        {
+            _error = res.Error ?? "Impossible d'enregistrer la version.";
+            return;
+        }
+        _versions.Insert(0, res.Value);
+        _summary = "";
+        _info = $"Version v{res.Value.VersionNumber} enregistrée.";
+        await NotifyCountAsync();
+    }
+
+    private async Task RestoreAsync(int versionNumber)
+    {
+        if (_restoring) return;
+        _restoring = true;
+        _error = null;
+        _info = null;
+        var res = await Courses.RestoreVersionAsync(CourseId, versionNumber);
+        _restoring = false;
+        _confirmRestore = null;
+        if (!res.Ok || res.Value is null)
+        {
+            _error = res.Error ?? "Impossible de restaurer cette version.";
+            return;
+        }
+        _info = $"Version v{versionNumber} restaurée (l'état précédent a été sauvegardé automatiquement).";
+        await ReloadAsync();
+        if (OnRestored.HasDelegate)
+            await OnRestored.InvokeAsync(res.Value);
+    }
+
+    private Task NotifyCountAsync() =>
+        OnCountChanged.HasDelegate ? OnCountChanged.InvokeAsync(_versions.Count) : Task.CompletedTask;
+}

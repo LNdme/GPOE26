@@ -22,6 +22,17 @@ public record CourseSection(Guid Id, CourseSectionType Type, string Content, int
 /// <summary>Avis « Ce cours vous a-t-il été utile ? » : le mien, et les totaux (pour l'auteur seulement).</summary>
 public record CourseFeedback(bool? Mine, int? Useful, int? NotUseful);
 
+public record CourseVersionDiffInfo(int AddedLines, int RemovedLines, List<string> PreviewLines);
+
+public record CourseVersionSummary(Guid Id, int VersionNumber, string Title, string Subject,
+    string? ChangeSummary, Guid CreatedByUserId, DateTime CreatedAt);
+
+public record CourseVersionDetail(Guid Id, int VersionNumber, string Title, string Subject, string? Description,
+    string SnapshotMarkdown, string? ChangeSummary, Guid CreatedByUserId, DateTime CreatedAt, CourseVersionDiffInfo? DiffFromPrevious);
+
+public record CourseAnnotationInfo(Guid Id, Guid CourseId, int? PageNumber, string? AnchorText,
+    string Note, string Color, DateTime CreatedAt, DateTime UpdatedAt);
+
 public record CourseDetail(Guid Id, string Title, string Subject, string? Description, CourseContentType ContentType,
     string? ExtractedText, string? PdfPath, List<CourseSection>? Sections, DateTime CreatedAt, DateTime UpdatedAt,
     CourseStatus Status, List<Guid>? ClassroomIds, Guid OwnerId, string? StructuringStatus = null, string? SourceUrl = null,

@@ -22,18 +22,62 @@ public partial class CourseImportService(PdfStructuringService pdf, ILogger<Cour
         var isPdf = resource.MediaType == "application/pdf" || HasSignature(resource.Data, "%PDF"u8);
         if (!isPdf && SafeWebFetcher.IsGoogleHost(resource.FinalUri) && target != requested)
             throw new CourseImportException("Ce document Google n'est pas accessible par lien. Partagez-le avec « Tous les utilisateurs disposant du lien », ou importez le PDF.");
-        if (!isPdf && resource.MediaType is not ("text/html" or "application/xhtml+xml" or ""))
-            throw new CourseImportException("Ce lien ne mène ni à une page web ni à un PDF. Pour un autre format, exportez-le d'abord en PDF.");
+
+        var docFormat = isPdf ? null : AdvancedDocumentExtractor.DetectFormat(resource.MediaType, resource.FileName, resource.FinalUri, resource.Data);
+        if (!isPdf && docFormat is null && resource.MediaType is not ("text/html" or "application/xhtml+xml" or ""))
+            throw new CourseImportException("Ce lien ne mène ni à une page web, ni à un PDF, ni à un notebook Jupyter/Markdown. Pour un autre format, exportez-le d'abord en PDF.");
 
         var course = new Course { Title = "Cours importé", Subject = Course.UnclassifiedSubject, OwnerId = ownerId, WorkspaceId = workspaceId, SourceUrl = requested.AbsoluteUri };
         db.Courses.Add(course);
 
         if (isPdf)
             ImportPdf(db, course, resource, webRoot, queueForAi);
+        else if (docFormat is not null)
+            ImportStructuredDocument(db, course, resource.Data, docFormat, resource.FileName ?? Path.GetFileName(resource.FinalUri.AbsolutePath), queueForAi);
         else
             await ImportPageAsync(db, course, resource, webRoot, queueForAi, ct);
 
         return course;
+    }
+
+    /// <summary>Importe directement un fichier technique/scientifique (.ipynb, .md, .txt) en cours structuré.</summary>
+    public async Task<Course> ImportDocumentFileAsync(CoursContext db, Guid ownerId, IFormFile file, bool queueForAi, CancellationToken ct, Guid? workspaceId = null)
+    {
+        if (file.Length == 0)
+            throw new CourseImportException("Le fichier est vide.");
+        if (file.Length > MaxDocumentBytes)
+            throw new CourseImportException($"Ce document dépasse la taille maximale de {MaxDocumentBytes / (1024 * 1024)} Mo.");
+
+        using var memory = new MemoryStream();
+        await file.CopyToAsync(memory, ct);
+        var data = memory.ToArray();
+
+        var format = AdvancedDocumentExtractor.DetectFormat(file.ContentType, file.FileName, null, data);
+        if (format is null)
+            throw new CourseImportException("Formats acceptés ici : notebook Jupyter (.ipynb), Markdown (.md) ou texte (.txt). Pour un PDF, utilisez l'import PDF.");
+
+        var course = new Course { Title = "Document importé", Subject = Course.UnclassifiedSubject, OwnerId = ownerId, WorkspaceId = workspaceId };
+        db.Courses.Add(course);
+        ImportStructuredDocument(db, course, data, format, file.FileName, queueForAi);
+        return course;
+    }
+
+    private void ImportStructuredDocument(CoursContext db, Course course, byte[] data, string format, string? fileName, bool queueForAi)
+    {
+        var fallbackTitle = TitleFromFile(fileName);
+        var extracted = format == "ipynb"
+            ? AdvancedDocumentExtractor.ExtractJupyterNotebook(data, fallbackTitle)
+            : AdvancedDocumentExtractor.ExtractMarkdownOrText(data, fallbackTitle, isMarkdown: format == "markdown");
+
+        if (extracted.Markdown.Count(char.IsLetter) < 20)
+            throw new CourseImportException("Ce document ne contient pas assez de texte exploitable.");
+
+        db.CourseSections.Add(new CourseSection { CourseId = course.Id, Type = SectionType.Paragraph, Content = extracted.Markdown, Order = 0 });
+        course.ContentType = ContentType.Text;
+        course.Title = Limit(extracted.Title, 200);
+        course.StructuringStatus = queueForAi ? PdfStructuringService.StatusPending : PdfStructuringService.StatusDone;
+        course.RebuildExtractedText();
+        course.ExtractedText ??= extracted.Markdown;
     }
 
     private void ImportPdf(CoursContext db, Course course, FetchedResource resource, string webRoot, bool queueForAi)

@@ -196,6 +196,35 @@ using (var scope = app.Services.CreateScope())
             ""UpdatedAt"" timestamp with time zone NOT NULL,
             CONSTRAINT ""PK_CourseFeedback"" PRIMARY KEY (""CourseId"", ""UserId"")
         )");
+    await db.Database.ExecuteSqlRawAsync(
+        @"CREATE TABLE IF NOT EXISTS ""CourseVersions"" (
+            ""Id"" uuid NOT NULL PRIMARY KEY,
+            ""CourseId"" uuid NOT NULL REFERENCES ""Courses"" (""Id"") ON DELETE CASCADE,
+            ""VersionNumber"" integer NOT NULL,
+            ""Title"" character varying(200) NOT NULL,
+            ""Subject"" character varying(100) NOT NULL,
+            ""Description"" text NULL,
+            ""SnapshotMarkdown"" text NOT NULL,
+            ""ChangeSummary"" character varying(400) NULL,
+            ""CreatedByUserId"" uuid NOT NULL,
+            ""CreatedAt"" timestamp with time zone NOT NULL
+        )");
+    await db.Database.ExecuteSqlRawAsync(
+        @"CREATE UNIQUE INDEX IF NOT EXISTS ""IX_CourseVersions_CourseId_VersionNumber"" ON ""CourseVersions"" (""CourseId"", ""VersionNumber"")");
+    await db.Database.ExecuteSqlRawAsync(
+        @"CREATE TABLE IF NOT EXISTS ""CourseAnnotations"" (
+            ""Id"" uuid NOT NULL PRIMARY KEY,
+            ""CourseId"" uuid NOT NULL REFERENCES ""Courses"" (""Id"") ON DELETE CASCADE,
+            ""UserId"" uuid NOT NULL,
+            ""PageNumber"" integer NULL,
+            ""AnchorText"" character varying(1000) NULL,
+            ""Note"" character varying(4000) NOT NULL,
+            ""Color"" character varying(24) NOT NULL,
+            ""CreatedAt"" timestamp with time zone NOT NULL,
+            ""UpdatedAt"" timestamp with time zone NOT NULL
+        )");
+    await db.Database.ExecuteSqlRawAsync(
+        @"CREATE INDEX IF NOT EXISTS ""IX_CourseAnnotations_CourseId_UserId_PageNumber"" ON ""CourseAnnotations"" (""CourseId"", ""UserId"", ""PageNumber"")");
     await CoursSeeder.SeedAsync(db);
 }
 
@@ -226,6 +255,7 @@ app.Use(async (context, next) =>
 app.UseStaticFiles();
 
 app.MapCourseSourceEndpoints();
+app.MapLivingContentEndpoints();
 
 // ─── Groupe /cours ────────────────────────────────────────────────────────────
 var cours = app.MapGroup("/cours")
@@ -750,6 +780,10 @@ cours.MapPut("/{id:guid}", async (
     if (course is null)
         return Results.NotFound(new { message = "Cours introuvable." });
 
+    // « Un cours partagé ne change jamais en silence » : capturer la version précédente avant modification
+    if (course.Status == CourseStatus.Published)
+        await LivingContentEndpoints.AppendSnapshotAsync(db, course, ownerId.Value, "Sauvegarde automatique avant modification");
+
     course.Title = req.Title.Length > 200 ? req.Title[..200] : req.Title;
     course.Subject = req.Subject.Length > 100 ? req.Subject[..100] : req.Subject;
     course.Description = req.Description;
@@ -833,6 +867,7 @@ cours.MapPut("/{id:guid}/sharing", async (Guid id, ShareCourseRequest req, Claim
     if (!workspace.CanManageCourses()) return Results.Forbid();
 
     var course = await db.Courses.OwnedByInWorkspace(ownerId.Value, workspace)
+        .Include(c => c.Sections)
         .Include(c => c.Sources)
         .FirstOrDefaultAsync(c => c.Id == id);
     if (course is null) return Results.NotFound(new { message = "Cours introuvable." });
@@ -853,6 +888,8 @@ cours.MapPut("/{id:guid}/sharing", async (Guid id, ShareCourseRequest req, Claim
     course.Status = req.Publish ? CourseStatus.Published : CourseStatus.Draft;
     course.PublishedAt = req.Publish ? course.PublishedAt ?? DateTime.UtcNow : null;
     course.UpdatedAt = DateTime.UtcNow;
+    if (req.Publish)
+        await LivingContentEndpoints.AppendSnapshotAsync(db, course, ownerId.Value, "Version publiée");
     await db.SaveChangesAsync();
     return Results.Ok(new CourseSummaryDto(course));
 })

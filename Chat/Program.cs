@@ -82,6 +82,8 @@ builder.Services.AddSingleton<IAgentRuntime>(sp => new ObservedAgentRuntime(
     sp.GetRequiredService<MafAgentRuntime>(),
     sp.GetRequiredService<ILogger<ObservedAgentRuntime>>()));
 builder.Services.Configure<McpDockerSandboxOptions>(builder.Configuration.GetSection("McpSandbox"));
+builder.Services.Configure<CodeSandboxOptions>(builder.Configuration.GetSection("CodeSandbox"));
+builder.Services.AddSingleton<IPythonCodeSandbox, DockerPythonSandbox>();
 builder.Services.AddSingleton<IMcpDockerEgressNetworkManager, DockerMcpEgressNetworkManager>();
 builder.Services.AddSingleton<IMcpSandboxClientFactory, DockerMcpSandboxClientFactory>();
 builder.Services.AddScoped<IMcpReadOnlyAdapter, ReadOnlyMcpProcessAdapter>();

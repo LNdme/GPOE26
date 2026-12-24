@@ -2,7 +2,10 @@ namespace GPOE26.Agent.Abstractions;
 
 public static class AgentToolNames
 {
+    public const string ReadCurrentCourse = "cours.read_current";
     public const string McpRead = "mcp.read";
+    public const string SimulationValidate = "simulation.validate";
+    public const string CodeRunPython = "code.run_python";
 }
 
 /// <summary>

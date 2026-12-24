@@ -31,26 +31,66 @@ public sealed class TutorCourseToolContext
     }
 }
 
-public sealed class TutorCourseToolExecutor(
-    TutorCourseToolContext context,
-    IHttpContextAccessor httpContextAccessor,
-    IMcpReadOnlyAdapter? mcpAdapter = null,
-    IAgentExtensionRegistry? extensionRegistry = null,
-    ILogger<TutorCourseToolExecutor>? logger = null) : IAgentToolExecutor
+public sealed class TutorCourseToolExecutor : IAgentToolExecutor
 {
     private const int MaxMcpToolArgumentsBytes = 256 * 1024;
+    private const int MaxToolArgumentsBytes = 64 * 1024;
 
     private static readonly AgentToolDefinition ReadCurrentCourse = new(
-        "cours.read_current",
-        "Lit le contenu du cours actuel, déjà autorisé pour l'élève.",
+        AgentToolNames.ReadCurrentCourse,
+        "Lit le contenu du cours actuel, déjà autorisé pour l'utilisateur.",
         """{"type":"object","properties":{},"additionalProperties":false}""");
 
-    private IReadOnlyList<AgentToolDefinition> _tools = [ReadCurrentCourse];
+    private static readonly AgentToolDefinition ValidateSimulationTool = new(
+        AgentToolNames.SimulationValidate,
+        "Valide un scénario de simulation GPOE26 (JSON brut ou bloc ```simulation) avant de le proposer à l'utilisateur. Vérifie les 5 types (dc-circuit, transient, young, qubit, plot), les expressions mathématiques, predict et check.",
+        """{"type":"object","properties":{"scenario":{"type":"string","description":"Objet JSON du scénario ou bloc Markdown ```simulation à valider."}},"required":["scenario"],"additionalProperties":false}""");
+
+    private static readonly AgentToolDefinition RunPythonTool = new(
+        AgentToolNames.CodeRunPython,
+        "Exécute un script Python dans un bac à sable Docker isolé (sans réseau, lecture seule, durée et sorties limitées) pour vérifier des calculs, analyses statistiques ou tests unitaires.",
+        """{"type":"object","properties":{"code":{"type":"string","description":"Script Python 3 complet à exécuter (utilise print() pour afficher les résultats ou assert pour les tests)."}},"required":["code"],"additionalProperties":false}""");
+
+    private readonly TutorCourseToolContext context;
+    private readonly IHttpContextAccessor httpContextAccessor;
+    private readonly IMcpReadOnlyAdapter? mcpAdapter;
+    private readonly IAgentExtensionRegistry? extensionRegistry;
+    private readonly ILogger<TutorCourseToolExecutor>? logger;
+    private readonly IPythonCodeSandbox? pythonSandbox;
+
+    private IReadOnlyList<AgentToolDefinition> _tools;
     private IReadOnlyDictionary<string, McpToolBinding> _mcpBindings =
         new Dictionary<string, McpToolBinding>(StringComparer.Ordinal);
     private bool _mcpToolsPrepared;
 
+    public TutorCourseToolExecutor(
+        TutorCourseToolContext context,
+        IHttpContextAccessor httpContextAccessor,
+        IMcpReadOnlyAdapter? mcpAdapter = null,
+        IAgentExtensionRegistry? extensionRegistry = null,
+        ILogger<TutorCourseToolExecutor>? logger = null,
+        IPythonCodeSandbox? pythonSandbox = null)
+    {
+        this.context = context;
+        this.httpContextAccessor = httpContextAccessor;
+        this.mcpAdapter = mcpAdapter;
+        this.extensionRegistry = extensionRegistry;
+        this.logger = logger;
+        this.pythonSandbox = pythonSandbox;
+        _tools = BuildBaseTools();
+    }
+
     public IReadOnlyList<AgentToolDefinition> Tools => _tools;
+
+    private IReadOnlyList<AgentToolDefinition> BuildBaseTools(AgentToolDefinition? mcpTool = null)
+    {
+        var list = new List<AgentToolDefinition> { ReadCurrentCourse, ValidateSimulationTool };
+        if (pythonSandbox?.IsAvailable == true)
+            list.Add(RunPythonTool);
+        if (mcpTool is not null)
+            list.Add(mcpTool);
+        return list;
+    }
 
     public async Task PrepareMcpToolsAsync(CancellationToken cancellationToken)
     {
@@ -115,7 +155,7 @@ public sealed class TutorCourseToolExecutor(
             "Lit une capacité MCP en lecture seule explicitement approuvée. " +
             "Cibles autorisées pour cette requête : " + approvedCapabilities,
             BuildMcpInputSchema(bindings.Keys));
-        _tools = [ReadCurrentCourse, mcpTool];
+        _tools = BuildBaseTools(mcpTool);
     }
 
     public Task<AgentToolResult> ExecuteAsync(AgentToolCall call, CancellationToken cancellationToken)
@@ -123,6 +163,10 @@ public sealed class TutorCourseToolExecutor(
         cancellationToken.ThrowIfCancellationRequested();
         if (string.Equals(call.Name, AgentToolNames.McpRead, StringComparison.Ordinal))
             return ExecuteMcpReadAsync(call, cancellationToken);
+        if (string.Equals(call.Name, AgentToolNames.SimulationValidate, StringComparison.Ordinal))
+            return Task.FromResult(ExecuteSimulationValidate(call));
+        if (string.Equals(call.Name, AgentToolNames.CodeRunPython, StringComparison.Ordinal))
+            return ExecutePythonAsync(call, cancellationToken);
 
         if (!string.Equals(call.Name, ReadCurrentCourse.Name, StringComparison.Ordinal))
             return Task.FromResult(new AgentToolResult("Outil non autorisé.", IsError: true));
@@ -141,6 +185,58 @@ public sealed class TutorCourseToolExecutor(
         }
 
         return Task.FromResult(new AgentToolResult(course!.FullText()));
+    }
+
+    private static AgentToolResult ExecuteSimulationValidate(AgentToolCall call)
+    {
+        if (!TryReadSingleStringArg(call.ArgumentsJson, "scenario", out var scenario))
+            return new AgentToolResult("Argument invalide : un objet JSON avec la chaîne 'scenario' est requis.", IsError: true);
+
+        var validation = SimulationScenarioValidator.Validate(scenario);
+        var payload = JsonSerializer.Serialize(validation, JsonSerializerOptions.Web);
+        return new AgentToolResult(payload, IsError: !validation.Valid);
+    }
+
+    private async Task<AgentToolResult> ExecutePythonAsync(AgentToolCall call, CancellationToken cancellationToken)
+    {
+        if (pythonSandbox?.IsAvailable != true)
+            return new AgentToolResult("L'exécution de code Python n'est pas activée sur ce serveur.", IsError: true);
+
+        var principal = httpContextAccessor.HttpContext?.User;
+        if (principal?.Identity?.IsAuthenticated != true)
+            return new AgentToolResult("Une identité authentifiée est requise.", IsError: true);
+
+        if (!TryReadSingleStringArg(call.ArgumentsJson, "code", out var code))
+            return new AgentToolResult("Argument invalide : un objet JSON avec la chaîne 'code' est requis.", IsError: true);
+
+        var result = await pythonSandbox.ExecuteAsync(code, cancellationToken);
+        var payload = JsonSerializer.Serialize(result, JsonSerializerOptions.Web);
+        return new AgentToolResult(payload, IsError: !result.Succeeded);
+    }
+
+    private static bool TryReadSingleStringArg(string json, string propertyName, out string value)
+    {
+        value = string.Empty;
+        if (string.IsNullOrWhiteSpace(json) || Encoding.UTF8.GetByteCount(json) > MaxToolArgumentsBytes)
+            return false;
+
+        try
+        {
+            using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 16 });
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object ||
+                root.EnumerateObject().Count() != 1 ||
+                !root.TryGetProperty(propertyName, out var prop) ||
+                prop.ValueKind != JsonValueKind.String)
+                return false;
+
+            value = prop.GetString() ?? string.Empty;
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     private async Task<AgentToolResult> ExecuteMcpReadAsync(

@@ -1,0 +1,260 @@
+@* Panneau latéral des annotations personnelles (lot P2 — Contenu vivant). Strictement privées à l'utilisateur connecté. *@
+@inject ICourseApi Courses
+
+<section class="ax-side-pane" aria-label="Mes annotations personnelles">
+    <header class="ax-side-head">
+        <div class="grow">
+            <strong>Mes annotations</strong>
+            <span class="ga-small ga-muted">Notes privées liées au cours ou aux pages PDF</span>
+        </div>
+        @if (AvailablePages.Count > 0)
+        {
+            <label for="ann-page-filter-@CourseId" class="ga-sr-only">Filtrer par page</label>
+            <select id="ann-page-filter-@CourseId" class="ax-mode-select" @bind="_filterPage">
+                <option value="0">Toutes (@_items.Count)</option>
+                @foreach (var p in AvailablePages)
+                {
+                    <option value="@p">Page @p</option>
+                }
+            </select>
+        }
+    </header>
+
+    <div class="ax-side-scroll">
+        <Alert Message="@_error" />
+
+        <form class="ax-ann-form" @onsubmit="CreateAsync" @onsubmit:preventDefault>
+            @if (!string.IsNullOrWhiteSpace(DraftAnchorText))
+            {
+                <div class="ax-quote-chip">
+                    <Icon Name="quote" Size="14" />
+                    <span>« @DraftAnchorText »</span>
+                    <button type="button" class="ga-icon-btn" style="width:24px; height:24px" aria-label="Retirer le passage cité" @onclick="ClearDraftAnchorAsync">
+                        <Icon Name="x" Size="14" />
+                    </button>
+                </div>
+            }
+
+            <label for="ann-note-@CourseId" class="ga-sr-only">Votre note personnelle</label>
+            <textarea id="ann-note-@CourseId" rows="3" maxlength="4000"
+                      placeholder="Ajouter une note, une question ou un point clé à retenir…"
+                      @bind="_note" @bind:event="oninput" disabled="@_saving"></textarea>
+
+            <div class="ax-ann-form-foot">
+                <div class="ax-ann-meta-inputs">
+                    <label class="ax-ann-page-input" title="Numéro de page PDF (facultatif)">
+                        <span class="ga-small ga-muted">p.</span>
+                        <input type="number" min="1" max="9999" inputmode="numeric" placeholder="—"
+                               @bind="_pageNumber" disabled="@_saving" aria-label="Numéro de page PDF" />
+                    </label>
+                    <div class="ax-color-dots" role="radiogroup" aria-label="Couleur de l'annotation">
+                        @foreach (var color in Colors)
+                        {
+                            <button type="button" class="ax-color-dot ax-dot-@color.Key @(_color == color.Key ? "on" : "")"
+                                    title="@color.Label" aria-label="@color.Label" aria-checked="@Aria.State(_color == color.Key)" role="radio"
+                                    @onclick="() => _color = color.Key"></button>
+                        }
+                    </div>
+                </div>
+                <button type="submit" class="ga-btn small" disabled="@(_saving || string.IsNullOrWhiteSpace(_note))">
+                    <Icon Name="plus" Size="14" /> @(_saving ? "Enregistrement…" : "Ajouter")
+                </button>
+            </div>
+        </form>
+
+        @if (_loading)
+        {
+            <Loading Text="Chargement de vos annotations…" />
+        }
+        else if (VisibleItems.Count == 0)
+        {
+            <div class="ax-side-empty">
+                <Icon Name="bookmark" Size="20" />
+                <p>@( _filterPage > 0 ? $"Aucune annotation sur la page {_filterPage}." : "Aucune annotation pour le moment. Sélectionnez un passage du document puis cliquez sur « Annoter » ou rédigez une note ci-dessus." )</p>
+            </div>
+        }
+        else
+        {
+            <div class="ax-ann-list">
+                @foreach (var item in VisibleItems)
+                {
+                    <article class="ax-ann-card ax-ann-@item.Color">
+                        <div class="ax-ann-card-head">
+                            <div class="ga-actions" style="gap:6px">
+                                @if (item.PageNumber is { } p)
+                                {
+                                    <span class="ax-cite-pill" data-page="@p">[p. @p]</span>
+                                }
+                                <span class="ga-small ga-muted">@Labels.Date(item.UpdatedAt)</span>
+                            </div>
+                            <div class="ga-actions" style="gap:2px">
+                                @if (_editingId != item.Id)
+                                {
+                                    <button type="button" class="ga-icon-btn" style="width:28px; height:28px" title="Modifier" aria-label="Modifier l'annotation" @onclick="() => BeginEdit(item)">
+                                        <Icon Name="edit" Size="14" />
+                                    </button>
+                                }
+                                <button type="button" class="ga-icon-btn" style="width:28px; height:28px" title="Supprimer" aria-label="Supprimer l'annotation" disabled="@(_busyId == item.Id)" @onclick="() => DeleteAsync(item.Id)">
+                                    <Icon Name="trash" Size="14" />
+                                </button>
+                            </div>
+                        </div>
+
+                        @if (!string.IsNullOrWhiteSpace(item.AnchorText))
+                        {
+                            <blockquote class="ax-ann-anchor">« @item.AnchorText »</blockquote>
+                        }
+
+                        @if (_editingId == item.Id)
+                        {
+                            <textarea rows="3" maxlength="4000" class="ax-ann-edit-box" @bind="_editNote" @bind:event="oninput"></textarea>
+                            <div class="ga-row between" style="margin-top:6px">
+                                <div class="ax-color-dots">
+                                    @foreach (var color in Colors)
+                                    {
+                                        <button type="button" class="ax-color-dot ax-dot-@color.Key @(_editColor == color.Key ? "on" : "")"
+                                                title="@color.Label" aria-label="@color.Label" @onclick="() => _editColor = color.Key"></button>
+                                    }
+                                </div>
+                                <div class="ga-actions" style="gap:6px">
+                                    <button type="button" class="ga-btn ghost small" @onclick="CancelEdit">Annuler</button>
+                                    <button type="button" class="ga-btn small" disabled="@(_busyId == item.Id || string.IsNullOrWhiteSpace(_editNote))" @onclick="() => SaveEditAsync(item.Id)">Enregistrer</button>
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            <p class="ax-ann-note">@item.Note</p>
+                        }
+                    </article>
+                }
+            </div>
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Guid CourseId { get; set; }
+    [Parameter] public string? DraftAnchorText { get; set; }
+    [Parameter] public EventCallback OnClearDraftAnchor { get; set; }
+    [Parameter] public EventCallback<int> OnCountChanged { get; set; }
+
+    private static readonly (string Key, string Label)[] Colors =
+    [
+        ("yellow", "Jaune"),
+        ("blue", "Bleu"),
+        ("green", "Vert"),
+        ("pink", "Rose")
+    ];
+
+    private readonly List<CourseAnnotationInfo> _items = new();
+    private Guid _loadedCourse;
+    private bool _loading = true, _saving;
+    private Guid? _editingId, _busyId;
+    private int _filterPage;
+    private int? _pageNumber;
+    private string _note = "", _color = "yellow";
+    private string _editNote = "", _editColor = "yellow";
+    private string? _error;
+
+    private List<int> AvailablePages => _items
+        .Where(a => a.PageNumber is > 0)
+        .Select(a => a.PageNumber!.Value)
+        .Distinct()
+        .Order()
+        .ToList();
+
+    private List<CourseAnnotationInfo> VisibleItems => _filterPage > 0
+        ? _items.Where(a => a.PageNumber == _filterPage).ToList()
+        : _items;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedCourse == CourseId) return;
+        _loadedCourse = CourseId;
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        _loading = true;
+        _error = null;
+        var res = await Courses.AnnotationsAsync(CourseId);
+        _items.Clear();
+        if (res.Ok && res.Value is not null)
+            _items.AddRange(res.Value);
+        else
+            _error = res.Error;
+        _loading = false;
+        await NotifyCountAsync();
+    }
+
+    private async Task CreateAsync()
+    {
+        if (_saving || string.IsNullOrWhiteSpace(_note)) return;
+        _saving = true;
+        _error = null;
+        var page = _pageNumber is > 0 ? _pageNumber : null;
+        var res = await Courses.CreateAnnotationAsync(CourseId, page, DraftAnchorText, _note.Trim(), _color);
+        _saving = false;
+        if (!res.Ok || res.Value is null)
+        {
+            _error = res.Error ?? "Impossible d'enregistrer l'annotation.";
+            return;
+        }
+        _items.Insert(0, res.Value);
+        _note = "";
+        _pageNumber = null;
+        await ClearDraftAnchorAsync();
+        await NotifyCountAsync();
+    }
+
+    private void BeginEdit(CourseAnnotationInfo item)
+    {
+        _editingId = item.Id;
+        _editNote = item.Note;
+        _editColor = item.Color;
+    }
+
+    private void CancelEdit() => _editingId = null;
+
+    private async Task SaveEditAsync(Guid id)
+    {
+        if (string.IsNullOrWhiteSpace(_editNote)) return;
+        _busyId = id;
+        _error = null;
+        var res = await Courses.UpdateAnnotationAsync(CourseId, id, _editNote.Trim(), _editColor);
+        _busyId = null;
+        if (!res.Ok || res.Value is null)
+        {
+            _error = res.Error ?? "Impossible de modifier l'annotation.";
+            return;
+        }
+        var idx = _items.FindIndex(a => a.Id == id);
+        if (idx >= 0) _items[idx] = res.Value;
+        _editingId = null;
+    }
+
+    private async Task DeleteAsync(Guid id)
+    {
+        _busyId = id;
+        _error = null;
+        var res = await Courses.DeleteAnnotationAsync(CourseId, id);
+        _busyId = null;
+        if (!res.Ok)
+        {
+            _error = res.Error ?? "Impossible de supprimer l'annotation.";
+            return;
+        }
+        _items.RemoveAll(a => a.Id == id);
+        if (_editingId == id) _editingId = null;
+        if (_filterPage > 0 && !AvailablePages.Contains(_filterPage)) _filterPage = 0;
+        await NotifyCountAsync();
+    }
+
+    private Task ClearDraftAnchorAsync() =>
+        OnClearDraftAnchor.HasDelegate ? OnClearDraftAnchor.InvokeAsync() : Task.CompletedTask;
+
+    private Task NotifyCountAsync() =>
+        OnCountChanged.HasDelegate ? OnCountChanged.InvokeAsync(_items.Count) : Task.CompletedTask;
+}

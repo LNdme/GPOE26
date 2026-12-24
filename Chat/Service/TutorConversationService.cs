@@ -174,7 +174,9 @@ public sealed class TutorConversationService(
 
     private static string ToolStatusLabel(string toolName) => toolName switch
     {
-        "cours.read_current" => "Lecture du cours et des documents sources…",
+        AgentToolNames.ReadCurrentCourse => "Lecture du cours et des documents sources…",
+        AgentToolNames.SimulationValidate => "Validation du scénario de simulation…",
+        AgentToolNames.CodeRunPython => "Exécution du code Python dans le bac à sable…",
         AgentToolNames.McpRead => "Consultation d'une extension MCP autorisée…",
         _ => $"Exécution de l'outil {toolName}…"
     };
@@ -246,7 +248,7 @@ public sealed class TutorConversationService(
             profile = profile with
             {
                 AllowedToolNames = profile.AllowedToolNames
-                    .Where(name => !string.Equals(name, "cours.read_current", StringComparison.Ordinal))
+                    .Where(name => !string.Equals(name, AgentToolNames.ReadCurrentCourse, StringComparison.Ordinal))
                     .ToArray()
             };
         }
@@ -254,18 +256,15 @@ public sealed class TutorConversationService(
         if (profile.AllowedToolNames.Contains(AgentToolNames.McpRead, StringComparer.Ordinal))
             await toolExecutor.PrepareMcpToolsAsync(cancellationToken);
 
-        if (!toolExecutor.Tools.Any(tool => string.Equals(
-                tool.Name,
-                AgentToolNames.McpRead,
-                StringComparison.Ordinal)))
+        var availableToolNames = toolExecutor.Tools
+            .Select(tool => tool.Name)
+            .ToHashSet(StringComparer.Ordinal);
+        profile = profile with
         {
-            profile = profile with
-            {
-                AllowedToolNames = profile.AllowedToolNames
-                    .Where(name => !string.Equals(name, AgentToolNames.McpRead, StringComparison.Ordinal))
-                    .ToArray()
-            };
-        }
+            AllowedToolNames = profile.AllowedToolNames
+                .Where(availableToolNames.Contains)
+                .ToArray()
+        };
 
         if (text.Length == 0)
             text = "Voici ma copie : peux-tu vérifier ma démarche ?";

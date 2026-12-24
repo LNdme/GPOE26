@@ -10,6 +10,8 @@ namespace Cours.Data
         public DbSet<CourseSource> CourseSources => Set<CourseSource>();
         public DbSet<CourseLabSuggestion> LabSuggestions => Set<CourseLabSuggestion>();
         public DbSet<CourseFeedback> Feedback => Set<CourseFeedback>();
+        public DbSet<CourseVersion> CourseVersions => Set<CourseVersion>();
+        public DbSet<CourseAnnotation> CourseAnnotations => Set<CourseAnnotation>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -64,6 +66,26 @@ namespace Cours.Data
             {
                 entity.Property(s => s.Type).HasConversion<string>();
                 entity.HasIndex(s => new { s.CourseId, s.Order });
+            });
+
+            modelBuilder.Entity<CourseVersion>(entity =>
+            {
+                entity.ToTable("CourseVersions");
+                entity.HasIndex(v => new { v.CourseId, v.VersionNumber }).IsUnique();
+                entity.HasOne(v => v.Course)
+                      .WithMany()
+                      .HasForeignKey(v => v.CourseId)
+                      .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<CourseAnnotation>(entity =>
+            {
+                entity.ToTable("CourseAnnotations");
+                entity.HasIndex(a => new { a.CourseId, a.UserId, a.PageNumber });
+                entity.HasOne(a => a.Course)
+                      .WithMany()
+                      .HasForeignKey(a => a.CourseId)
+                      .OnDelete(DeleteBehavior.Cascade);
             });
         }
     }

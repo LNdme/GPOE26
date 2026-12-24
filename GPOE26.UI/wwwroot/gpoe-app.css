@@ -1435,3 +1435,77 @@ pre.lab-host > code { display: none; }
   border-radius: 999px; background: var(--ga-surface-2); border: 1px solid var(--ga-line);
 }
 
+/* ── Panneau latéral 3 onglets (Assistant IA / Annotations / Versions — Lot P2) ── */
+.ax-side-tabs {
+  display: flex; gap: 4px; padding: 8px 10px;
+  border-bottom: 1px solid var(--ga-line); background: var(--ga-surface-2);
+  font-family: var(--ga-font); flex-shrink: 0;
+}
+.ax-side-tab {
+  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  padding: 6px 8px; border-radius: 8px; border: 1px solid transparent;
+  background: transparent; color: var(--ga-muted); font: 600 12.5px var(--ga-font);
+  cursor: pointer; white-space: nowrap; transition: background-color .14s ease, color .14s ease, border-color .14s ease;
+}
+.ax-side-tab:hover { background: var(--ga-surface); color: var(--ga-text); }
+.ax-side-tab.on { background: var(--ga-surface); color: var(--ga-accent-text); border-color: var(--ga-line); box-shadow: var(--ga-shadow-sm); }
+.ax-side-tab-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+
+.ax-side-pane { display: flex; flex-direction: column; height: 100%; min-height: 0; font-family: var(--ga-font); background: var(--ga-surface); }
+.ax-side-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--ga-line); flex-shrink: 0; }
+.ax-side-head strong { display: block; font-size: 14px; color: var(--ga-text); }
+.ax-side-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 12px 14px 20px; display: flex; flex-direction: column; gap: 12px; }
+.ax-side-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px 16px; text-align: center; color: var(--ga-muted); border: 1px dashed var(--ga-line); border-radius: 12px; font-size: 13.5px; }
+.ax-side-empty p { margin: 0; }
+
+/* Annotations personnelles */
+.ax-ann-form { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--ga-line); border-radius: 12px; background: var(--ga-surface-2); }
+.ax-ann-form textarea, .ax-ann-edit-box {
+  width: 100%; resize: vertical; border: 1px solid var(--ga-line); border-radius: 8px;
+  padding: 8px 10px; background: var(--ga-surface); color: var(--ga-text);
+  font: 13.5px/1.5 var(--ga-font); outline: none;
+}
+.ax-ann-form textarea:focus, .ax-ann-edit-box:focus { border-color: var(--ga-accent); }
+.ax-ann-form-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.ax-ann-meta-inputs { display: flex; align-items: center; gap: 10px; }
+.ax-ann-page-input { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border: 1px solid var(--ga-line); border-radius: 8px; background: var(--ga-surface); }
+.ax-ann-page-input input { width: 46px; border: 0; background: transparent; color: var(--ga-text); font: 600 12.5px var(--ga-mono); outline: none; }
+.ax-color-dots { display: inline-flex; gap: 6px; align-items: center; }
+.ax-color-dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
+.ax-color-dot.on { box-shadow: 0 0 0 2px var(--ga-surface), 0 0 0 3.5px var(--ga-text); }
+.ax-dot-yellow { background: #eab308; }
+.ax-dot-blue { background: #3b82f6; }
+.ax-dot-green { background: #22c55e; }
+.ax-dot-pink { background: #ec4899; }
+
+.ax-ann-list { display: flex; flex-direction: column; gap: 10px; }
+.ax-ann-card { padding: 10px 12px; border: 1px solid var(--ga-line); border-left: 3.5px solid #eab308; border-radius: 10px; background: var(--ga-surface); display: flex; flex-direction: column; gap: 6px; }
+.ax-ann-card.ax-ann-blue { border-left-color: #3b82f6; }
+.ax-ann-card.ax-ann-green { border-left-color: #22c55e; }
+.ax-ann-card.ax-ann-pink { border-left-color: #ec4899; }
+.ax-ann-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ax-ann-anchor { margin: 0; padding: 4px 8px; border-left: 2px solid var(--ga-line); background: var(--ga-surface-2); border-radius: 0 6px 6px 0; font-size: 12.5px; color: var(--ga-muted); font-style: italic; }
+.ax-ann-note { margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--ga-text); white-space: pre-wrap; }
+
+/* Historique des versions & diff */
+.ax-ver-snapshot-form { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--ga-line); border-radius: 12px; background: var(--ga-surface-2); }
+.ax-ver-list { display: flex; flex-direction: column; gap: 8px; }
+.ax-ver-card { border: 1px solid var(--ga-line); border-radius: 10px; background: var(--ga-surface); overflow: hidden; }
+.ax-ver-card.on { border-color: var(--ga-accent-border); }
+.ax-ver-head { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 0; background: transparent; color: var(--ga-text); text-align: left; cursor: pointer; font: inherit; }
+.ax-ver-head:hover { background: var(--ga-surface-2); }
+.ax-ver-badge { flex: none; padding: 2px 7px; border-radius: 999px; background: var(--ga-accent-soft); color: var(--ga-accent-text); border: 1px solid var(--ga-accent-border); font: 700 11.5px var(--ga-mono); }
+.ax-ver-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ax-ver-main strong { font-size: 13.5px; overflow-wrap: anywhere; }
+.ax-ver-detail { padding: 10px 12px 12px; border-top: 1px solid var(--ga-line-2); background: var(--ga-surface-2); display: flex; flex-direction: column; gap: 8px; }
+.ax-ver-diff { display: flex; flex-direction: column; gap: 6px; }
+.ax-ver-diff-stats { display: flex; gap: 10px; font: 600 12px var(--ga-mono); }
+.ax-diff-add { color: var(--ga-green); }
+.ax-diff-del { color: var(--ga-red-ink); }
+.ax-ver-diff-pre { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--ga-surface); border: 1px solid var(--ga-line); font: 11.5px/1.5 var(--ga-mono); max-height: 180px; overflow: auto; white-space: pre-wrap; }
+.ax-diff-line-add { display: block; color: var(--ga-green); }
+.ax-diff-line-del { display: block; color: var(--ga-red-ink); }
+.ax-ver-preview summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--ga-accent-text); }
+.ax-ver-md { margin-top: 8px; padding: 10px; border-radius: 8px; background: var(--ga-surface); border: 1px solid var(--ga-line); font-size: 13px; max-height: 220px; overflow: auto; }
+
+
