@@ -27,10 +27,14 @@ public sealed record OfflineArticleEntry(
     string? LocalPdfRelativePath,
     long TotalBytes,
     DateTime SavedAt,
-    DateTime LastOpenedAt)
+    DateTime LastOpenedAt,
+    PaperDetail? Detail = null,
+    PaperOverview? Overview = null,
+    string? ExtractedFullText = null)
 {
     public bool HasLocalPdf => !string.IsNullOrWhiteSpace(LocalPdfRelativePath);
     public bool HasLocalFigure => !string.IsNullOrWhiteSpace(LocalFigureRelativePath);
+    public bool HasExtractedFullText => !string.IsNullOrWhiteSpace(ExtractedFullText);
 }
 
 /// <summary>

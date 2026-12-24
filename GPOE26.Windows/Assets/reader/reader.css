@@ -31,10 +31,10 @@
   --bg: #ffffff;
   --fg: #1b1b1f;
   --muted: #6b6b73;
-  --line: #e6e6eb;
-  --accent: #2563eb;
-  --bubble: #f2f3f5;
-  --code: #f6f7f9;
+  --line: #e2e8f0;
+  --accent: #2456c9;
+  --bubble: #f4f7fc;
+  --code: #f8fafc;
   --good: #15803d;
   --mid: #b45309;
   --low: #b91c1c;
@@ -240,4 +240,108 @@ details.solution > summary { color: var(--good); }
   color: var(--accent); font-family: var(--mono); font-size: 0.84em; line-height: 1.45;
   white-space: nowrap;
 }
+
+/* ── Lecture scientifique & Assistant pour GPOE26.Windows (.axw-*) ─────────── */
+.tool:has(.axw-discover-layout), .tool:has(.axw-abs-layout), .tool:has(.axw-pdf-split) {
+  max-width: 1120px;
+}
+.axw-discover-layout {
+  display: grid; grid-template-columns: minmax(0, 1fr) 256px; gap: 18px; align-items: start;
+}
+.axw-discover-main { min-width: 0; }
+.axw-discover-rail { position: sticky; top: 12px; }
+.axw-rail-box { display: grid; gap: 10px; }
+.axw-rail-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.axw-link { color: var(--accent); cursor: pointer; font-size: 0.9em; text-decoration: none; }
+.axw-link:hover { text-decoration: underline; }
+.axw-res-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.axw-res-info { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; color: inherit; text-decoration: none; cursor: pointer; }
+.axw-avatar {
+  width: 28px; height: 28px; flex: 0 0 28px; border-radius: 999px;
+  background: var(--bubble); border: 1px solid var(--line); color: var(--accent);
+  display: inline-flex; align-items: center; justify-content: center; font-weight: 600;
+}
+.axw-res-txt { display: grid; min-width: 0; }
+.axw-res-txt strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.axw-res-txt small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.85em; }
+
+.axw-author-chips { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin: 4px 0; }
+.axw-author-chip {
+  display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px 2px 3px;
+  border-radius: 999px; border: 1px solid var(--line); background: var(--bubble);
+  color: var(--fg); font: inherit; font-size: 0.88em; cursor: pointer;
+}
+.axw-author-chip:hover { border-color: var(--accent); color: var(--accent); }
+.axw-dot {
+  width: 18px; height: 18px; border-radius: 999px; background: var(--code); color: var(--accent);
+  display: inline-flex; align-items: center; justify-content: center; font-size: 0.8em; font-weight: 700;
+}
+
+.axw-article-topbar { padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.axw-abs-layout { display: grid; grid-template-columns: minmax(0, 1fr) 268px; gap: 20px; align-items: start; }
+.axw-info-panel {
+  position: sticky; top: 12px; border: 1px solid var(--line); border-radius: 10px;
+  padding: 12px; background: var(--code); display: grid; gap: 8px;
+}
+.axw-bibtex {
+  margin: 0; padding: 8px; border-radius: 6px; border: 1px solid var(--line);
+  background: var(--bg); font-size: 0.8em; max-height: 140px; overflow: auto; white-space: pre;
+}
+.axw-prose {
+  font-family: "Source Serif 4", Georgia, "Times New Roman", serif;
+  font-size: calc(16px + var(--step) * 1px); line-height: 1.72;
+}
+.axw-prose h2 { font-family: "Fraunces", Georgia, serif; font-size: 1.25em; margin: 1.3em 0 0.4em; }
+.axw-prose p { margin: 0 0 0.8em; }
+.axw-page-cite {
+  display: inline-block; margin: 0 2px; padding: 0 5px; border-radius: 5px;
+  border: 1px solid var(--accent); background: var(--bubble); color: var(--accent);
+  font-family: var(--mono); font-size: 0.78em; cursor: pointer; vertical-align: baseline;
+}
+.axw-page-cite:hover { background: var(--accent); color: var(--bg); }
+
+.axw-pdf-split { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 12px; align-items: start; }
+.axw-toc {
+  max-height: 78vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px;
+  padding: 8px; background: var(--code); display: grid; gap: 2px;
+}
+.axw-toc-mini { display: grid; gap: 2px; }
+.axw-toc-btn {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%;
+  padding: 4px 6px; border: 0; border-radius: 5px; background: transparent;
+  color: var(--muted); font: inherit; font-size: 0.88em; text-align: left; cursor: pointer;
+}
+.axw-toc-btn.lvl-2 { padding-left: 14px; }
+.axw-toc-btn.lvl-3 { padding-left: 22px; }
+.axw-toc-btn:hover, .axw-toc-btn.on { background: var(--bubble); color: var(--fg); }
+.axw-toc-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.axw-toc-btn small { color: var(--muted); flex: none; }
+.axw-pdf-tall { height: 78vh; min-height: 520px; }
+
+/* État vide Assistant (grille 2×2 dans ChatView, fidèle à la capture alphaXiv) */
+.axw-asst-empty { display: grid; gap: 12px; padding: 24px 4px 8px; }
+.axw-asst-badge {
+  display: inline-flex; justify-self: start; padding: 2px 8px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--bubble); color: var(--accent); font-size: 0.85em;
+}
+.axw-asst-empty h3 { margin: 0; font-size: 1.15em; font-weight: 600; line-height: 1.35; color: var(--fg); }
+.axw-starter-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.axw-starter-card {
+  display: grid; gap: 8px; padding: 10px 11px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--bubble); color: var(--fg);
+  font: inherit; text-align: left; cursor: pointer; transition: border-color .14s ease;
+}
+.axw-starter-card:hover { border-color: var(--accent); }
+.axw-starter-top { display: flex; align-items: center; justify-content: space-between; }
+.axw-starter-ico {
+  width: 24px; height: 24px; border-radius: 6px; background: var(--code); color: var(--accent);
+  display: inline-flex; align-items: center; justify-content: center; font-size: 0.95em;
+}
+.axw-starter-lbl { font-size: 0.92em; line-height: 1.38; color: var(--fg); }
+
+@media (max-width: 780px) {
+  .axw-discover-layout, .axw-abs-layout, .axw-pdf-split { grid-template-columns: 1fr; }
+  .axw-discover-rail, .axw-info-panel { position: static; }
+}
+
 

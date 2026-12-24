@@ -3,6 +3,7 @@ using System.Text;
 using GPOE26.ApiService.Data;
 using GPOE26.ApiService.Explorer;
 using GPOE26.ApiService.Model;
+using GPOE26.ServiceDefaults.Llm;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -21,6 +22,26 @@ builder.Services.AddDbContext<ApiServiceContext>(options =>
 builder.Services.Configure<ArxivExplorerOptions>(builder.Configuration.GetSection("ArxivExplorer"));
 builder.Services.AddSingleton<ArxivFeedCache>();
 builder.Services.AddSingleton<ArxivThumbnailCache>();
+builder.Services.AddSingleton<PaperContentCache>();
+builder.Services.AddSingleton<ResearcherCache>();
+builder.Services.AddHttpClient("arxiv-api", client =>
+{
+    client.BaseAddress = new Uri("https://export.arxiv.org/");
+    client.Timeout = TimeSpan.FromSeconds(30);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("GPOE26-Explorer/1.0");
+});
+builder.Services.AddHttpClient("arxiv-web", client =>
+{
+    client.BaseAddress = new Uri("https://arxiv.org/");
+    client.Timeout = TimeSpan.FromSeconds(45);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("GPOE26-Explorer/1.0");
+});
+builder.Services.AddHttpClient("openalex", client =>
+{
+    client.BaseAddress = new Uri("https://api.openalex.org/");
+    client.Timeout = TimeSpan.FromSeconds(10);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("GPOE26-ResearcherProfiles/1.0 (mailto:contact@gpoe26.local)");
+});
 builder.Services.AddHttpClient<ArxivThumbnailResolver>(client =>
 {
     client.BaseAddress = new Uri("https://arxiv.org/");
@@ -37,6 +58,9 @@ builder.Services.AddHttpClient<HostedArxivRanker>(client =>
     client.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddSingleton<LocalArxivRanker>();
 builder.Services.AddScoped<IArxivRanker, HybridArxivRanker>();
+builder.Services.AddScoped<ResearcherProfileService>();
+builder.Services.AddScoped<PaperContentService>();
+builder.AddLlmClient();
 builder.Services.AddHttpClient<ArxivRecommendationContextClient>(client =>
 {
     if (Uri.TryCreate(builder.Configuration["Services:User"], UriKind.Absolute, out var userEndpoint))
@@ -256,6 +280,8 @@ explorer.MapPost("/search", async Task<IResult> (
         return Results.Problem("Le catalogue arXiv a renvoyé une réponse invalide.", statusCode: StatusCodes.Status502BadGateway);
     }
 });
+
+explorer.MapExplorerExtendedEndpoints();
 
 // FORMULES D'ABONNEMENT (lecture seule : ce service n'a pas d'authentification)
 plans.MapGet("", async (ApiServiceContext db) =>

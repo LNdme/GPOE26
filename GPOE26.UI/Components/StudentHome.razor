@@ -17,6 +17,16 @@
         <span class="ga-tag amber">@Labels.Today().ToUpperInvariant()</span>
     </div>
 
+    <nav class="ax-dash-shortcuts" aria-label="Outils de votre parcours">
+        <a class="ax-act-btn" href="/app/evaluations"><Icon Name="check" Size="14" /> Évaluations &amp; devoirs</a>
+        <a class="ax-act-btn" href="/app/emploi-du-temps"><Icon Name="calendar" Size="14" /> Emploi du temps</a>
+        <a class="ax-act-btn" href="/app/tuteur"><Icon Name="chat" Size="14" /> Discussions cours</a>
+        <a class="ax-act-btn" href="/app/historique"><Icon Name="history" Size="14" /> Historique</a>
+        <a class="ax-act-btn" href="/app/espaces"><Icon Name="layers" Size="14" /> Mes espaces</a>
+        <a class="ax-act-btn" href="/app/mcp"><Icon Name="key" Size="14" /> MCP</a>
+        <a class="ax-act-btn" href="/app/abonnement"><Icon Name="card" Size="14" /> Abonnement</a>
+    </nav>
+
     <Alert Message="@_loadError" />
 
     @foreach (var p in _parentRequests)

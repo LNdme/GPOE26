@@ -1,4 +1,4 @@
-﻿using GPOE26.ApiService.Model;
+using GPOE26.ApiService.Model;
 using Microsoft.EntityFrameworkCore;
 
 namespace GPOE26.ApiService.Data
@@ -15,6 +15,7 @@ namespace GPOE26.ApiService.Data
         public DbSet<Hierarchy> Hierarchies { get; set; } 
         public DbSet<Contact> Contacts { get; set; }
         public DbSet<SubscriptionPlan> SubscriptionPlans { get; set; }
+        public DbSet<ResearcherFollow> ResearcherFollows { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -22,6 +23,11 @@ namespace GPOE26.ApiService.Data
             {
                 plan.HasIndex(p => p.Code).IsUnique();
                 plan.OwnsMany(p => p.Features, features => features.ToJson());
+            });
+
+            modelBuilder.Entity<ResearcherFollow>(follow =>
+            {
+                follow.HasIndex(f => new { f.UserId, f.ResearcherId }).IsUnique();
             });
         }
     }

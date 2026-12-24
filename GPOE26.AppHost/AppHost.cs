@@ -41,6 +41,7 @@ var chatDb = postgres.AddDatabase("chatdb");     // Chat : discussions avec le t
 
 var apiService = builder.AddProject<Projects.GPOE26_ApiService>("apiservice")
     .WithHttpHealthCheck("/health")
+    .WithEnvironment("LLM__ApiKey", llmApiKey)         // aperçus IA (AI Overview) d'articles scientifiques
     .WithEnvironment("Jwt__Key", jwtKeyValue)          // écriture du contenu réservée aux administrateurs
     .WithEnvironment("Jwt__Issuer", jwtIssuer)
     .WithEnvironment("Jwt__Audience", jwtAudience)
@@ -100,7 +101,7 @@ chatService.WithEnvironment("Services__Quiz", quizService.GetEndpoint("http")); 
 quizService.WithEnvironment("Services__Cours", coursService.GetEndpoint("http"));  // texte du cours des exercices générés
 
 // Fournisseur d'IA : OpenRouter par défaut, ou tout service compatible (Ollama local…) via Parameters:llm-baseurl et llm-models
-foreach (var service in new[] { coursService, chatService, quizService })
+foreach (var service in new[] { apiService, coursService, chatService, quizService })
 {
     if (builder.Configuration["Parameters:llm-baseurl"] is { Length: > 0 } baseUrl)
         service.WithEnvironment("LLM__BaseUrl", baseUrl);

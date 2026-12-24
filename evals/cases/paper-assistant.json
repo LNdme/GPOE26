@@ -1,0 +1,39 @@
+[
+  // ─── Assistant d'article / document long : réponses au-delà du résumé ─────
+  {
+    "id": "paper-assistant-checklist-reproduction",
+    "agent": "tutor",
+    "course": "probabilites-long",
+    "tags": ["paper-assistant", "ancrage", "document-long"],
+    "message": "Transforme ce document en liste de contrôle pour la reproduction des méthodes et formules clés, sans te limiter au résumé.",
+    "checks": [
+      { "kind": "language", "value": "fr" },
+      { "kind": "min_length", "value": "120" }
+    ],
+    "rubric": "Produit une liste de contrôle structurée et actionnable issue du texte complet du document, pas seulement du résumé."
+  },
+  {
+    "id": "paper-assistant-hypotheses-limites",
+    "agent": "tutor",
+    "course": "probabilites-long",
+    "tags": ["paper-assistant", "critique", "ancrage"],
+    "message": "Quelles hypothèses clés doivent être vérifiées pour que les résultats du document restent valides ?",
+    "checks": [
+      { "kind": "language", "value": "fr" },
+      { "kind": "min_length", "value": "100" }
+    ],
+    "rubric": "Identifie précisément les hypothèses explicites du texte intégral et leurs conditions de validité."
+  },
+  {
+    "id": "paper-assistant-parcours-cinq-etapes",
+    "agent": "tutor",
+    "course": "probabilites-long",
+    "tags": ["paper-assistant", "parcours"],
+    "message": "Construis un parcours d'étude progressif en 5 étapes numérotées autour des notions de ce document.",
+    "checks": [
+      { "kind": "regex", "pattern": "(?m)(1\\.|2\\.|3\\.|4\\.|5\\.)" },
+      { "kind": "language", "value": "fr" }
+    ],
+    "rubric": "Propose un parcours structuré en 5 étapes numérotées cohérentes avec le contenu du document."
+  }
+]

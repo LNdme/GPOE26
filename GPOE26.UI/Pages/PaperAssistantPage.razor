@@ -1,0 +1,17 @@
+@page "/app/assistant"
+@page "/app/explorer/assistant"
+@layout AppLayout
+@inherits AppPage
+
+<PageTitle>Assistant — GPOE26</PageTitle>
+
+<div class="ax-standalone-shell">
+    <div class="ax-standalone-card">
+        <PaperAssistantPanel Standalone="true" PaperId="@PaperId" PaperTitle="@PaperTitle" />
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "paper")] public string? PaperId { get; set; }
+    [SupplyParameterFromQuery(Name = "title")] public string? PaperTitle { get; set; }
+}

@@ -6,6 +6,11 @@ public static class AgentToolNames
     public const string McpRead = "mcp.read";
     public const string SimulationValidate = "simulation.validate";
     public const string CodeRunPython = "code.run_python";
+    public const string PaperReadSection = "paper.read_section";
+    public const string PaperSearch = "paper.search";
+    public const string PaperGetFigure = "paper.get_figure";
+    public const string PaperCompare = "paper.compare";
+    public const string ResearcherProfile = "researcher.profile";
 }
 
 /// <summary>

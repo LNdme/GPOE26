@@ -49,6 +49,19 @@
       target.classList.toggle("primary");
       return;
     }
+    if (target.dataset.action === "copy-text") {
+      const txt = target.dataset.value ?? "";
+      navigator.clipboard?.writeText(txt).catch(() => {});
+      const prev = target.textContent;
+      target.textContent = "Copié ✓";
+      setTimeout(() => { target.textContent = prev; }, 1400);
+      return;
+    }
+    if (target.dataset.action === "quote-selection") {
+      const sel = (window.getSelection?.()?.toString() || "").replace(/\s+/g, " ").trim().slice(0, 600);
+      post({ type: "action", action: "quote-selection", value: sel, values: {} });
+      return;
+    }
     const scope = target.closest("[data-form]") || document;
     post({ type: "action", action: target.dataset.action, value: target.dataset.value ?? null, values: collect(scope) });
   }, true);
@@ -105,6 +118,14 @@
       const r = root();
       r.className = "";
       r.innerHTML = `<div class="empty">${escape(text)}</div>`;
+    },
+
+    showAssistantEmpty(html) {
+      const r = root();
+      r.className = "chat";
+      r.innerHTML = html;
+      renderMath(r);
+      window.scrollTo(0, 0);
     },
 
     // Page d'un outil de la barre de droite (HTML préparé et assaini par ToolPages côté application)

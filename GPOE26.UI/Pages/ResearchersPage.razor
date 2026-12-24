@@ -1,0 +1,222 @@
+@page "/app/chercheurs"
+@layout AppLayout
+@inherits AppPage
+@inject ExplorerApi Api
+
+<PageTitle>Chercheurs — GPOE26</PageTitle>
+
+<div class="ax-researchers-page">
+    <header class="ga-head">
+        <div>
+            <h1>Chercheurs</h1>
+            <p>Découvrez qui sont les auteurs d'articles scientifiques, consultez leur h-index, affiliations, publications récentes et leur profil Google Scholar.</p>
+        </div>
+    </header>
+
+    <form class="ax-searchbar" @onsubmit="SearchAsync" @onsubmit:preventDefault role="search" aria-label="Rechercher un chercheur">
+        <label for="researcher-query" class="ga-sr-only">Nom d'un chercheur ou laboratoire</label>
+        <input id="researcher-query" @bind="_query" @bind:event="oninput" maxlength="120"
+               placeholder="Rechercher un chercheur (ex. Yoshua Bengio, Demis Hassabis, Yann LeCun)…" />
+        @if (!string.IsNullOrEmpty(_query))
+        {
+            <button type="button" class="ga-icon-btn" style="width:30px; height:30px" aria-label="Effacer" @onclick="ClearAsync">
+                <Icon Name="x" Size="16" />
+            </button>
+        }
+        <button type="submit" class="ax-search-submit" disabled="@_busy" aria-label="Rechercher">
+            <Icon Name="search" Size="17" />
+        </button>
+    </form>
+
+    <div class="ax-pill-tabs" role="tablist" aria-label="Filtrer les chercheurs">
+        <button type="button" role="tab" class="ax-pill-tab @(_tab == 0 ? "on" : "")" aria-selected="@Aria.State(_tab == 0)" @onclick="() => _tab = 0">
+            @(string.IsNullOrWhiteSpace(_lastSearch) ? "Suggérés" : $"Résultats (« {_lastSearch} »)") (@_results.Count)
+        </button>
+        <button type="button" role="tab" class="ax-pill-tab @(_tab == 1 ? "on" : "")" aria-selected="@Aria.State(_tab == 1)" @onclick="() => _tab = 1">
+            Suivis (@_following.Count)
+        </button>
+    </div>
+
+    <Alert Message="@_error" />
+
+    @if (_busy)
+    {
+        <Loading Text="Recherche dans OpenAlex…" />
+    }
+    else
+    {
+        var list = _tab == 1 ? _following : _results;
+        @if (list.Count == 0)
+        {
+            <div class="ga-empty">
+                <strong>@(_tab == 1 ? "Vous ne suivez encore aucun chercheur." : "Aucun chercheur trouvé.")</strong>
+                <span>@(_tab == 1 ? "Cliquez sur « + Suivre » pour mettre en avant leurs publications dans Explorer." : "Essayez le nom complet d'un auteur.")</span>
+            </div>
+        }
+        else
+        {
+            <section class="ax-researcher-grid" aria-label="Liste des chercheurs">
+                @foreach (var r in list)
+                {
+                    var isFollowing = _followedIds.Contains(r.Id);
+                    <article class="ax-researcher-card">
+                        <div class="ax-researcher-card-top">
+                            <a class="ax-researcher-mini-info" href="/app/chercheurs/@Uri.EscapeDataString(r.Id)">
+                                <span class="ax-researcher-avatar lg" aria-hidden="true">@Labels.Initial(r.Name)</span>
+                                <span class="ax-researcher-meta">
+                                    <strong>
+                                        @r.Name
+                                        @if (r.Verified)
+                                        {
+                                            <span class="ax-verified" title="Profil vérifié"><Icon Name="verified" Size="14" /></span>
+                                        }
+                                    </strong>
+                                    <small>@(r.Affiliation ?? "Affiliation non renseignée")</small>
+                                </span>
+                            </a>
+                            <button type="button" class="ax-follow-pill @(isFollowing ? "on" : "")"
+                                    disabled="@(_togglingId == r.Id)" @onclick="() => ToggleFollowAsync(r)">
+                                @(isFollowing ? "Suivi" : "+ Suivre")
+                            </button>
+                        </div>
+
+                        <div class="ax-researcher-metrics">
+                            @if (r.HIndex > 0)
+                            {
+                                <span><strong>@r.HIndex</strong> h-index</span>
+                            }
+                            @if (r.CitationsCount > 0)
+                            {
+                                <span><strong>@FormatCount(r.CitationsCount)</strong> citations</span>
+                            }
+                            @if (r.WorksCount > 0)
+                            {
+                                <span><strong>@r.WorksCount</strong> travaux</span>
+                            }
+                        </div>
+
+                        <div class="ax-researcher-card-foot">
+                            <a class="ax-act-btn" href="/app/chercheurs/@Uri.EscapeDataString(r.Id)">
+                                <Icon Name="user" Size="14" /> Voir le profil
+                            </a>
+                            <a class="ax-act-btn" href="@r.GoogleScholarUrl" target="_blank" rel="noopener noreferrer">
+                                <Icon Name="external" Size="14" /> Google Scholar
+                            </a>
+                        </div>
+                    </article>
+                }
+            </section>
+        }
+    }
+</div>
+
+@code {
+    private string _query = "";
+    private string? _lastSearch, _error, _togglingId;
+    private int _tab;
+    private bool _busy = true;
+    private List<ResearcherSummary> _results = [];
+    private List<ResearcherSummary> _following = [];
+    private readonly HashSet<string> _followedIds = new(StringComparer.OrdinalIgnoreCase);
+
+    protected override async Task LoadAsync()
+    {
+        await RefreshListsAsync();
+    }
+
+    private async Task RefreshListsAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            var suggestedTask = Api.GetSuggestedResearchersAsync();
+            var followingTask = Api.GetFollowingResearchersAsync();
+            await Task.WhenAll(suggestedTask, followingTask);
+
+            if (suggestedTask.Result.Ok && suggestedTask.Result.Value is not null)
+                _results = suggestedTask.Result.Value;
+
+            if (followingTask.Result.Ok && followingTask.Result.Value is not null)
+            {
+                _following = followingTask.Result.Value;
+                _followedIds.Clear();
+                foreach (var f in _following) _followedIds.Add(f.Id);
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task SearchAsync()
+    {
+        var q = _query.Trim();
+        _tab = 0;
+        _busy = true;
+        _error = null;
+        try
+        {
+            var res = string.IsNullOrWhiteSpace(q)
+                ? await Api.GetSuggestedResearchersAsync()
+                : await Api.SearchResearchersAsync(q);
+            if (!res.Ok || res.Value is null)
+            {
+                _error = res.Error ?? "Recherche indisponible.";
+                return;
+            }
+            _lastSearch = q;
+            _results = res.Value;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task ClearAsync()
+    {
+        _query = "";
+        _lastSearch = null;
+        await SearchAsync();
+    }
+
+    private async Task ToggleFollowAsync(ResearcherSummary r)
+    {
+        _togglingId = r.Id;
+        try
+        {
+            if (_followedIds.Contains(r.Id))
+            {
+                var res = await Api.UnfollowResearcherAsync(r.Id);
+                if (res.Ok)
+                {
+                    _followedIds.Remove(r.Id);
+                    _following.RemoveAll(f => f.Id.Equals(r.Id, StringComparison.OrdinalIgnoreCase));
+                }
+            }
+            else
+            {
+                var res = await Api.FollowResearcherAsync(r.Id, r.Name, r.Affiliation, r.AvatarUrl);
+                if (res.Ok)
+                {
+                    _followedIds.Add(r.Id);
+                    if (!_following.Any(f => f.Id.Equals(r.Id, StringComparison.OrdinalIgnoreCase)))
+                        _following.Insert(0, r with { IsFollowing = true });
+                }
+            }
+        }
+        finally
+        {
+            _togglingId = null;
+        }
+    }
+
+    private static string FormatCount(int count) => count switch
+    {
+        >= 1_000_000 => $"{count / 1_000_000.0:0.0}M",
+        >= 1_000 => $"{count / 1_000.0:0.0}k",
+        _ => count.ToString()
+    };
+}

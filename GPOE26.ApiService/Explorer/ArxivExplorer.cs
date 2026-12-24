@@ -261,6 +261,18 @@ public sealed class ArxivExplorerService(
             cache?.Set(cacheKey, papers);
         }
 
+        if (string.Equals(request.Mode, "trending", StringComparison.OrdinalIgnoreCase))
+        {
+            var trending = papers
+                .OrderByDescending(p => p.Authors.Count >= 3 ? 2 : 0)
+                .ThenByDescending(p => p.Abstract.Length > 900 ? 1 : 0)
+                .ThenByDescending(p => p.PublishedAt)
+                .ToList();
+            var enrichedTrending = thumbnails is null ? trending : await thumbnails.EnrichAsync(trending, 10, cancellationToken);
+            return new ArxivSearchResult(enrichedTrending, "trending", null,
+                enrichedTrending.ToDictionary(paper => paper.Id, _ => "Article remarqué dans les publications récentes."));
+        }
+
         if (!string.Equals(request.Mode, "recommended", StringComparison.OrdinalIgnoreCase))
         {
             var enrichedLatest = thumbnails is null ? papers : await thumbnails.EnrichAsync(papers, 8, cancellationToken);

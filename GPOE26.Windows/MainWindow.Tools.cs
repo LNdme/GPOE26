@@ -44,9 +44,9 @@ public sealed partial class MainWindow
     /// <summary>Outils proposés selon le rôle (le plan et les progrès sont ceux d'un élève).</summary>
     private void SetupTools()
     {
-        AssessmentsRow.Visibility = IsStudent || IsTeacher ? Visibility.Visible : Visibility.Collapsed;
-        AssessmentsLabel.Text = IsTeacher ? "Mes évaluations" : "Devoirs";
-        PlanRow.Visibility = ProgressRow.Visibility = IsStudent ? Visibility.Visible : Visibility.Collapsed;
+        AssessmentsMenuItem.Visibility = IsStudent || IsTeacher ? Visibility.Visible : Visibility.Collapsed;
+        AssessmentsMenuItem.Text = IsTeacher ? "Mes évaluations" : "Devoirs";
+        PlanMenuItem.Visibility = ProgressMenuItem.Visibility = IsStudent ? Visibility.Visible : Visibility.Collapsed;
         CreateCourseRow.Visibility = IsStudent || IsTeacher ? Visibility.Visible : Visibility.Collapsed;
         if (IsTeacher) _difficulty = "approfondi";
 
@@ -59,7 +59,7 @@ public sealed partial class MainWindow
 
     private bool IsAllowed(string tool) => tool switch
     {
-        "discover" or "offline" or "quiz" or "problems" or "pinned" or "memory" => true,
+        "discover" or "researchers" or "offline" or "quiz" or "problems" or "pinned" or "memory" => true,
         "assessments" or "create" => IsStudent || IsTeacher,
         "plan" or "progress" => IsStudent,
         _ => false
@@ -80,7 +80,8 @@ public sealed partial class MainWindow
 
         var (title, withCourse) = tool switch
         {
-            "discover" => ("Découvrir", false),
+            "discover" => ("Explorer", false),
+            "researchers" => ("Chercheurs", false),
             "offline" => ("Bibliothèque hors connexion", false),
             "quiz" => ("Quiz", true),
             "problems" => ("Exercices corrigés", true),
@@ -89,7 +90,7 @@ public sealed partial class MainWindow
             "pinned" => ("Fiches épinglées", false),
             "plan" => ("Plan du jour", false),
             "progress" => ("Mes progrès", false),
-            _ => ("Mémoire du tuteur", false)
+            _ => ("Mémoire de l'assistant", false)
         };
         StageTitle.Text = title;
         StageSubtitle.Text = withCourse && _current is not null ? $"  ·  {_current.Title}" : "";
@@ -98,6 +99,7 @@ public sealed partial class MainWindow
         switch (tool)
         {
             case "discover": await ShowDiscoverAsync(); break;
+            case "researchers": await ShowResearchersAsync(); break;
             case "offline": await ShowOfflineLibraryAsync(); break;
             case "quiz": await ShowQuizFormAsync(); break;
             case "problems": await ShowProblemsAsync(); break;
@@ -111,16 +113,19 @@ public sealed partial class MainWindow
             case "progress":
                 await ShowToolPageAsync("Mes progrès", _data.ProgressAsync, (p, at) => ToolPages.Progress(p, titles, at)); break;
             case "memory":
-                await ShowToolPageAsync("Mémoire du tuteur", _data.MemoriesAsync, (m, at) => ToolPages.Memory(m, titles, at)); break;
+                await ShowToolPageAsync("Mémoire de l'assistant", _data.MemoriesAsync, (m, at) => ToolPages.Memory(m, titles, at)); break;
         }
     }
 
     private Task CloseStageAsync()
     {
         _tool = null;
+        _openArticleId = null;
+        _openArticleTitle = null;
         AgentNotice.IsOpen = false;
         ApplyLayout();   // remet les panneaux comme l'élève les avait laissés
         MarkTool();
+        UpdateComposer();
         return Task.CompletedTask;
     }
 
@@ -157,7 +162,7 @@ public sealed partial class MainWindow
     private void MarkTool()
     {
         var selected = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"];
-        foreach (var row in new[] { DiscoverRow, OfflineRow, CreateCourseRow, QuizRow, ProblemsRow, AssessmentsRow, PinnedRow, PlanRow, ProgressRow, MemoryRow })
+        foreach (var row in new[] { DiscoverRow, ResearchersRow, OfflineRow, CreateCourseRow })
             if ((string)row.Tag == _tool) row.Background = selected; else row.ClearValue(Control.BackgroundProperty);
     }
 
@@ -228,11 +233,11 @@ public sealed partial class MainWindow
         MarkDiscussion();
 
         var pins = (await pinned).Value?.Count ?? 0;
-        PinnedBadge.Text = pins > 0 ? pins.ToString(CultureInfo.InvariantCulture) : "";
+        PinnedMenuItem.Text = pins > 0 ? $"Fiches épinglées ({pins})" : "Fiches épinglées";
         if (todo is not null)
         {
             var due = (await todo).Value?.Count(a => a.CanStart(DateTime.UtcNow)) ?? 0;
-            AssessmentsBadge.Text = due > 0 ? $"{due} à faire" : "";
+            AssessmentsMenuItem.Text = due > 0 ? $"Devoirs ({due} à faire)" : "Devoirs";
         }
     }
 
@@ -591,7 +596,8 @@ public sealed partial class MainWindow
 
     private IEnumerable<Command> Commands()
     {
-        yield return new("/decouvrir", "Découvrir des articles", "", () => ShowToolAsync("discover"));
+        yield return new("/explorer", "Explorer des articles", "", () => ShowToolAsync("discover"));
+        yield return new("/chercheurs", "Profils chercheurs", "", () => ShowToolAsync("researchers"));
         yield return new("/hors-connexion", "Bibliothèque hors connexion", "", () => ShowToolAsync("offline"));
         yield return new("/quiz", "Quiz sur ce cours", "", () => ShowToolAsync("quiz"));
         yield return new("/exercices", "Exercices corrigés", "", () => ShowToolAsync("problems"));

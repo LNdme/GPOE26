@@ -9,4 +9,5 @@ public static class AgentProfileIds
     public const string Personal = "personal";
     public const string SimulationAndCoding = "simulation-coding";
     public const string DataAnalysis = "data-analysis";
+    public const string PaperAssistant = "paper-assistant";
 }
