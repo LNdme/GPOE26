@@ -11,6 +11,9 @@ public static class AgentToolNames
     public const string PaperGetFigure = "paper.get_figure";
     public const string PaperCompare = "paper.compare";
     public const string ResearcherProfile = "researcher.profile";
+    public const string StudyReadContext = "study.read_context";
+    public const string StudySaveNote = "study.save_note";
+    public const string StudyUpdateProject = "study.update_project";
 }
 
 /// <summary>

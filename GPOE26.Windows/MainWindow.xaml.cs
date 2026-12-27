@@ -221,6 +221,9 @@ public sealed partial class MainWindow : Window
         await _app.SignOutAsync();
         _current = null;
         _conversation = null;
+        _studio = null;
+        _studioRevision = null;
+        _studioSyncedOnce = false;
         await ShowLoginAsync();
     }
 
@@ -681,6 +684,7 @@ public sealed partial class MainWindow : Window
             var progress = new Progress<string>(text => SyncDetails.Text = text);
             var count = await _data.SyncAsync(progress);
             if (count > 0) await RefreshCoursesAsync();
+            await SyncStudioAsync(pushLocalIfNew: true);
             await PrefetchDiscoveryOnSyncAsync();
             await RefreshNavAsync();
             await RefreshOfflineBadgeAsync();

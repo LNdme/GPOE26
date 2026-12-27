@@ -206,7 +206,7 @@
     protected override async Task LoadAsync()
     {
         _loading = true;
-        _snap = await Studio.LoadAsync(Session.Profile?.Id);
+        _snap = await Studio.SyncNowAsync(Session.Profile?.Id);
         _selectedId = _snap.Projects.FirstOrDefault()?.Id;
         _loading = false;
     }

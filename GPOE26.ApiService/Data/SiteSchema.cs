@@ -119,7 +119,15 @@ public static class SiteSchema
             ""FollowedAt"" timestamp with time zone NOT NULL,
             CONSTRAINT ""PK_ResearcherFollows"" PRIMARY KEY (""Id"")
         )",
-        @"CREATE UNIQUE INDEX IF NOT EXISTS ""IX_ResearcherFollows_UserId_ResearcherId"" ON ""ResearcherFollows"" (""UserId"", ""ResearcherId"")"
+        @"CREATE UNIQUE INDEX IF NOT EXISTS ""IX_ResearcherFollows_UserId_ResearcherId"" ON ""ResearcherFollows"" (""UserId"", ""ResearcherId"")",
+
+        @"CREATE TABLE IF NOT EXISTS ""UserStudyStudios"" (
+            ""UserId"" uuid NOT NULL,
+            ""StateJson"" jsonb NOT NULL,
+            ""Revision"" integer NOT NULL DEFAULT 1,
+            ""UpdatedAt"" timestamp with time zone NOT NULL,
+            CONSTRAINT ""PK_UserStudyStudios"" PRIMARY KEY (""UserId"")
+        )"
     };
 
     public static async Task EnsureAsync(ApiServiceContext db, CancellationToken ct = default)

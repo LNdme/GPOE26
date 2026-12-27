@@ -178,6 +178,9 @@ public sealed class TutorConversationService(
         AgentToolNames.SimulationValidate => "Validation du scénario de simulation…",
         AgentToolNames.CodeRunPython => "Exécution du code Python dans le bac à sable…",
         AgentToolNames.McpRead => "Consultation d'une extension MCP autorisée…",
+        AgentToolNames.StudyReadContext => "Lecture de vos carnets d'étude et projets…",
+        AgentToolNames.StudySaveNote => "Enregistrement dans vos notes d'étude…",
+        AgentToolNames.StudyUpdateProject => "Mise à jour de votre atelier projet…",
         _ => $"Exécution de l'outil {toolName}…"
     };
 

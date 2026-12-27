@@ -7,6 +7,7 @@
 @inject PaperAssistantApi AssistantApi
 @inject ExplorerApi ExplorerApi
 @inject IStudyStudioStore Studio
+@inject StudyAgentApi StudyAgent
 @inject SessionState Session
 @inject IJSRuntime JS
 
@@ -90,11 +91,28 @@
                     <button type="button" class="st-btn primary" @onclick="() => _quickNoteOpen = !_quickNoteOpen">
                         <Icon Name="plus" Size="13" /> Nouvelle note
                     </button>
-                    <button type="button" class="st-btn ghost" @onclick="AskAgentForNoteAsync" disabled="@_busy">
-                        <Icon Name="spark" Size="13" /> Demander à l'agent
+                    <button type="button" class="st-btn ghost" @onclick="AskAgentForNoteAsync" disabled="@(_busy || _proposingNote)">
+                        <Icon Name="spark" Size="13" /> @(_proposingNote ? "Synthèse…" : "Demander à l'agent")
                     </button>
                 </div>
             </div>
+
+            @if (_proposedNote is { } pendingNote)
+            {
+                <article class="st-inline-card" style="border-color:var(--ga-blue)">
+                    <div class="st-side-note-top">
+                        <span class="st-kicker">PROPOSITION DE L'AGENT</span>
+                    </div>
+                    <strong style="display:block; margin:4px 0">@pendingNote.Title</strong>
+                    <div class="st-editor-preview compact" style="margin:6px 0">
+                        @((MarkupString)MarkdownRenderer.Render(pendingNote.Content).Html)
+                    </div>
+                    <div class="st-inline-actions">
+                        <button type="button" class="st-btn ghost" @onclick="() => _proposedNote = null">Ignorer</button>
+                        <button type="button" class="st-btn primary" @onclick="AcceptProposedNoteAsync">Accepter dans le carnet</button>
+                    </div>
+                </article>
+            }
 
             @if (_quickNoteOpen)
             {
@@ -583,9 +601,10 @@
     }
 
     private string _panelTab = "agent";
-    private bool _quickNoteOpen;
+    private bool _quickNoteOpen, _proposingNote;
     private string _quickNoteTitle = "", _quickNoteBody = "";
     private string? _noteNotice;
+    private ProposedNoteResult? _proposedNote;
     private List<StudyNote> _paperNotes = [];
 
     private async Task OpenNotesTabAsync()
@@ -663,8 +682,72 @@
 
     private async Task AskAgentForNoteAsync()
     {
-        _panelTab = "agent";
-        await SendPromptAsync("Rédige une note d'étude concise (titre + 4 points clés + 1 piste de mise en pratique) résumant l'essentiel de ce document.");
+        if (_proposingNote) return;
+        _proposingNote = true;
+        _noteNotice = null;
+        StateHasChanged();
+
+        try
+        {
+            var lastReply = _messages.LastOrDefault(m => !m.IsUser)?.Content;
+            var excerpt = !string.IsNullOrWhiteSpace(QuotedPassage)
+                ? QuotedPassage
+                : !string.IsNullOrWhiteSpace(lastReply)
+                    ? lastReply
+                    : PaperTitle ?? "Document en cours de lecture";
+            var docRef = string.IsNullOrWhiteSpace(PaperId) ? null : $"arXiv:{PaperId}";
+
+            var res = await StudyAgent.ProposeStudyNoteAsync(
+                documentTitle: PaperTitle ?? "Lecture en cours",
+                documentRef: docRef,
+                contextExcerpt: excerpt,
+                instruction: "Synthétise l'essentiel (3 à 5 points clés, hypothèses/limites et 1 vérification pratique).");
+
+            if (!res.Ok || res.Value?.Note is not { } proposed)
+            {
+                // Repli vers le flux conversationnel si l'endpoint dédié n'est pas joignable
+                _panelTab = "agent";
+                await SendPromptAsync("Rédige une note d'étude concise (titre + 4 points clés + 1 piste de mise en pratique) résumant l'essentiel de ce document.");
+                return;
+            }
+
+            var prefs = await Studio.GetPreferencesAsync(Session.Profile?.Id);
+            if (string.Equals(prefs.AgentNoteProposals, "auto", StringComparison.OrdinalIgnoreCase))
+            {
+                _proposedNote = proposed;
+                await AcceptProposedNoteAsync();
+            }
+            else
+            {
+                _proposedNote = proposed;
+            }
+        }
+        finally
+        {
+            _proposingNote = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task AcceptProposedNoteAsync()
+    {
+        if (_proposedNote is not { } note) return;
+        var snap = await Studio.LoadAsync(Session.Profile?.Id);
+        await Studio.UpsertNoteAsync(new StudyNote(
+            Id: "",
+            NotebookId: snap.Notebooks.FirstOrDefault()?.Id ?? "nb-vision-3d",
+            Title: note.Title,
+            Content: note.Content,
+            Status: string.IsNullOrWhiteSpace(note.Status) ? "Synthèse" : note.Status,
+            SourceTitle: PaperTitle,
+            SourceRef: note.SourceRef ?? (string.IsNullOrWhiteSpace(PaperId) ? "Assistant GPOE26" : $"arXiv:{PaperId}"),
+            SourceHref: string.IsNullOrWhiteSpace(PaperId) ? null : $"/app/explorer/abs/{Uri.EscapeDataString(PaperId)}",
+            LinkedProjectId: snap.Projects.FirstOrDefault()?.Id,
+            CreatedByAgent: true,
+            UpdatedAt: DateTime.UtcNow), Session.Profile?.Id);
+        _proposedNote = null;
+        _noteNotice = "Note de l'agent enregistrée dans le carnet.";
+        await LoadPaperNotesAsync();
     }
 
     public async ValueTask DisposeAsync()

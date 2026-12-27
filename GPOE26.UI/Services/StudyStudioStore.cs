@@ -13,6 +13,7 @@ public interface IStudyStudioStore
     event Action? Changed;
 
     Task<StudyStudioSnapshot> LoadAsync(Guid? userId = null);
+    Task<StudyStudioSnapshot> SyncNowAsync(Guid? userId = null);
     Task SaveAsync(StudyStudioSnapshot snapshot, Guid? userId = null);
 
     Task<UiPreferences> GetPreferencesAsync(Guid? userId = null);
@@ -29,7 +30,10 @@ public interface IStudyStudioStore
     Task<StudyLibraryItem> AddLibraryItemAsync(StudyLibraryItem item, Guid? userId = null);
 }
 
-public sealed class BrowserStudyStudioStore(IJSRuntime js) : IStudyStudioStore, IAsyncDisposable
+public sealed class BrowserStudyStudioStore(
+    IJSRuntime js,
+    StudyStudioApi? api = null,
+    SessionState? session = null) : IStudyStudioStore, IAsyncDisposable
 {
     private const string StoragePrefix = "gpoe26.studio.v1.";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -37,6 +41,8 @@ public sealed class BrowserStudyStudioStore(IJSRuntime js) : IStudyStudioStore, 
     private IJSObjectReference? _module;
     private StudyStudioSnapshot? _cached;
     private string? _cachedKey;
+    private string? _remoteSyncedKey;
+    private int? _serverRevision;
 
     public event Action? Changed;
 
@@ -56,17 +62,38 @@ public sealed class BrowserStudyStudioStore(IJSRuntime js) : IStudyStudioStore, 
         catch (InvalidOperationException) { return null; }
     }
 
+    private async Task WriteLocalCacheAsync(string key, StudyStudioSnapshot snapshot)
+    {
+        try
+        {
+            var raw = JsonSerializer.Serialize(snapshot, Json);
+            await js.InvokeVoidAsync("localStorage.setItem", key, raw);
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+        catch (InvalidOperationException) { }
+    }
+
     public async Task<StudyStudioSnapshot> LoadAsync(Guid? userId = null)
     {
         var key = KeyFor(userId);
-        if (_cached is not null && _cachedKey == key) return _cached;
+        if (_cached is not null && _cachedKey == key)
+        {
+            if (_remoteSyncedKey != key && api is not null && session?.IsAuthenticated == true)
+                return await PullRemoteAsync(key, _cached);
+            return _cached;
+        }
 
         StudyStudioSnapshot? loaded = null;
+        var hadLocalCache = false;
         try
         {
             var raw = await js.InvokeAsync<string?>("localStorage.getItem", key);
             if (!string.IsNullOrWhiteSpace(raw))
+            {
                 loaded = JsonSerializer.Deserialize<StudyStudioSnapshot>(raw, Json);
+                hadLocalCache = loaded is not null;
+            }
         }
         catch (JSDisconnectedException) { }
         catch (JSException) { }
@@ -77,7 +104,61 @@ public sealed class BrowserStudyStudioStore(IJSRuntime js) : IStudyStudioStore, 
         loaded = loaded with { Preferences = loaded.Preferences.Normalized(isWindows: false) };
         _cached = loaded;
         _cachedKey = key;
+
+        if (api is not null && session?.IsAuthenticated == true)
+            return await PullRemoteAsync(key, loaded, hadLocalCache);
+
         return loaded;
+    }
+
+    public Task<StudyStudioSnapshot> SyncNowAsync(Guid? userId = null)
+    {
+        _remoteSyncedKey = null;
+        return LoadAsync(userId);
+    }
+
+    private async Task<StudyStudioSnapshot> PullRemoteAsync(string key, StudyStudioSnapshot local, bool hadLocalCache = true)
+    {
+        _remoteSyncedKey = key;
+        if (api is null) return local;
+        try
+        {
+            var res = await api.GetAsync();
+            if (!res.Ok || res.Value is null) return local;
+
+            if (!res.Value.Initialized)
+            {
+                // Premier démarrage côté serveur : on pousse l'état local (ou par défaut) pour initialiser le compte
+                var pushed = await api.SyncAsync(local, baseRevision: 0);
+                if (pushed.Ok && pushed.Value is not null)
+                    _serverRevision = pushed.Value.Revision;
+                return local;
+            }
+
+            _serverRevision = res.Value.Revision;
+            var reconciled = hadLocalCache
+                ? local.MergeWithRemote(res.Value.State, isWindows: false)
+                : local.AdoptRemote(res.Value.State, isWindows: false);
+
+            if (hadLocalCache && local.HasNewerLocalContent(res.Value.State))
+            {
+                var pushed = await api.SyncAsync(reconciled, res.Value.Revision);
+                if (pushed.Ok && pushed.Value is not null)
+                {
+                    _serverRevision = pushed.Value.Revision;
+                    reconciled = reconciled.MergeWithRemote(pushed.Value.State, isWindows: false);
+                }
+            }
+
+            _cached = reconciled;
+            _cachedKey = key;
+            await WriteLocalCacheAsync(key, reconciled);
+            return reconciled;
+        }
+        catch
+        {
+            return local;
+        }
     }
 
     public async Task SaveAsync(StudyStudioSnapshot snapshot, Guid? userId = null)
@@ -87,16 +168,24 @@ public sealed class BrowserStudyStudioStore(IJSRuntime js) : IStudyStudioStore, 
         _cached = normalized;
         _cachedKey = key;
 
-        try
-        {
-            var raw = JsonSerializer.Serialize(normalized, Json);
-            await js.InvokeVoidAsync("localStorage.setItem", key, raw);
-        }
-        catch (JSDisconnectedException) { }
-        catch (JSException) { }
-        catch (InvalidOperationException) { }
-
+        await WriteLocalCacheAsync(key, normalized);
         Changed?.Invoke();
+
+        if (api is not null && session?.IsAuthenticated == true)
+        {
+            try
+            {
+                var synced = await api.SyncAsync(normalized, _serverRevision);
+                if (synced.Ok && synced.Value is not null)
+                {
+                    _serverRevision = synced.Value.Revision;
+                    var reconciled = normalized.MergeWithRemote(synced.Value.State, isWindows: false);
+                    _cached = reconciled;
+                    await WriteLocalCacheAsync(key, reconciled);
+                }
+            }
+            catch { /* mode hors ligne : la copie locale reste intacte */ }
+        }
     }
 
     public async Task<UiPreferences> GetPreferencesAsync(Guid? userId = null)

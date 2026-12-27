@@ -1,7 +1,9 @@
 using GPOE26.Desktop.Controls;
 using GPOE26.Desktop.Services;
 using GPOE26.UI.Models;
+using GPOE26.UI.Services;
 using GPOE26.UI.Services.Offline;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -11,13 +13,19 @@ namespace GPOE26.Desktop;
 /// <summary>
 /// Espace d'étude complet de l'application Windows (Accueil, Notes, Projets, Atelier projet,
 /// Sessions, Paramètres, panneau droit Agent|Notes et palette rapide Ctrl+K), stocké localement
-/// dans SQLite (<see cref="LocalStore"/>) par utilisateur.
+/// dans SQLite (<see cref="LocalStore"/>) par utilisateur et synchronisé avec /api/studio dès que la connexion est disponible.
 /// </summary>
 public sealed partial class MainWindow
 {
     private const string StudioKey = "studio:v1";
+    private const string StudioRevisionKey = "studio:rev";
+
+    private readonly StudyStudioApi _studioApi = App.Services.GetRequiredService<StudyStudioApi>();
+    private readonly StudyAgentApi _studyAgentApi = App.Services.GetRequiredService<StudyAgentApi>();
 
     private StudyStudioSnapshot? _studio;
+    private int? _studioRevision;
+    private bool _studioSyncedOnce;
     private string? _studioNotebookId;
     private string? _studioNoteId;
     private string _studioNoteQuery = "";
@@ -33,13 +41,23 @@ public sealed partial class MainWindow
 
     private async Task<StudyStudioSnapshot> LoadStudioAsync()
     {
-        if (_studio is not null) return _studio;
-        if (_app.UserId is { } uid && await _store.GetAsync<StudyStudioSnapshot>(uid, StudioKey) is { } stored)
+        if (_studio is null)
         {
-            _studio = stored.Value with { Preferences = stored.Value.Preferences.Normalized(isWindows: true) };
-            return _studio;
+            if (_app.UserId is { } uid && await _store.GetAsync<StudyStudioSnapshot>(uid, StudioKey) is { } stored)
+            {
+                _studio = stored.Value with { Preferences = stored.Value.Preferences.Normalized(isWindows: true) };
+                if (int.TryParse(await _store.GetSettingAsync(StudioRevisionKey), out var rev))
+                    _studioRevision = rev;
+            }
+            else
+            {
+                _studio = StudyStudioSnapshot.CreateDefault(isWindows: true);
+            }
         }
-        _studio = StudyStudioSnapshot.CreateDefault(isWindows: true);
+
+        if (!_studioSyncedOnce && IsOnlineNow && _app.UserId is not null)
+            await SyncStudioAsync(pushLocalIfNew: true);
+
         return _studio;
     }
 
@@ -48,6 +66,77 @@ public sealed partial class MainWindow
         _studio = updated with { Preferences = updated.Preferences.Normalized(isWindows: true) };
         if (_app.UserId is { } uid)
             await _store.PutAsync(uid, StudioKey, _studio);
+
+        if (IsOnlineNow && _app.UserId is { } userId)
+        {
+            try
+            {
+                var synced = await _studioApi.SyncAsync(_studio, _studioRevision);
+                if (synced.Ok && synced.Value is not null)
+                {
+                    _studioRevision = synced.Value.Revision;
+                    await _store.SetSettingAsync(StudioRevisionKey, _studioRevision.Value.ToString());
+                    _studio = _studio.MergeWithRemote(synced.Value.State, isWindows: true);
+                    await _store.PutAsync(userId, StudioKey, _studio);
+                }
+            }
+            catch { /* hors ligne : la copie SQLite sera fusionnée au prochain SyncStudioAsync */ }
+        }
+    }
+
+    /// <summary>
+    /// Synchronise les carnets, notes, projets, livrables et sessions entre SQLite local (Windows)
+    /// et le backend PostgreSQL (/api/studio), tout en préservant le thème/police local OpenCode/QM.
+    /// </summary>
+    private async Task SyncStudioAsync(bool pushLocalIfNew = false)
+    {
+        if (!IsOnlineNow || _app.UserId is not { } uid) return;
+        _studioSyncedOnce = true;
+
+        var stored = await _store.GetAsync<StudyStudioSnapshot>(uid, StudioKey);
+        var hadLocalCache = stored is not null;
+        var local = (_studio ?? stored?.Value ?? StudyStudioSnapshot.CreateDefault(isWindows: true));
+        local = local with { Preferences = local.Preferences.Normalized(isWindows: true) };
+
+        try
+        {
+            var res = await _studioApi.GetAsync();
+            if (!res.Ok || res.Value is null) return;
+
+            if (!res.Value.Initialized)
+            {
+                if (pushLocalIfNew)
+                {
+                    var pushed = await _studioApi.SyncAsync(local, baseRevision: 0);
+                    if (pushed.Ok && pushed.Value is not null)
+                    {
+                        _studioRevision = pushed.Value.Revision;
+                        await _store.SetSettingAsync(StudioRevisionKey, _studioRevision.Value.ToString());
+                    }
+                }
+                return;
+            }
+
+            var reconciled = hadLocalCache
+                ? local.MergeWithRemote(res.Value.State, isWindows: true)
+                : local.AdoptRemote(res.Value.State, isWindows: true);
+            _studioRevision = res.Value.Revision;
+
+            if (hadLocalCache && local.HasNewerLocalContent(res.Value.State))
+            {
+                var pushed = await _studioApi.SyncAsync(reconciled, res.Value.Revision);
+                if (pushed.Ok && pushed.Value is not null)
+                {
+                    _studioRevision = pushed.Value.Revision;
+                    reconciled = reconciled.MergeWithRemote(pushed.Value.State, isWindows: true);
+                }
+            }
+
+            _studio = reconciled;
+            await _store.SetSettingAsync(StudioRevisionKey, _studioRevision.Value.ToString());
+            await _store.PutAsync(uid, StudioKey, reconciled);
+        }
+        catch { /* serveur injoignable : on garde l'état SQLite local */ }
     }
 
     // ══════════════════════════ Navigation & Pages Studio ══════════════════════════
@@ -361,9 +450,43 @@ public sealed partial class MainWindow
             }
 
             case "side-note-ask-agent":
+            {
+                if (IsOnlineNow)
+                {
+                    var docTitle = _openArticleTitle ?? _current?.Title ?? "Lecture en cours";
+                    var docRef = _openArticleId is not null ? $"arXiv:{_openArticleId}" : _current?.Title;
+                    var res = await _studyAgentApi.ProposeStudyNoteAsync(
+                        documentTitle: docTitle,
+                        documentRef: docRef,
+                        contextExcerpt: _quotedText ?? _conversation?.Messages.LastOrDefault(m => !m.FromStudent)?.Content ?? docTitle,
+                        instruction: "Rédige une note d'étude synthétique (titre, 4 points clés et 1 test pratique).",
+                        model: _model);
+                    if (res.Ok && res.Value?.Note is { } proposed)
+                    {
+                        var note = new StudyNote(
+                            $"note-{Guid.NewGuid():N}"[..13],
+                            snap.Notebooks.FirstOrDefault()?.Id ?? "nb-vision-3d",
+                            proposed.Title,
+                            proposed.Content,
+                            string.IsNullOrWhiteSpace(proposed.Status) ? "Synthèse" : proposed.Status,
+                            docTitle,
+                            proposed.SourceRef ?? docRef,
+                            null,
+                            snap.Projects.FirstOrDefault()?.Id,
+                            true,
+                            DateTime.UtcNow);
+                        var notes = snap.Notes.ToList();
+                        notes.Insert(0, note);
+                        await SaveStudioAsync(snap with { Notes = notes });
+                        _studioNoteId = note.Id;
+                        await SwitchRightTabAsync("notes");
+                        return true;
+                    }
+                }
                 await SwitchRightTabAsync("agent");
                 await OpenTutorAsync("Rédige une note d'étude synthétique (titre, 4 points clés et 1 test pratique) sur ce que je lis.");
                 return true;
+            }
 
             case "article-add-note" when action.Value is { Length: > 0 } artPaperId:
             {
@@ -492,6 +615,32 @@ public sealed partial class MainWindow
             case "project-ask-agent" when action.Value is { Length: > 0 } askPid:
             {
                 var proj = snap.Projects.FirstOrDefault(p => p.Id == askPid);
+                if (proj is not null && IsOnlineNow)
+                {
+                    var linkedNotes = snap.Notes.Where(n => string.Equals(n.LinkedProjectId, proj.Id, StringComparison.OrdinalIgnoreCase)).ToList();
+                    var prompt = $"Pour mon projet « {proj.Title} » ({proj.Kind}), transforme l'étape « {proj.NextStep?.Title ?? proj.CurrentMilestone} » en une checklist concrète et vérifiable.";
+                    var res = await _studyAgentApi.AssistProjectAsync(proj, linkedNotes, prompt, _model);
+                    if (res.Ok && res.Value is { } assist && assist.Proposal is { Items.Count: > 0 } prop)
+                    {
+                        var target = proj.NextStep ?? proj.Steps.FirstOrDefault();
+                        var updatedProj = proj;
+                        if (target is not null)
+                        {
+                            var added = prop.Items.Select(label => new ProjectChecklistItem($"chk-{Guid.NewGuid():N}"[..10], label, false)).ToList();
+                            var steps = proj.Steps.Select(s => s.Id == target.Id ? s with { Checklist = [.. s.Checklist, .. added] } : s).ToList();
+                            updatedProj = updatedProj with { Steps = steps, UpdatedAt = DateTime.UtcNow };
+                        }
+                        if (assist.ProposedDeliverable is { } del)
+                        {
+                            var deliv = new ProjectDeliverable($"del-{Guid.NewGuid():N}"[..10], del.Title, del.Kind, "Brouillon", del.Content, DateTime.UtcNow);
+                            updatedProj = updatedProj with { Deliverables = [deliv, .. updatedProj.Deliverables], UpdatedAt = DateTime.UtcNow };
+                        }
+                        var projects = snap.Projects.Select(p => p.Id == updatedProj.Id ? updatedProj : p).ToList();
+                        await SaveStudioAsync(snap with { Projects = projects });
+                        await ShowProjectWorkshopAsync(updatedProj.Id, "Plan");
+                        return true;
+                    }
+                }
                 await SwitchRightTabAsync("agent");
                 await OpenTutorAsync(proj is null
                     ? "Aide-moi à planifier mon projet."
