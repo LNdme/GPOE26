@@ -26,8 +26,11 @@ public partial class App : Application
         var store = new LocalStore();
         // Données de WebView2 avec le reste, plutôt qu'à côté de l'exécutable (dossier parfois en lecture seule)
         Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", Path.Combine(store.Folder, "WebView2"));
-        // Taille du texte choisie dans les réglages : appliquée avant que les contrôles ne lisent leurs ressources
-        Typography.Apply(Resources, Typography.Step(await store.GetSettingAsync(Typography.SettingKey)));
+        // Police, densité et taille du texte choisies dans les réglages : appliquées avant que les contrôles ne lisent leurs ressources
+        var textStep = Typography.Step(await store.GetSettingAsync(Typography.SettingKey));
+        var uiFont = await store.GetSettingAsync(Typography.FontSettingKey);
+        var uiDensity = await store.GetSettingAsync(Typography.DensitySettingKey);
+        Typography.Apply(Resources, textStep, uiFont, uiDensity);
 
         Services = ConfigureServices(store).CreateScope().ServiceProvider;
         _window = new MainWindow();

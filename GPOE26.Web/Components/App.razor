@@ -13,6 +13,12 @@
                     ? saved
                     : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
                 document.documentElement.dataset.theme = theme;
+                var font = localStorage.getItem('gpoe26.font.v1');
+                if (font) document.documentElement.dataset.font = font;
+                var density = localStorage.getItem('gpoe26.density.v1') || 'compact';
+                document.documentElement.dataset.density = density;
+                var scale = parseInt(localStorage.getItem('gpoe26.readingScale.v1') || '100', 10);
+                if (scale >= 85 && scale <= 130) document.documentElement.style.setProperty('--ga-reading-scale', String(scale / 100));
             } catch (e) { }
         })();
     </script>

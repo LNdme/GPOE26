@@ -10,42 +10,83 @@
             </ResourceDictionary.MergedDictionaries>
 
             <!--
-                Typographie de l'application : la police des terminaux (Cascadia Mono, livrée avec Windows 11),
-                en petit et dense. Seul le cours, au milieu, a sa propre police, plus grande (Assets/reader/reader.css).
-                Les tailles ci-dessous sont celles du réglage « Normale » ; Typography.Apply les augmente d'un ou deux points.
+                Double thème sobre GPOE26.Windows :
+                - Dark (défaut) : OpenCode Sombre (noir profond #111010, surfaces charbon #1A1816, accent marron chaud #A65A38, texte blanc #F3F1EC).
+                - Light : Clair QM (blanc pur #FFFFFF, barre latérale #F8F8F7, texte noir #141413, accent marron discret #9E4425).
+                Très peu de couleurs, contrastes nets et boutons compacts.
             -->
-            <FontFamily x:Key="AppFont">Cascadia Mono, Cascadia Code, Consolas</FontFamily>
-            <FontFamily x:Key="ContentControlThemeFontFamily">Cascadia Mono, Cascadia Code, Consolas</FontFamily>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="AppCanvasBrush" Color="#111010" />
+                    <SolidColorBrush x:Key="AppSidebarBrush" Color="#151413" />
+                    <SolidColorBrush x:Key="AppSurfaceBrush" Color="#1A1816" />
+                    <SolidColorBrush x:Key="AppSurfaceAltBrush" Color="#211E1C" />
+                    <SolidColorBrush x:Key="AppHoverBrush" Color="#26221F" />
+                    <SolidColorBrush x:Key="AppActiveRowBrush" Color="#2C2520" />
+                    <SolidColorBrush x:Key="AppBorderBrush" Color="#2B2724" />
+                    <SolidColorBrush x:Key="AppTextPrimaryBrush" Color="#F3F1EC" />
+                    <SolidColorBrush x:Key="AppTextSecondaryBrush" Color="#A8A199" />
+                    <SolidColorBrush x:Key="AppTextMutedBrush" Color="#767069" />
+                    <SolidColorBrush x:Key="AppBrandBrush" Color="#A65A38" />
+                    <SolidColorBrush x:Key="AppBrandSoftBrush" Color="#2A1D17" />
+                    <SolidColorBrush x:Key="AppPrimaryBtnBgBrush" Color="#F3F1EC" />
+                    <SolidColorBrush x:Key="AppPrimaryBtnFgBrush" Color="#111010" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="AppCanvasBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="AppSidebarBrush" Color="#F8F8F7" />
+                    <SolidColorBrush x:Key="AppSurfaceBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="AppSurfaceAltBrush" Color="#F6F6F5" />
+                    <SolidColorBrush x:Key="AppHoverBrush" Color="#F1F1EF" />
+                    <SolidColorBrush x:Key="AppActiveRowBrush" Color="#ECEBE8" />
+                    <SolidColorBrush x:Key="AppBorderBrush" Color="#E6E5E2" />
+                    <SolidColorBrush x:Key="AppTextPrimaryBrush" Color="#141413" />
+                    <SolidColorBrush x:Key="AppTextSecondaryBrush" Color="#595957" />
+                    <SolidColorBrush x:Key="AppTextMutedBrush" Color="#8A8985" />
+                    <SolidColorBrush x:Key="AppBrandBrush" Color="#9E4425" />
+                    <SolidColorBrush x:Key="AppBrandSoftBrush" Color="#F7EFEA" />
+                    <SolidColorBrush x:Key="AppPrimaryBtnBgBrush" Color="#181817" />
+                    <SolidColorBrush x:Key="AppPrimaryBtnFgBrush" Color="#FFFFFF" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
+            <!--
+                Typographie par défaut façon QM (Geist) avec choix utilisateur dans Paramètres
+                (Geist, Cascadia Mono / terminal OpenCode, Inter ou police système).
+                Densité compacte par défaut : boutons et lignes fins, sans lourdeur.
+            -->
+            <FontFamily x:Key="AppFont">Geist, Inter, Segoe UI Variable Text, Segoe UI</FontFamily>
+            <FontFamily x:Key="ContentControlThemeFontFamily">Geist, Inter, Segoe UI Variable Text, Segoe UI</FontFamily>
             <x:Double x:Key="ControlContentThemeFontSize">12</x:Double>
             <x:Double x:Key="ContentControlFontSize">12</x:Double>
             <x:Double x:Key="BodyTextBlockFontSize">12</x:Double>
             <x:Double x:Key="CaptionTextBlockFontSize">11</x:Double>
-            <x:Double x:Key="SubtitleTextBlockFontSize">16</x:Double>
-            <x:Double x:Key="TitleTextBlockFontSize">20</x:Double>
+            <x:Double x:Key="SubtitleTextBlockFontSize">15</x:Double>
+            <x:Double x:Key="TitleTextBlockFontSize">19</x:Double>
             <x:Double x:Key="ToolTipContentThemeFontSize">11</x:Double>
-            <x:Double x:Key="TextControlThemeMinHeight">28</x:Double>
-            <x:Double x:Key="ListViewItemMinHeight">30</x:Double>
-            <x:Double x:Key="MenuFlyoutThemeMinHeight">28</x:Double>
-            <Thickness x:Key="MenuFlyoutItemThemePadding">10,5,10,6</Thickness>
-            <Thickness x:Key="ButtonPadding">10,4,10,5</Thickness>
-            <Thickness x:Key="TextControlThemePadding">8,4,6,5</Thickness>
+            <x:Double x:Key="TextControlThemeMinHeight">26</x:Double>
+            <x:Double x:Key="ListViewItemMinHeight">26</x:Double>
+            <x:Double x:Key="MenuFlyoutThemeMinHeight">26</x:Double>
+            <Thickness x:Key="MenuFlyoutItemThemePadding">9,4,9,5</Thickness>
+            <Thickness x:Key="ButtonPadding">8,3,8,3</Thickness>
+            <Thickness x:Key="TextControlThemePadding">8,3,6,4</Thickness>
 
-            <!-- Styles de texte de WinUI repris ici : les originaux imposent Segoe UI, on garde la police de l'application -->
             <Style x:Key="BodyStrongTextBlockStyle" TargetType="TextBlock">
                 <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
                 <Setter Property="FontSize" Value="{ThemeResource BodyTextBlockFontSize}" />
                 <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{ThemeResource AppTextPrimaryBrush}" />
                 <Setter Property="TextWrapping" Value="Wrap" />
                 <Setter Property="LineStackingStrategy" Value="MaxHeight" />
             </Style>
             <Style x:Key="CaptionTextBlockStyle" TargetType="TextBlock">
                 <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
                 <Setter Property="FontSize" Value="{ThemeResource CaptionTextBlockFontSize}" />
+                <Setter Property="Foreground" Value="{ThemeResource AppTextSecondaryBrush}" />
                 <Setter Property="TextWrapping" Value="Wrap" />
                 <Setter Property="LineStackingStrategy" Value="MaxHeight" />
             </Style>
 
-            <!-- Menus déroulants et info-bulles : ils s'ouvrent hors de la fenêtre et n'héritent pas de sa police -->
             <Style TargetType="MenuFlyoutItem" BasedOn="{StaticResource DefaultMenuFlyoutItemStyle}">
                 <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
             </Style>
@@ -59,65 +100,76 @@
                 <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
             </Style>
 
-            <!-- Gabarit commun des en-têtes de panneau (menu, lecture, tuteur) -->
             <Style x:Key="PanelTitle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
                 <Setter Property="VerticalAlignment" Value="Center" />
                 <Setter Property="TextTrimming" Value="CharacterEllipsis" />
                 <Setter Property="TextWrapping" Value="NoWrap" />
             </Style>
             <Style x:Key="SectionLabel" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
-                <Setter Property="Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}" />
+                <Setter Property="Foreground" Value="{ThemeResource AppTextMutedBrush}" />
                 <Setter Property="CharacterSpacing" Value="60" />
-                <Setter Property="Margin" Value="10,14,10,4" />
-            </Style>
-            <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
-                <Setter Property="Background" Value="Transparent" />
-                <Setter Property="BorderThickness" Value="0" />
-                <Setter Property="Padding" Value="6,5" />
-                <Setter Property="MinWidth" Value="0" />
-                <Setter Property="MinHeight" Value="0" />
-            </Style>
-            <!-- Bouton discret du menu (« Nouvelle question ») : comme une ligne de liste, pas un gros bouton plein -->
-            <Style x:Key="MenuRowButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
-                <Setter Property="HorizontalAlignment" Value="Stretch" />
-                <Setter Property="HorizontalContentAlignment" Value="Left" />
-                <Setter Property="Padding" Value="10,6" />
+                <Setter Property="Margin" Value="8,10,8,3" />
             </Style>
 
-            <!-- Barre de droite : titre de section repliable (« OUTILS ⌄ »), lignes d'outil, indications discrètes -->
+            <!-- Boutons compacts (24–26 px de haut) : discrets, sobres, sans volume excessif -->
+            <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Foreground" Value="{ThemeResource AppTextSecondaryBrush}" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="5,4" />
+                <Setter Property="MinWidth" Value="24" />
+                <Setter Property="MinHeight" Value="24" />
+                <Setter Property="CornerRadius" Value="5" />
+            </Style>
+            <Style x:Key="MenuRowButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
+                <Setter Property="Foreground" Value="{ThemeResource AppTextPrimaryBrush}" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Left" />
+                <Setter Property="Padding" Value="8,4" />
+                <Setter Property="MinHeight" Value="26" />
+                <Setter Property="CornerRadius" Value="6" />
+            </Style>
             <Style x:Key="SectionToggle" TargetType="Button" BasedOn="{StaticResource IconButton}">
-                <Setter Property="Padding" Value="10,8,10,4" />
-                <Setter Property="Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}" />
+                <Setter Property="Padding" Value="8,6,8,3" />
+                <Setter Property="Foreground" Value="{ThemeResource AppTextMutedBrush}" />
                 <Setter Property="FontSize" Value="{ThemeResource CaptionTextBlockFontSize}" />
-                <Setter Property="CharacterSpacing" Value="60" />
+                <Setter Property="CharacterSpacing" Value="50" />
                 <Setter Property="HorizontalAlignment" Value="Stretch" />
                 <Setter Property="HorizontalContentAlignment" Value="Left" />
             </Style>
             <Style x:Key="ToolRow" TargetType="Button" BasedOn="{StaticResource MenuRowButton}">
                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                <Setter Property="Padding" Value="10,6" />
+                <Setter Property="Padding" Value="8,4" />
+                <Setter Property="MinHeight" Value="26" />
+            </Style>
+            <Style x:Key="CompactSegButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
+                <Setter Property="Padding" Value="9,3" />
+                <Setter Property="MinHeight" Value="24" />
+                <Setter Property="FontSize" Value="11.5" />
+                <Setter Property="CornerRadius" Value="5" />
             </Style>
             <Style x:Key="RowHint" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
-                <Setter Property="Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}" />
+                <Setter Property="Foreground" Value="{ThemeResource AppTextMutedBrush}" />
                 <Setter Property="VerticalAlignment" Value="Center" />
                 <Setter Property="TextWrapping" Value="NoWrap" />
             </Style>
-            <!-- Envoi : un rond plein, comme les messageries d'agents -->
-            <Style x:Key="SendButton" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
-                <Setter Property="Width" Value="28" />
-                <Setter Property="Height" Value="28" />
+            <Style x:Key="SendButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="Background" Value="{ThemeResource AppBrandBrush}" />
+                <Setter Property="Foreground" Value="#FFFFFF" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Width" Value="24" />
+                <Setter Property="Height" Value="24" />
                 <Setter Property="MinWidth" Value="0" />
                 <Setter Property="MinHeight" Value="0" />
                 <Setter Property="Padding" Value="0" />
-                <Setter Property="CornerRadius" Value="14" />
+                <Setter Property="CornerRadius" Value="6" />
             </Style>
-            <!-- Touche dans une info-bulle (« Modèle  Ctrl  Maj  M ») -->
             <Style x:Key="KeyChip" TargetType="Border">
-                <Setter Property="Background" Value="{ThemeResource ControlFillColorSecondaryBrush}" />
-                <Setter Property="BorderBrush" Value="{ThemeResource ControlStrokeColorDefaultBrush}" />
+                <Setter Property="Background" Value="{ThemeResource AppSurfaceAltBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource AppBorderBrush}" />
                 <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="CornerRadius" Value="3" />
-                <Setter Property="Padding" Value="5,0,5,1" />
+                <Setter Property="CornerRadius" Value="4" />
+                <Setter Property="Padding" Value="5,1,5,1" />
             </Style>
         </ResourceDictionary>
     </Application.Resources>

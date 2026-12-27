@@ -30,7 +30,7 @@
   // Pour un quiz, chaque groupe de boutons radio « q:<id> » donne la réponse choisie (-1 : pas de réponse).
   function collect(scope) {
     const values = {};
-    scope.querySelectorAll("select[name], input[name]:not([type=radio])").forEach((el) => { values[el.name] = el.value; });
+    scope.querySelectorAll("select[name], textarea[name], input[name]:not([type=radio])").forEach((el) => { values[el.name] = el.value; });
     const groups = new Set([...scope.querySelectorAll("input[type=radio][name]")].map((el) => el.name));
     groups.forEach((name) => {
       const checked = scope.querySelector(`input[type=radio][name="${CSS.escape(name)}"]:checked`);
@@ -60,6 +60,16 @@
     if (target.dataset.action === "quote-selection") {
       const sel = (window.getSelection?.()?.toString() || "").replace(/\s+/g, " ").trim().slice(0, 600);
       post({ type: "action", action: "quote-selection", value: sel, values: {} });
+      return;
+    }
+    if (target.dataset.action === "chat-save-note") {
+      const msg = target.closest(".msg");
+      const text = (msg?.querySelector(".body")?.innerText || "").trim();
+      if (!text) return;
+      const prev = target.textContent;
+      target.textContent = "Ajouté ✓";
+      setTimeout(() => { target.textContent = prev; }, 1600);
+      post({ type: "action", action: "chat-save-note", value: text, values: {} });
       return;
     }
     const scope = target.closest("[data-form]") || document;
@@ -93,14 +103,20 @@
 
   function messageHtml(m) {
     const body = m.role === "user" ? escape(m.text ?? "") : (m.html ?? "");
-    return `<div class="msg ${m.role}"><div><div class="body${m.typing ? " typing" : ""}">${body}</div>` +
-      (m.meta ? `<div class="meta">${escape(m.meta)}</div>` : "") + `</div></div>`;
+    const canSave = m.role === "assistant" && !m.typing;
+    const meta = m.meta ? `<div class="meta">${escape(m.meta)}</div>` : "";
+    const foot = canSave
+      ? `<div class="msg-foot">${meta}<button type="button" class="msg-note-btn" data-action="chat-save-note">+ Ajouter aux notes</button></div>`
+      : meta;
+    return `<div class="msg ${m.role}"><div><div class="body${m.typing ? " typing" : ""}">${body}</div>${foot}</div></div>`;
   }
 
   const nearBottom = () => window.innerHeight + window.scrollY >= document.body.scrollHeight - 80;
 
   window.gpoe = {
     setTheme(theme) { document.documentElement.dataset.theme = theme; },
+    setFont(font) { document.documentElement.dataset.font = font || "geist"; },
+    setDensity(density) { document.documentElement.dataset.density = density || "compact"; },
 
     // Réglage « Taille du texte » de l'application : un ou deux points de plus, cours et discussion.
     setTextStep(step) { document.documentElement.style.setProperty("--step", String(step | 0)); },

@@ -30,6 +30,7 @@ public static class UiServiceCollectionExtensions
         services.AddScoped<ExplorerApi>();
         services.AddScoped<PaperAssistantApi>();
         services.AddScoped<RecommendationApi>();
+        services.AddScoped<IStudyStudioStore, BrowserStudyStudioStore>();
         services.AddScoped<Components.Workspace.IWorkspaceStore, Components.Workspace.BrowserWorkspaceStore>();
         return services;
     }

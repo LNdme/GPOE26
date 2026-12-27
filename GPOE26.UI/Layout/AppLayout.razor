@@ -4,6 +4,7 @@
 @inject IAccountApi Account
 @inject NavigationManager Nav
 @inject ISpaceApi Spaces
+@inject IStudyStudioStore Studio
 @inject IJSRuntime JS
 
 <div class="ga-app">
@@ -84,7 +85,7 @@
 
                 <div class="ga-sidebar-foot">
                     <div class="ga-nav ga-nav-compact">
-                        <NavLink href="/app/profil" title="Paramètres et abonnement" aria-label="Paramètres et abonnement"><Icon Name="settings" Size="17" /> <span>Paramètres</span></NavLink>
+                        <NavLink href="/app/parametres" title="Paramètres, police et densité" aria-label="Paramètres"><Icon Name="settings" Size="17" /> <span>Paramètres</span></NavLink>
                         @if (me.CanEditSite)
                         {
                             <a href="/admin" title="@(me.IsAdmin ? "Administration" : "Gérer le site")" aria-label="@(me.IsAdmin ? "Administration" : "Gérer le site")"><Icon Name="shield" Size="17" /> <span>@(me.IsAdmin ? "Administration" : "Gérer le site")</span></a>
@@ -200,9 +201,32 @@
         {
             _appModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/GPOE26.UI/gpoe-app.js");
             _darkTheme = await _appModule.InvokeAsync<string>("toggleTheme") == "dark";
+            var prefs = await Studio.GetPreferencesAsync(Session.Profile?.Id);
+            await Studio.SavePreferencesAsync(prefs with { Theme = _darkTheme ? "dark" : "light" }, Session.Profile?.Id);
         }
         catch (JSDisconnectedException) { }
         catch (JSException) { }
+    }
+
+    private void OnStudioChanged()
+    {
+        _ = InvokeAsync(async () =>
+        {
+            try
+            {
+                if (_appModule is not null)
+                {
+                    var isDark = await _appModule.InvokeAsync<string>("getTheme") == "dark";
+                    if (isDark != _darkTheme)
+                    {
+                        _darkTheme = isDark;
+                        StateHasChanged();
+                    }
+                }
+            }
+            catch (JSDisconnectedException) { }
+            catch (JSException) { }
+        });
     }
 
     public sealed record SidebarPref(int Width, bool Compact);
@@ -255,21 +279,23 @@
         catch (JSException) { }
     }
 
-    // Lecture, rédaction, Explorer (article/PDF/assistant) et Chercheurs : le menu se réduit en rail d'icônes fin (style alphaXiv)
+    // Lecture, rédaction, Explorer (article/PDF/assistant), Chercheurs et Atelier projet : le menu se réduit en rail d'icônes fin
     private static readonly System.Text.RegularExpressions.Regex ReaderPath =
-        new(@"/app/(cours/([0-9a-fA-F-]{36}(/modifier)?|nouveau)|explorer(/.*)?|assistant(/.*)?|chercheurs(/.*)?)/?($|[?#])", System.Text.RegularExpressions.RegexOptions.Compiled);
+        new(@"/app/(cours/([0-9a-fA-F-]{36}(/modifier)?|nouveau)|explorer(/.*)?|assistant(/.*)?|chercheurs(/.*)?|projets/[^/?#]+)/?($|[?#])", System.Text.RegularExpressions.RegexOptions.Compiled);
 
     private record NavItem(string Href, string Label, string Icon, bool Exact = false, string? Feature = null);
 
     /// <summary>
-    /// Barre latérale épurée (style alphaXiv) : uniquement les 5 destinations essentielles.
-    /// Les devoirs, quiz, emploi du temps, historique, bibliothèque, espaces et MCP restent accessibles
-    /// directement depuis le tableau de bord, chaque cours et les paramètres.
+    /// Barre latérale unifiée pour le parcours d'étude et de construction :
+    /// Tableau de bord, Découvrir, Bibliothèque, Notes d'étude, Projets, Assistant, Mes cours et Chercheurs.
     /// </summary>
     private IEnumerable<NavItem> PrimaryItems(UserProfile me)
     {
         yield return new("/app", me.Role == UserRole.Teacher ? "Tableau de bord" : me.Role == UserRole.Parent ? "Vue d'ensemble" : "Tableau de bord", "compass", Exact: true);
-        yield return new("/app/explorer", "Explorer", "search", Exact: true);
+        yield return new("/app/explorer", "Découvrir", "search", Exact: true);
+        yield return new("/app/bibliotheque", "Bibliothèque", "library");
+        yield return new("/app/notes", "Notes d'étude", "notebook");
+        yield return new("/app/projets", "Projets", "folder");
         yield return new("/app/assistant", "Assistant", "spark");
         if (me.Role != UserRole.Parent || Session.HasHat(UserHats.Learner))
             yield return new("/app/cours", "Mes cours", "book");
@@ -304,6 +330,7 @@
     {
         Session.Changed += OnSessionChanged;
         Nav.LocationChanged += OnLocationChanged;
+        Studio.Changed += OnStudioChanged;
         _reading = ReaderPath.IsMatch(Nav.Uri);
         await Session.RestoreAsync();
         await LoadSpacesAsync();
@@ -428,6 +455,7 @@
     {
         Session.Changed -= OnSessionChanged;
         Nav.LocationChanged -= OnLocationChanged;
+        Studio.Changed -= OnStudioChanged;
         _sideRef?.Dispose();
     }
 }

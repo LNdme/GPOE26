@@ -59,7 +59,8 @@ public sealed partial class MainWindow
 
     private bool IsAllowed(string tool) => tool switch
     {
-        "discover" or "researchers" or "offline" or "quiz" or "problems" or "pinned" or "memory" => true,
+        "home" or "discover" or "researchers" or "offline" or "notes" or "projects" or "project-workshop" or "sessions" or "settings"
+            or "quiz" or "problems" or "pinned" or "memory" => true,
         "assessments" or "create" => IsStudent || IsTeacher,
         "plan" or "progress" => IsStudent,
         _ => false
@@ -80,9 +81,15 @@ public sealed partial class MainWindow
 
         var (title, withCourse) = tool switch
         {
+            "home" => ("Accueil", false),
             "discover" => ("Explorer", false),
             "researchers" => ("Chercheurs", false),
-            "offline" => ("Bibliothèque hors connexion", false),
+            "offline" => ("Bibliothèque", false),
+            "notes" => ("Notes", false),
+            "projects" => ("Projets", false),
+            "project-workshop" => ("Atelier projet", false),
+            "sessions" => ("Sessions", false),
+            "settings" => ("Paramètres", false),
             "quiz" => ("Quiz", true),
             "problems" => ("Exercices corrigés", true),
             "create" => ("Créer un cours", false),
@@ -94,13 +101,20 @@ public sealed partial class MainWindow
         };
         StageTitle.Text = title;
         StageSubtitle.Text = withCourse && _current is not null ? $"  ·  {_current.Title}" : "";
+        WindowBreadcrumb.Text = title;
 
         var titles = _courses.GroupBy(c => c.Id).ToDictionary(g => g.Key, g => g.First().Title);
         switch (tool)
         {
+            case "home": await ShowHomeAsync(); break;
             case "discover": await ShowDiscoverAsync(); break;
             case "researchers": await ShowResearchersAsync(); break;
             case "offline": await ShowOfflineLibraryAsync(); break;
+            case "notes": await ShowNotesAsync(); break;
+            case "projects": await ShowProjectsAsync(); break;
+            case "project-workshop": await ShowProjectWorkshopAsync(_studioProjectId ?? ""); break;
+            case "sessions": await ShowSessionsAsync(); break;
+            case "settings": await ShowSettingsAsync(); break;
             case "quiz": await ShowQuizFormAsync(); break;
             case "problems": await ShowProblemsAsync(); break;
             case "create": await ShowCreateAsync(); break;
@@ -122,6 +136,7 @@ public sealed partial class MainWindow
         _tool = null;
         _openArticleId = null;
         _openArticleTitle = null;
+        WindowBreadcrumb.Text = _current?.Title ?? "GPOE26";
         AgentNotice.IsOpen = false;
         ApplyLayout();   // remet les panneaux comme l'élève les avait laissés
         MarkTool();
@@ -147,7 +162,7 @@ public sealed partial class MainWindow
         var (column, span) = full ? (0, 5) : wide ? (2, 3) : (2, 1);
         Grid.SetColumn(Stage, column);
         Grid.SetColumnSpan(Stage, span);
-        Stage.Margin = new Thickness(full || !_layout.MenuOpen ? 6 : 0, 0, full || wide || !_layout.AgentOpen ? 6 : 0, 6);
+        Stage.Margin = new Thickness(0);
         Stage.Visibility = Visibility.Visible;
         ReadingPane.Visibility = Visibility.Collapsed;
         if (full) MenuPane.Visibility = MenuSplitter.Visibility = Visibility.Collapsed;
@@ -161,9 +176,10 @@ public sealed partial class MainWindow
     /// <summary>L'outil ouvert est surligné dans le menu, comme le cours sélectionné.</summary>
     private void MarkTool()
     {
-        var selected = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"];
-        foreach (var row in new[] { DiscoverRow, ResearchersRow, OfflineRow, CreateCourseRow })
-            if ((string)row.Tag == _tool) row.Background = selected; else row.ClearValue(Control.BackgroundProperty);
+        var selected = ThemeBrush("AppActiveRowBrush");
+        var activeKey = _tool == "project-workshop" ? "projects" : _tool;
+        foreach (var row in new[] { HomeRow, DiscoverRow, OfflineRow, NotesRow, ProjectsRow, SessionsRow, SettingsRow, ResearchersRow, CreateCourseRow })
+            if ((string)row.Tag == activeKey) row.Background = selected; else row.ClearValue(Control.BackgroundProperty);
     }
 
     /// <summary>Le tuteur, la question éventuellement préremplie (« Je bloque sur l'exercice 2… »), le curseur dans la saisie.</summary>
@@ -172,6 +188,7 @@ public sealed partial class MainWindow
         if (_tool is "quiz" or "problems" or "create") await CloseStageAsync();   // le tuteur doit être visible
         if (!_layout.MenuOpen && !_layout.AgentOpen) ToggleFocus();
         else if (!_layout.AgentOpen) SetAgentOpen(true);
+        if (_rightTab != "agent") await SwitchRightTabAsync("agent");
         if (!string.IsNullOrEmpty(prefill))
         {
             QuestionBox.Text = prefill;
@@ -268,7 +285,7 @@ public sealed partial class MainWindow
     /// <summary>La discussion du cours ouvert est surlignée dans le menu.</summary>
     private void MarkDiscussion()
     {
-        var selected = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"];
+        var selected = ThemeBrush("AppActiveRowBrush");
         foreach (var row in DiscussionsList.Children.OfType<Button>())
             if (row.Tag is Guid id && id == _current?.Id) row.Background = selected; else row.ClearValue(Control.BackgroundProperty);
     }
@@ -298,6 +315,7 @@ public sealed partial class MainWindow
 
     private async Task OnToolActionAsync(ToolAction action)
     {
+        if (await TryHandleStudioActionAsync(action)) return;
         if (await HandleOfflineToolActionAsync(action)) return;
         switch (action.Name)
         {
@@ -596,9 +614,13 @@ public sealed partial class MainWindow
 
     private IEnumerable<Command> Commands()
     {
+        yield return new("/accueil", "Accueil de l'espace", "", () => ShowToolAsync("home"));
         yield return new("/explorer", "Explorer des articles", "", () => ShowToolAsync("discover"));
-        yield return new("/chercheurs", "Profils chercheurs", "", () => ShowToolAsync("researchers"));
         yield return new("/hors-connexion", "Bibliothèque hors connexion", "", () => ShowToolAsync("offline"));
+        yield return new("/notes", "Notes d'étude", "", () => ShowToolAsync("notes"));
+        yield return new("/projets", "Projets et ateliers", "", () => ShowToolAsync("projects"));
+        yield return new("/sessions", "Sessions avec l'agent", "", () => ShowToolAsync("sessions"));
+        yield return new("/chercheurs", "Profils chercheurs", "", () => ShowToolAsync("researchers"));
         yield return new("/quiz", "Quiz sur ce cours", "", () => ShowToolAsync("quiz"));
         yield return new("/exercices", "Exercices corrigés", "", () => ShowToolAsync("problems"));
         if (IsStudent || IsTeacher)
@@ -613,6 +635,7 @@ public sealed partial class MainWindow
             yield return new("/progres", "Mes progrès", "", () => ShowToolAsync("progress"));
         }
         yield return new("/memoire", "Mémoire du tuteur", "", () => ShowToolAsync("memory"));
+        yield return new("/parametres", "Paramètres et apparence", "", () => ShowToolAsync("settings"));
         yield return new("/effacer", "Effacer la discussion", "", () => { OnClearChat(this, new RoutedEventArgs()); return Task.CompletedTask; });
     }
 

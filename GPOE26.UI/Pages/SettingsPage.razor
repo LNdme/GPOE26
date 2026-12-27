@@ -1,0 +1,264 @@
+@page "/app/parametres"
+@layout AppLayout
+@inherits AppPage
+@implements IAsyncDisposable
+@inject IStudyStudioStore Studio
+@inject IJSRuntime JS
+
+<PageTitle>Paramètres — GPOE26</PageTitle>
+
+<div class="ga-page st-page">
+    @if (!Ready || _loading)
+    {
+        <Loading Text="Chargement de vos paramètres…" />
+    }
+    else
+    {
+        <header class="st-head">
+            <div>
+                <h1 class="st-title">Paramètres</h1>
+                <p class="st-sub">Personnalisez l'interface, la police, la densité des boutons, le confort de lecture et les préférences de l'agent.</p>
+            </div>
+            <div class="st-head-actions">
+                <a class="st-btn ghost" href="/app/profil"><Icon Name="user" Size="14" /> Mon profil</a>
+                <a class="st-btn ghost" href="/app/abonnement"><Icon Name="card" Size="14" /> Abonnement</a>
+            </div>
+        </header>
+
+        @if (_savedNotice is not null)
+        {
+            <div class="st-toast" role="status">@_savedNotice</div>
+        }
+
+        <div class="st-settings-grid">
+            <div class="st-settings-main">
+                <section class="st-settings-section" aria-labelledby="s-appearance">
+                    <h2 id="s-appearance" class="st-section-label">Apparence</h2>
+                    <div class="st-settings-card">
+                        <div class="st-setting-row">
+                            <div>
+                                <strong>Thème</strong>
+                                <span>Choisir le thème Bleu Nuit clair, sombre ou suivre le système.</span>
+                            </div>
+                            <select class="st-select-compact" aria-label="Thème" value="@_prefs.Theme" @onchange="OnThemeChangedAsync">
+                                <option value="light">Clair (Bleu Nuit &amp; Blanc)</option>
+                                <option value="dark">Sombre (Bleu Nuit)</option>
+                                <option value="system">Système</option>
+                            </select>
+                        </div>
+
+                        <div class="st-setting-row">
+                            <div>
+                                <strong>Police de l'interface</strong>
+                                <span>DM Sans par défaut, Geist, Inter, DM Mono ou police système.</span>
+                            </div>
+                            <select class="st-select-compact" aria-label="Police de l'interface" value="@_prefs.Font" @onchange="OnFontChangedAsync">
+                                <option value="default">DM Sans (défaut Web)</option>
+                                <option value="geist">Geist</option>
+                                <option value="inter">Inter</option>
+                                <option value="mono">DM Mono / Terminal</option>
+                                <option value="system">Police système</option>
+                            </select>
+                        </div>
+
+                        <div class="st-setting-row">
+                            <div>
+                                <strong>Densité</strong>
+                                <span>Ajuster la taille des boutons, lignes et commandes.</span>
+                            </div>
+                            <select class="st-select-compact" aria-label="Densité" value="@_prefs.Density" @onchange="OnDensityChangedAsync">
+                                <option value="compact">Compacte (recommandée)</option>
+                                <option value="comfortable">Normale</option>
+                            </select>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="st-settings-section" aria-labelledby="s-reading">
+                    <h2 id="s-reading" class="st-section-label">Lecture</h2>
+                    <div class="st-settings-card">
+                        <div class="st-setting-row">
+                            <div>
+                                <strong>Taille du texte</strong>
+                                <span>S'applique au texte de lecture et aux notes d'étude, pas aux PDF.</span>
+                            </div>
+                            <select class="st-select-compact" aria-label="Taille du texte" value="@_prefs.ReadingScale" @onchange="OnScaleChangedAsync">
+                                <option value="90">90 %</option>
+                                <option value="100">100 %</option>
+                                <option value="110">110 %</option>
+                                <option value="120">120 %</option>
+                            </select>
+                        </div>
+
+                        <div class="st-setting-row">
+                            <div>
+                                <strong>Typographie des PDF</strong>
+                                <span>Conserver la mise en page et les équations d'origine du document.</span>
+                            </div>
+                            <button type="button" class="st-btn ghost" @onclick="TogglePdfTypographyAsync">
+                                @(_prefs.PdfTypography == "original" ? "Originale" : "Adaptée")
+                            </button>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="st-settings-section" aria-labelledby="s-agent">
+                    <h2 id="s-agent" class="st-section-label">Agent et données</h2>
+                    <div class="st-settings-card">
+                        <div class="st-setting-row">
+                            <div>
+                                <strong>Propositions de notes</strong>
+                                <span>Valider les notes proposées par l'agent avant leur ajout au carnet.</span>
+                            </div>
+                            <select class="st-select-compact" aria-label="Propositions de notes" value="@_prefs.AgentNoteProposals" @onchange="OnProposalsChangedAsync">
+                                <option value="ask">Demander</option>
+                                <option value="auto">Automatique</option>
+                                <option value="off">Désactivé</option>
+                            </select>
+                        </div>
+
+                        <div class="st-setting-row">
+                            <div>
+                                <strong>Exporter mes notes</strong>
+                                <span>Télécharger une copie complète de vos carnets d'étude au format Markdown.</span>
+                            </div>
+                            <button type="button" class="st-btn ghost" @onclick="ExportNotesAsync">
+                                Exporter…
+                            </button>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="st-settings-section" aria-labelledby="s-account">
+                    <h2 id="s-account" class="st-section-label">Compte et espaces</h2>
+                    <div class="st-settings-card">
+                        <a class="st-setting-row link" href="/app/profil">
+                            <div><strong>Profil &amp; contexte pédagogique</strong><span>Classe, objectif, langue, pays et mot de passe.</span></div>
+                            <Icon Name="chevron-right" Size="14" />
+                        </a>
+                        <a class="st-setting-row link" href="/app/espaces">
+                            <div><strong>Mes espaces</strong><span>Basculer entre espace personnel, famille ou établissement.</span></div>
+                            <Icon Name="chevron-right" Size="14" />
+                        </a>
+                        <a class="st-setting-row link" href="/app/tuteur/memoire">
+                            <div><strong>Mémoire de l'assistant</strong><span>Consulter ou nettoyer ce que l'assistant retient.</span></div>
+                            <Icon Name="chevron-right" Size="14" />
+                        </a>
+                        <a class="st-setting-row link" href="/app/mcp">
+                            <div><strong>Autorisations MCP</strong><span>Contrôler les connecteurs externes de l'agent.</span></div>
+                            <Icon Name="chevron-right" Size="14" />
+                        </a>
+                    </div>
+                </section>
+            </div>
+
+            <aside class="st-preview-panel" aria-label="Aperçu en direct">
+                <h3>Aperçu</h3>
+                <div class="st-theme-cards">
+                    <button type="button" class="st-theme-thumb @(_prefs.Theme == "light" ? "on" : "")" @onclick='() => SetThemeDirectAsync("light")'>
+                        <span class="st-thumb-box light">
+                            <span class="st-thumb-nav"></span>
+                            <span class="st-thumb-lines"><i></i><i></i></span>
+                        </span>
+                        <span>Clair</span>
+                    </button>
+                    <button type="button" class="st-theme-thumb @(_prefs.Theme == "dark" ? "on" : "")" @onclick='() => SetThemeDirectAsync("dark")'>
+                        <span class="st-thumb-box dark">
+                            <span class="st-thumb-nav"></span>
+                            <span class="st-thumb-lines"><i></i><i></i></span>
+                        </span>
+                        <span>Sombre</span>
+                    </button>
+                </div>
+
+                <div class="st-preview-type">
+                    <strong>@FontLabel(_prefs.Font) · Interface</strong>
+                    <p>Retrouver la prochaine étape du projet et poser une question sur un passage.</p>
+                </div>
+
+                <div class="st-preview-type reading">
+                    <strong>Typographie du document</strong>
+                    <p class="reading-sample" style="font-size:calc(16px * @_prefs.ReadingScale / 100)">
+                        La police de lecture s'adapte à votre confort ; les équations et la mise en page du PDF restent intactes.
+                    </p>
+                </div>
+            </aside>
+        </div>
+    }
+</div>
+
+@code {
+    private StudyStudioSnapshot _snap = StudyStudioSnapshot.CreateDefault();
+    private UiPreferences _prefs = UiPreferences.WebDefault;
+    private bool _loading = true;
+    private string? _savedNotice;
+    private IJSObjectReference? _js;
+
+    protected override async Task LoadAsync()
+    {
+        _loading = true;
+        _snap = await Studio.LoadAsync(Session.Profile?.Id);
+        _prefs = _snap.Preferences;
+        _loading = false;
+    }
+
+    private static string FontLabel(string font) => font switch
+    {
+        "geist" => "Geist",
+        "inter" => "Inter",
+        "mono" => "DM Mono",
+        "system" => "Système",
+        _ => "DM Sans"
+    };
+
+    private async Task SavePrefsAsync(UiPreferences updated, string notice)
+    {
+        _prefs = updated.Normalized(isWindows: false);
+        await Studio.SavePreferencesAsync(_prefs, Session.Profile?.Id);
+        _savedNotice = notice;
+    }
+
+    private Task OnThemeChangedAsync(ChangeEventArgs e) =>
+        SavePrefsAsync(_prefs with { Theme = e.Value?.ToString() ?? "light" }, "Thème mis à jour.");
+
+    private Task SetThemeDirectAsync(string theme) =>
+        SavePrefsAsync(_prefs with { Theme = theme }, theme == "dark" ? "Mode sombre activé." : "Mode clair activé.");
+
+    private Task OnFontChangedAsync(ChangeEventArgs e) =>
+        SavePrefsAsync(_prefs with { Font = e.Value?.ToString() ?? "default" }, "Police de l'interface mise à jour.");
+
+    private Task OnDensityChangedAsync(ChangeEventArgs e) =>
+        SavePrefsAsync(_prefs with { Density = e.Value?.ToString() ?? "compact" }, "Densité mise à jour.");
+
+    private Task OnScaleChangedAsync(ChangeEventArgs e)
+    {
+        var scale = int.TryParse(e.Value?.ToString(), out var parsed) ? parsed : 100;
+        return SavePrefsAsync(_prefs with { ReadingScale = scale }, $"Taille de lecture réglée sur {scale} %.");
+    }
+
+    private Task TogglePdfTypographyAsync() =>
+        SavePrefsAsync(_prefs with { PdfTypography = _prefs.PdfTypography == "original" ? "adapted" : "original" }, "Préférence PDF enregistrée.");
+
+    private Task OnProposalsChangedAsync(ChangeEventArgs e) =>
+        SavePrefsAsync(_prefs with { AgentNoteProposals = e.Value?.ToString() ?? "ask" }, "Préférence des propositions de notes enregistrée.");
+
+    private async Task ExportNotesAsync()
+    {
+        try
+        {
+            _js ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/GPOE26.UI/gpoe-app.js");
+            var snap = await Studio.LoadAsync(Session.Profile?.Id);
+            await _js.InvokeAsync<bool>("downloadTextFile", $"gpoe26-notes-{DateTime.Now:yyyyMMdd}.md", snap.ExportNotesMarkdown(), "text/markdown;charset=utf-8");
+            _savedNotice = "Carnets d'étude exportés en Markdown.";
+        }
+        catch (JSException) { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_js is not null)
+        {
+            try { await _js.DisposeAsync(); } catch (JSDisconnectedException) { }
+        }
+    }
+}
