@@ -70,6 +70,7 @@ builder.Services.AddScoped<IMcpPermissionGrantStore>(services =>
 builder.Services.AddScoped<IMcpServerProcessOptionsStore>(services =>
     services.GetRequiredService<McpAuthorizationClient>());
 builder.Services.AddScoped<TutorCourseToolContext>();
+builder.Services.AddScoped<IStudyStudioAgentBackend, HttpStudyStudioAgentBackend>();
 builder.Services.AddScoped<TutorCourseToolExecutor>();
 builder.Services.AddScoped<IAgentToolExecutor>(sp => sp.GetRequiredService<TutorCourseToolExecutor>());
 builder.Services.AddScoped<TutorConversationService>();
@@ -164,6 +165,7 @@ app.UseAuthorization();
 app.MapControllers();
 app.MapTutorEndpoints();
 app.MapPaperAssistantEndpoints();
+app.MapProjectAssistantEndpoints();
 app.MapAgentEndpoints();
 app.MapInsightEndpoints();
 app.MapSiteAgentEndpoints();

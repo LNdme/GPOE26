@@ -6,6 +6,8 @@
 @inject ICourseApi CourseApi
 @inject IAssessmentApi AssessmentApi
 @inject IStudyStudioStore Studio
+@inject StudyStudioApi StudioApi
+@inject StudyAgentApi StudyAgent
 
 <PageTitle>Bibliothèque — GPOE26</PageTitle>
 
@@ -14,18 +16,60 @@
     {
         <Loading />
     }
-    else if (_space is null)
+    else if (_space is null || _viewPersonal)
     {
         <header class="st-head">
             <div>
                 <h1 class="st-title">Bibliothèque</h1>
-                <p class="st-sub">Retrouvez vos documents importés, articles enregistrés et collections d'étude.</p>
+                <p class="st-sub">Importez vos PDF, livres, fiches techniques ou articles, lisez le texte extrait et reliez-les à vos projets.</p>
             </div>
             <div class="st-head-actions">
+                @if (_space is not null)
+                {
+                    <button type="button" class="st-btn ghost" @onclick="() => _viewPersonal = false">
+                        <Icon Name="building" Size="14" /> Bibliothèque @_space.Name
+                    </button>
+                }
                 <a class="st-btn ghost" href="/app/explorer"><Icon Name="search" Size="14" /> Découvrir</a>
-                <a class="st-btn primary" href="/app/cours/nouveau"><Icon Name="plus" Size="14" /> Importer</a>
+                <button type="button" class="st-btn primary" @onclick="() => _importOpen = !_importOpen">
+                    <Icon Name="plus" Size="14" /> Importer un document
+                </button>
             </div>
         </header>
+
+        @if (_libToast is not null)
+        {
+            <div class="st-toast" role="status">@_libToast</div>
+        }
+        <Alert Message="@_error" />
+
+        @if (_importOpen)
+        {
+            <section class="st-inline-card" aria-label="Importer un document personnel">
+                <div class="st-col-head" style="margin-bottom:8px">
+                    <strong>Importer un fichier (PDF, livre, Markdown, LaTeX, code — max 15 Mo)</strong>
+                    <button type="button" class="st-btn ghost" @onclick="() => _importOpen = false">Fermer</button>
+                </div>
+                <div class="st-inline-row" style="margin-bottom:8px">
+                    <input class="st-input" placeholder="Titre (facultatif : nom du fichier par défaut)" @bind="_uploadTitle" maxlength="160" />
+                    <input class="st-input" placeholder="Collection (ex. Vision 3D, Robotique…)" @bind="_uploadCollection" maxlength="60" />
+                    <select class="st-select-compact" aria-label="Lier à un projet" @bind="_uploadProjectId">
+                        <option value="">Aucun projet lié</option>
+                        @foreach (var proj in _studio.Projects)
+                        {
+                            <option value="@proj.Id">Projet · @proj.Title</option>
+                        }
+                    </select>
+                </div>
+                <div class="st-inline-row">
+                    <InputFile OnChange="OnUploadFileSelectedAsync" accept=".pdf,.md,.markdown,.txt,.tex,.py,.cs,.js,.ts,.json,.csv,.ino,.c,.cpp,.h" disabled="@_uploading" />
+                    @if (_uploading)
+                    {
+                        <span class="st-small-muted">Extraction du texte et indexation paginée [p. N]…</span>
+                    }
+                </div>
+            </section>
+        }
 
         <div class="st-toolbar">
             <div class="st-search">
@@ -46,43 +90,96 @@
                 <div class="st-col-head">
                     <div class="st-col-title"><strong>Documents</strong><span class="st-count">@FilteredLibraryItems.Count</span></div>
                 </div>
-                <div class="st-list-card">
-                    @foreach (var item in FilteredLibraryItems)
-                    {
-                        <a class="st-list-row" href="@(item.Href ?? "/app/explorer")">
-                            <span class="st-kind-badge">@item.Kind</span>
-                            <div class="st-list-row-main">
-                                <strong>@item.Title</strong>
-                                <span class="st-list-row-meta">@(item.Meta ?? $"{item.Collection} · {item.Status}")</span>
-                            </div>
-                            <span class="st-row-link">@(item.Status == "En cours" ? "Reprendre" : "Ouvrir") <Icon Name="chevron-right" Size="13" /></span>
-                        </a>
-                    }
-                </div>
+                @if (FilteredLibraryItems.Count == 0)
+                {
+                    <div class="st-empty">
+                        <strong>Aucun document dans cette sélection</strong>
+                        <span>Cliquez sur « Importer un document » pour ajouter un PDF, une fiche ou un code source.</span>
+                    </div>
+                }
+                else
+                {
+                    <div class="st-list-card">
+                        @foreach (var item in FilteredLibraryItems)
+                        {
+                            var docGuid = TryParseDocId(item.Href);
+                            @if (docGuid is { } gid)
+                            {
+                                <button type="button" class="st-list-row @(_activeDoc?.Id == gid ? "on" : "")"
+                                        @onclick="() => OpenDocumentAsync(gid)">
+                                    <span class="st-kind-badge">@item.Kind</span>
+                                    <div class="st-list-row-main">
+                                        <strong>@item.Title</strong>
+                                        <span class="st-list-row-meta">@(item.Meta ?? $"{item.Collection} · {item.Status}")</span>
+                                    </div>
+                                    <span class="st-row-link">Lire <Icon Name="chevron-right" Size="13" /></span>
+                                </button>
+                            }
+                            else
+                            {
+                                <a class="st-list-row" href="@(item.Href ?? "/app/explorer")">
+                                    <span class="st-kind-badge">@item.Kind</span>
+                                    <div class="st-list-row-main">
+                                        <strong>@item.Title</strong>
+                                        <span class="st-list-row-meta">@(item.Meta ?? $"{item.Collection} · {item.Status}")</span>
+                                    </div>
+                                    <span class="st-row-link">@(item.Status == "En cours" ? "Reprendre" : "Ouvrir") <Icon Name="chevron-right" Size="13" /></span>
+                                </a>
+                            }
+                        }
+                    </div>
+                }
             </section>
 
-            <aside class="st-proj-preview-card" aria-label="Collections">
-                <div class="st-col-head"><strong>Collections</strong><span class="st-count">@LibraryCollections.Count</span></div>
-                <div class="st-list-card">
-                    @foreach (var col in LibraryCollections)
-                    {
-                        <button type="button" class="st-list-row @(_selectedCollection == col.Key ? "on" : "")"
-                                @onclick="() => _selectedCollection = _selectedCollection == col.Key ? string.Empty : col.Key">
-                            <div class="st-list-row-main">
-                                <strong>@col.Key</strong>
-                                <span class="st-list-row-meta">@col.Count document@(col.Count > 1 ? "s" : "")</span>
-                            </div>
-                            <Icon Name="chevron-right" Size="13" />
-                        </button>
-                    }
-                </div>
-                <div class="st-source-box" style="margin-top:12px">
-                    <div class="st-source-box-col">
-                        <strong>Ajouter une source</strong>
-                        <span class="st-small-muted">Importez un PDF ou collez une URL d'article pour l'annoter et en discuter avec l'agent.</span>
-                        <a class="st-btn primary" style="margin-top:6px; align-self:flex-start" href="/app/cours/nouveau"><Icon Name="plus" Size="13" /> Importer un document</a>
+            <aside class="st-proj-preview-card" aria-label="Aperçu et collections">
+                @if (_activeDoc is { } doc)
+                {
+                    <div class="st-col-head">
+                        <div>
+                            <span class="st-kicker">@doc.Kind · @doc.PageCount PAGE@(doc.PageCount > 1 ? "S" : "")</span>
+                            <strong style="display:block">@doc.Title</strong>
+                        </div>
+                        <button type="button" class="st-btn ghost" @onclick="() => _activeDoc = null">Fermer</button>
                     </div>
-                </div>
+                    <p class="st-small-muted" style="margin:4px 0 8px">@doc.FileName · @doc.Collection</p>
+                    <div class="st-head-actions" style="margin-bottom:10px">
+                        <button type="button" class="st-btn primary" disabled="@_synthesizingDoc" @onclick="() => SynthesizeDocumentNoteAsync(doc)">
+                            <Icon Name="spark" Size="13" /> @(_synthesizingDoc ? "Synthèse…" : "Créer une note IA")
+                        </button>
+                        <button type="button" class="st-btn ghost" @onclick="() => DeleteUploadedDocumentAsync(doc.Id)">
+                            <Icon Name="trash" Size="13" /> Supprimer
+                        </button>
+                    </div>
+                    <div class="st-editor-preview compact" style="max-height:360px; overflow:auto; white-space:pre-wrap; font-size:12.5px">
+                        @(string.IsNullOrWhiteSpace(doc.ExtractedText) ? "Aucun texte extractible (PDF scanné)." : (doc.ExtractedText.Length > 8000 ? doc.ExtractedText[..8000] + "\n…" : doc.ExtractedText))
+                    </div>
+                }
+                else
+                {
+                    <div class="st-col-head"><strong>Collections</strong><span class="st-count">@LibraryCollections.Count</span></div>
+                    <div class="st-list-card">
+                        @foreach (var col in LibraryCollections)
+                        {
+                            <button type="button" class="st-list-row @(_selectedCollection == col.Key ? "on" : "")"
+                                    @onclick="() => _selectedCollection = _selectedCollection == col.Key ? string.Empty : col.Key">
+                                <div class="st-list-row-main">
+                                    <strong>@col.Key</strong>
+                                    <span class="st-list-row-meta">@col.Count document@(col.Count > 1 ? "s" : "")</span>
+                                </div>
+                                <Icon Name="chevron-right" Size="13" />
+                            </button>
+                        }
+                    </div>
+                    <div class="st-source-box" style="margin-top:12px">
+                        <div class="st-source-box-col">
+                            <strong>Ajouter une source</strong>
+                            <span class="st-small-muted">Importez un PDF, un chapitre de livre ou du code pour l'extraire avec repères [p. N] et le relier à un projet.</span>
+                            <button type="button" class="st-btn primary" style="margin-top:6px; align-self:flex-start" @onclick="() => _importOpen = true">
+                                <Icon Name="plus" Size="13" /> Importer un fichier
+                            </button>
+                        </div>
+                    </div>
+                }
             </aside>
         </div>
     }
@@ -94,6 +191,9 @@
                 <p>Les enseignants de l'établissement y déposent leurs cours, devoirs et épreuves. Copiez-en un pour l'adapter à vos classes :
                 la copie est à vous, l'original reste à son auteur.</p>
             </div>
+            <button type="button" class="st-btn ghost" @onclick="() => _viewPersonal = true">
+                <Icon Name="library" Size="14" /> Ma bibliothèque personnelle
+            </button>
             @if (_spaces.Count > 1)
             {
                 <div class="ga-chips" aria-label="Changer d'établissement">
@@ -254,6 +354,7 @@
 
 @code {
     [Parameter] public Guid? Id { get; set; }
+    [SupplyParameterFromQuery(Name = "doc")] public Guid? DocQueryId { get; set; }
 
     private record Notice(string Text, string Href, string Action);
 
@@ -273,6 +374,11 @@
     private static readonly string[] PersonalTabs = ["Tous", "En cours", "À lire", "Terminés"];
     private StudyStudioSnapshot _studio = StudyStudioSnapshot.CreateDefault();
     private string _libQuery = "", _personalTab = "Tous", _selectedCollection = "";
+    private bool _viewPersonal, _importOpen, _uploading, _synthesizingDoc;
+    private string? _libToast;
+    private string _uploadTitle = "", _uploadCollection = "", _uploadProjectId = "";
+    private StudyDocumentDetail? _activeDoc;
+    private Guid? _lastOpenedQueryDoc;
 
     private List<StudyLibraryItem> FilteredLibraryItems =>
         _studio.LibraryItems
@@ -303,9 +409,20 @@
 
     private static string Copies(int n) => n switch { 0 => "pas encore copié", 1 => "copié 1 fois", _ => $"copié {n} fois" };
 
+    private static Guid? TryParseDocId(string? href)
+    {
+        if (string.IsNullOrWhiteSpace(href)) return null;
+        var idx = href.IndexOf("doc=", StringComparison.OrdinalIgnoreCase);
+        if (idx < 0) return null;
+        var raw = href[(idx + 4)..];
+        var amp = raw.IndexOf('&');
+        if (amp >= 0) raw = raw[..amp];
+        return Guid.TryParse(raw, out var id) ? id : null;
+    }
+
     protected override async Task LoadAsync()
     {
-        _studio = await Studio.LoadAsync(Session.Profile?.Id);
+        _studio = await Studio.SyncNowAsync(Session.Profile?.Id);
         if (Session.HasHat(UserHats.Teacher))
         {
             _spaces = ((await Spaces.MineAsync()).Value ?? []).Where(s => s.Type != OrganizationType.Independent).ToList();
@@ -316,6 +433,12 @@
                 _myAssessments = (await AssessmentApi.MineAsTeacherAsync()).Value ?? [];
             }
             await RefreshAsync();
+        }
+        if (DocQueryId is { } qid)
+        {
+            _viewPersonal = true;
+            _lastOpenedQueryDoc = qid;
+            await OpenDocumentAsync(qid);
         }
         _loading = false;
     }
@@ -329,6 +452,151 @@
             _preview = null;
             await RefreshAsync();
         }
+        if (Ready && !_loading && DocQueryId is { } qid && qid != _lastOpenedQueryDoc)
+        {
+            _viewPersonal = true;
+            _lastOpenedQueryDoc = qid;
+            await OpenDocumentAsync(qid);
+        }
+    }
+
+    private async Task OpenDocumentAsync(Guid docId)
+    {
+        _error = null;
+        var r = await StudioApi.GetDocumentAsync(docId);
+        if (!r.Ok || r.Value is null)
+        {
+            _error = r.Error ?? "Impossible de charger ce document.";
+            return;
+        }
+        _activeDoc = r.Value;
+    }
+
+    private async Task OnUploadFileSelectedAsync(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file is null || _uploading) return;
+        const long maxBytes = 15 * 1024 * 1024;
+        if (file.Size > maxBytes)
+        {
+            _error = "Le fichier dépasse la taille maximale autorisée (15 Mo).";
+            return;
+        }
+
+        _uploading = true;
+        _error = null;
+        _libToast = null;
+        StateHasChanged();
+
+        try
+        {
+            await using var stream = file.OpenReadStream(maxBytes);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+
+            var res = await StudioApi.UploadDocumentAsync(
+                file.Name,
+                file.ContentType,
+                ms.ToArray(),
+                string.IsNullOrWhiteSpace(_uploadTitle) ? null : _uploadTitle,
+                string.IsNullOrWhiteSpace(_uploadCollection) ? null : _uploadCollection,
+                string.IsNullOrWhiteSpace(_uploadProjectId) ? null : _uploadProjectId);
+
+            if (!res.Ok || res.Value is null)
+            {
+                _error = res.Error ?? "Impossible d'importer ce fichier.";
+                return;
+            }
+
+            _activeDoc = res.Value;
+            _studio = await Studio.SyncNowAsync(Session.Profile?.Id);
+            _uploadTitle = "";
+            _uploadCollection = "";
+            _uploadProjectId = "";
+            _importOpen = false;
+            _libToast = $"« {res.Value.Title} » importé ({res.Value.PageCount} page{(res.Value.PageCount > 1 ? "s" : "")} indexée{(res.Value.PageCount > 1 ? "s" : "")}).";
+        }
+        catch (Exception ex)
+        {
+            _error = $"Échec de lecture du fichier : {ex.Message}";
+        }
+        finally
+        {
+            _uploading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task SynthesizeDocumentNoteAsync(StudyDocumentDetail doc)
+    {
+        if (_synthesizingDoc) return;
+        _synthesizingDoc = true;
+        _error = null;
+        _libToast = null;
+        StateHasChanged();
+
+        try
+        {
+            var excerpt = doc.ExtractedText.Length > 6000 ? doc.ExtractedText[..6000] : doc.ExtractedText;
+            var sourceRef = $"{doc.FileName} · {doc.PageCount} p.";
+            var res = await StudyAgent.ProposeStudyNoteAsync(
+                doc.Title,
+                sourceRef,
+                excerpt,
+                "Synthétise les notions clés, équations et repères de page [p. N] de ce document dans une fiche d'étude concise.");
+
+            var proposed = res.Ok && res.Value is not null
+                ? res.Value.Note
+                : new ProposedNoteResult(
+                    $"Synthèse — {doc.Title}",
+                    string.IsNullOrWhiteSpace(excerpt)
+                        ? $"Document importé : **{doc.Title}** ({sourceRef})."
+                        : $"### Extrait clé ({sourceRef})\n\n{(excerpt.Length > 1200 ? excerpt[..1200] + "…" : excerpt)}",
+                    "Synthèse",
+                    sourceRef);
+
+            var saved = await Studio.UpsertNoteAsync(new StudyNote(
+                "",
+                _studio.Notebooks.FirstOrDefault()?.Id ?? "nb-vision-3d",
+                proposed.Title,
+                proposed.Content,
+                string.IsNullOrWhiteSpace(proposed.Status) ? "Synthèse" : proposed.Status,
+                doc.Title,
+                proposed.SourceRef ?? sourceRef,
+                $"/app/bibliotheque?doc={doc.Id:D}",
+                doc.LinkedProjectId,
+                CreatedByAgent: true,
+                UpdatedAt: DateTime.UtcNow), Session.Profile?.Id);
+
+            _studio = await Studio.LoadAsync(Session.Profile?.Id);
+            _libToast = $"Note d'étude « {saved.Title} » enregistrée dans vos carnets.";
+        }
+        finally
+        {
+            _synthesizingDoc = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task DeleteUploadedDocumentAsync(Guid docId)
+    {
+        _error = null;
+        _libToast = null;
+        var res = await StudioApi.DeleteDocumentAsync(docId);
+        if (!res.Ok)
+        {
+            _error = res.Error ?? "Impossible de supprimer ce document.";
+            return;
+        }
+
+        var docHref = $"/app/bibliotheque?doc={docId:D}";
+        var remaining = _studio.LibraryItems
+            .Where(i => !string.Equals(i.Href, docHref, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        await Studio.SaveAsync(_studio with { LibraryItems = remaining }, Session.Profile?.Id);
+        _studio = await Studio.LoadAsync(Session.Profile?.Id);
+        if (_activeDoc?.Id == docId) _activeDoc = null;
+        _libToast = "Document supprimé de la bibliothèque.";
     }
 
     private async Task RefreshAsync()

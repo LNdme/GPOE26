@@ -3,6 +3,7 @@ using System.Text;
 using GPOE26.ApiService.Data;
 using GPOE26.ApiService.Explorer;
 using GPOE26.ApiService.Model;
+using GPOE26.ApiService.Studio;
 using GPOE26.ServiceDefaults.Llm;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -282,6 +283,7 @@ explorer.MapPost("/search", async Task<IResult> (
 });
 
 explorer.MapExplorerExtendedEndpoints();
+app.MapStudyStudioEndpoints();
 
 // FORMULES D'ABONNEMENT (lecture seule : ce service n'a pas d'authentification)
 plans.MapGet("", async (ApiServiceContext db) =>

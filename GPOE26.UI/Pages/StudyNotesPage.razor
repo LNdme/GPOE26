@@ -258,7 +258,7 @@
     protected override async Task LoadAsync()
     {
         _loading = true;
-        _snap = await Studio.LoadAsync(Session.Profile?.Id);
+        _snap = await Studio.SyncNowAsync(Session.Profile?.Id);
         if (_snap.Notebooks.Count > 0 && string.IsNullOrEmpty(_selectedNotebookId))
             _selectedNotebookId = _snap.Notebooks[0].Id;
         var first = FilteredNotes.FirstOrDefault() ?? _snap.Notes.FirstOrDefault();

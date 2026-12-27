@@ -16,6 +16,8 @@ namespace GPOE26.ApiService.Data
         public DbSet<Contact> Contacts { get; set; }
         public DbSet<SubscriptionPlan> SubscriptionPlans { get; set; }
         public DbSet<ResearcherFollow> ResearcherFollows { get; set; }
+        public DbSet<UserStudyStudio> StudyStudios { get; set; }
+        public DbSet<StudyDocument> StudyDocuments { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -28,6 +30,20 @@ namespace GPOE26.ApiService.Data
             modelBuilder.Entity<ResearcherFollow>(follow =>
             {
                 follow.HasIndex(f => new { f.UserId, f.ResearcherId }).IsUnique();
+            });
+
+            modelBuilder.Entity<UserStudyStudio>(studio =>
+            {
+                studio.ToTable("UserStudyStudios");
+                studio.HasKey(s => s.UserId);
+                studio.Property(s => s.StateJson).HasColumnType("jsonb");
+            });
+
+            modelBuilder.Entity<StudyDocument>(doc =>
+            {
+                doc.ToTable("UserStudyDocuments");
+                doc.HasKey(d => d.Id);
+                doc.HasIndex(d => d.UserId);
             });
         }
     }

@@ -119,7 +119,34 @@ public static class SiteSchema
             ""FollowedAt"" timestamp with time zone NOT NULL,
             CONSTRAINT ""PK_ResearcherFollows"" PRIMARY KEY (""Id"")
         )",
-        @"CREATE UNIQUE INDEX IF NOT EXISTS ""IX_ResearcherFollows_UserId_ResearcherId"" ON ""ResearcherFollows"" (""UserId"", ""ResearcherId"")"
+        @"CREATE UNIQUE INDEX IF NOT EXISTS ""IX_ResearcherFollows_UserId_ResearcherId"" ON ""ResearcherFollows"" (""UserId"", ""ResearcherId"")",
+
+        @"CREATE TABLE IF NOT EXISTS ""UserStudyStudios"" (
+            ""UserId"" uuid NOT NULL,
+            ""StateJson"" jsonb NOT NULL,
+            ""Revision"" integer NOT NULL DEFAULT 1,
+            ""UpdatedAt"" timestamp with time zone NOT NULL,
+            CONSTRAINT ""PK_UserStudyStudios"" PRIMARY KEY (""UserId"")
+        )",
+
+        @"CREATE TABLE IF NOT EXISTS ""UserStudyDocuments"" (
+            ""Id"" uuid NOT NULL,
+            ""UserId"" uuid NOT NULL,
+            ""Title"" text NOT NULL,
+            ""FileName"" text NOT NULL,
+            ""Kind"" text NOT NULL,
+            ""Collection"" text NOT NULL,
+            ""MimeType"" text NOT NULL,
+            ""SizeBytes"" bigint NOT NULL,
+            ""PageCount"" integer NOT NULL DEFAULT 0,
+            ""ExtractedText"" text NOT NULL,
+            ""StoragePath"" text,
+            ""SourceUrl"" text,
+            ""LinkedProjectId"" text,
+            ""CreatedAt"" timestamp with time zone NOT NULL,
+            CONSTRAINT ""PK_UserStudyDocuments"" PRIMARY KEY (""Id"")
+        )",
+        @"CREATE INDEX IF NOT EXISTS ""IX_UserStudyDocuments_UserId"" ON ""UserStudyDocuments"" (""UserId"")"
     };
 
     public static async Task EnsureAsync(ApiServiceContext db, CancellationToken ct = default)

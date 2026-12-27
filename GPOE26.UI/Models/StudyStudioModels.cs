@@ -435,4 +435,122 @@ public sealed record StudyStudioSnapshot(
         }
         return sb.ToString();
     }
+
+    /// <summary>
+    /// Fusionne un état reçu du serveur avec l'état local en préservant les réglages visuels propres à la plateforme
+    /// (ex. OpenCode Sombre sur Windows vs Bleu Nuit &amp; Blanc sur Web) tout en synchronisant carnets, notes, projets,
+    /// sessions, bibliothèque et préférences d'étude partagées.
+    /// </summary>
+    public StudyStudioSnapshot MergeWithRemote(StudyStudioSnapshot remote, bool isWindows)
+    {
+        var mergedPrefs = Preferences.Normalized(isWindows) with
+        {
+            PdfTypography = remote.Preferences.Normalized(isWindows).PdfTypography,
+            AgentNoteProposals = remote.Preferences.Normalized(isWindows).AgentNoteProposals
+        };
+
+        return new StudyStudioSnapshot(
+            Preferences: mergedPrefs,
+            Notebooks: MergeItems(Notebooks, remote.Notebooks, x => x.Id, x => x.UpdatedAt, 60),
+            Notes: MergeItems(Notes, remote.Notes, x => x.Id, x => x.UpdatedAt, 500),
+            Projects: MergeItems(Projects, remote.Projects, x => x.Id, x => x.UpdatedAt, 100),
+            Sessions: MergeItems(Sessions, remote.Sessions, x => x.Id, x => x.UpdatedAt, 50),
+            LibraryItems: MergeItems(LibraryItems, remote.LibraryItems, x => x.Id, x => x.UpdatedAt, 300));
+    }
+
+    /// <summary>
+    /// Adopte l'état serveur sur un nouvel appareil (sans polluer le compte avec les données de démonstration locales),
+    /// tout en conservant le thème, la police et la densité propres à la plateforme (Windows OpenCode vs Web Bleu Nuit).
+    /// </summary>
+    public StudyStudioSnapshot AdoptRemote(StudyStudioSnapshot remote, bool isWindows)
+    {
+        var platformPrefs = Preferences.Normalized(isWindows) with
+        {
+            PdfTypography = remote.Preferences.Normalized(isWindows).PdfTypography,
+            AgentNoteProposals = remote.Preferences.Normalized(isWindows).AgentNoteProposals
+        };
+        return remote with { Preferences = platformPrefs };
+    }
+
+    /// <summary>Indique si l'état local contient des éléments créés ou modifiés plus récemment que l'état serveur.</summary>
+    public bool HasNewerLocalContent(StudyStudioSnapshot remote) =>
+        HasNewer(Notebooks, remote.Notebooks, x => x.Id, x => x.UpdatedAt)
+        || HasNewer(Notes, remote.Notes, x => x.Id, x => x.UpdatedAt)
+        || HasNewer(Projects, remote.Projects, x => x.Id, x => x.UpdatedAt)
+        || HasNewer(Sessions, remote.Sessions, x => x.Id, x => x.UpdatedAt)
+        || HasNewer(LibraryItems, remote.LibraryItems, x => x.Id, x => x.UpdatedAt);
+
+    private static bool HasNewer<T>(
+        IReadOnlyList<T> local,
+        IReadOnlyList<T> remote,
+        Func<T, string> getId,
+        Func<T, DateTime> getUpdatedAt)
+    {
+        var remoteMap = remote.ToDictionary(getId, getUpdatedAt, StringComparer.OrdinalIgnoreCase);
+        foreach (var item in local)
+        {
+            if (!remoteMap.TryGetValue(getId(item), out var remoteAt) || getUpdatedAt(item) > remoteAt)
+                return true;
+        }
+        return false;
+    }
+
+    private static List<T> MergeItems<T>(
+        IReadOnlyList<T> local,
+        IReadOnlyList<T> remote,
+        Func<T, string> getId,
+        Func<T, DateTime> getUpdatedAt,
+        int limit)
+    {
+        var map = new Dictionary<string, T>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in local)
+            map[getId(item)] = item;
+        foreach (var item in remote)
+        {
+            var id = getId(item);
+            if (!map.TryGetValue(id, out var existing) || getUpdatedAt(item) >= getUpdatedAt(existing))
+                map[id] = item;
+        }
+        return map.Values.OrderByDescending(getUpdatedAt).Take(limit).ToList();
+    }
 }
+
+/// <summary>Enveloppe de synchronisation retournée par GET/PUT /api/studio.</summary>
+public sealed record StudyStudioSyncEnvelope(
+    bool Initialized,
+    int Revision,
+    DateTime UpdatedAt,
+    StudyStudioSnapshot State);
+
+public sealed record ProposedPlanResult(
+    string TargetStepTitle,
+    string Title,
+    List<string> Items,
+    string? SourceNoteTitle = null,
+    bool IsNewStep = false,
+    string? NewStepDescription = null);
+
+public sealed record ProposedNoteResult(
+    string Title,
+    string Content,
+    string Status,
+    string? SourceRef = null);
+
+public sealed record ProposedDeliverableResult(
+    string Title,
+    string Kind,
+    string Content);
+
+public sealed record ProjectAssistResult(
+    string Reply,
+    ProposedPlanResult? Proposal,
+    ProposedNoteResult? ProposedNote,
+    ProposedDeliverableResult? ProposedDeliverable,
+    string? Model,
+    bool UsedFallback);
+
+public sealed record ProposeNoteResult(
+    ProposedNoteResult Note,
+    string? Model,
+    bool UsedFallback);
+

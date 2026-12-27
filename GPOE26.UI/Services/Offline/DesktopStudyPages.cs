@@ -365,7 +365,7 @@ public static class DesktopStudyPages
         return sb.ToString();
     }
 
-    public static string ProjectWorkshop(StudyStudioSnapshot snap, StudyProject project, string tab = "Plan")
+    public static string ProjectWorkshop(StudyStudioSnapshot snap, StudyProject project, string tab = "Plan", string? toast = null)
     {
         var sb = new StringBuilder();
         sb.Append("""<div class="dw-page">""");
@@ -375,7 +375,11 @@ public static class DesktopStudyPages
             var on = string.Equals(tab, t, StringComparison.OrdinalIgnoreCase) ? " on" : "";
             sb.Append($"""<button type="button" class="pill-tab{on}" data-action="project-tab" data-value="{E(project.Id)}|{E(t)}">{E(t)}</button>""");
         }
-        sb.Append("""<button type="button" class="btn compact" style="margin-left:auto" data-action="studio-nav" data-value="projects">← Tous les projets</button></div>""");
+        sb.Append($"""<button type="button" class="btn compact" style="margin-left:auto" data-action="project-export" data-value="{E(project.Id)}">↓ Dossier .md</button>""");
+        sb.Append("""<button type="button" class="btn compact" data-action="studio-nav" data-value="projects">← Projets</button></div>""");
+
+        if (!string.IsNullOrWhiteSpace(toast))
+            sb.Append($"""<div class="dw-toast" style="margin-top:8px">{E(toast)}</div>""");
 
         sb.Append($"""
             <header class="dw-head" style="margin-top:10px">
@@ -458,7 +462,13 @@ public static class DesktopStudyPages
             }
             sb.Append("</div>");
 
-            sb.Append($"""<div class="dw-sec-head" style="margin-top:14px"><span>Documents &amp; articles ({project.Sources.Count})</span></div><div class="dw-list">""");
+            sb.Append($"""
+                <div class="dw-sec-head" style="margin-top:14px">
+                  <span>Documents &amp; articles ({project.Sources.Count})</span>
+                  <button type="button" class="btn compact primary" data-action="project-upload-source" data-value="{E(project.Id)}">+ Importer un PDF / fichier</button>
+                </div>
+                <div class="dw-list">
+                """);
             foreach (var s in project.Sources)
             {
                 sb.Append($"""
@@ -495,17 +505,53 @@ public static class DesktopStudyPages
         }
         else
         {
+            sb.Append($"""
+                <div class="dw-card" style="margin-bottom:10px">
+                  <div class="dw-kicker" style="margin-bottom:6px">MODÈLES RAPIDES &amp; EXPORT (.MD / .TEX / .HTML)</div>
+                  <div class="dw-inline-btns">
+                    <button type="button" class="btn compact" data-action="deliverable-template" data-value="{E(project.Id)}|Manuscrit">+ Manuscrit</button>
+                    <button type="button" class="btn compact" data-action="deliverable-template" data-value="{E(project.Id)}|Documentation">+ Documentation</button>
+                    <button type="button" class="btn compact" data-action="deliverable-template" data-value="{E(project.Id)}|Code">+ Code</button>
+                    <button type="button" class="btn compact" data-action="deliverable-template" data-value="{E(project.Id)}|Schéma">+ Schéma &amp; Simu</button>
+                  </div>
+                </div>
+                <div class="dw-card" data-form style="margin-bottom:12px">
+                  <input type="hidden" name="projectId" value="{E(project.Id)}" />
+                  <div class="dw-form-row">
+                    <input class="search-input" name="title" placeholder="Nouveau livrable (ex. Protocole, Schéma PCB…)" />
+                    <select name="kind" class="dw-select compact">
+                      <option value="Documentation">Documentation</option>
+                      <option value="Manuscrit">Manuscrit</option>
+                      <option value="Code">Code</option>
+                      <option value="Schéma">Schéma</option>
+                    </select>
+                  </div>
+                  <textarea class="dw-textarea" name="content" rows="3" style="margin-top:6px" placeholder="Contenu Markdown du livrable…"></textarea>
+                  <div class="dw-editor-foot" style="margin-top:6px">
+                    <span></span>
+                    <button type="button" class="btn compact primary" data-action="deliverable-add">Ajouter le livrable</button>
+                  </div>
+                </div>
+                """);
+
             if (project.Deliverables.Count == 0)
             {
-                sb.Append("""<div class="hint">Aucun livrable rédigé pour l'instant. Demandez à l'agent de structurer votre documentation.</div>""");
+                sb.Append("""<div class="hint">Aucun livrable rédigé pour l'instant. Utilisez un modèle ci-dessus ou demandez à l'agent de structurer votre documentation.</div>""");
             }
             else
             {
-                foreach (var d in project.Deliverables)
+                foreach (var d in project.Deliverables.OrderByDescending(x => x.UpdatedAt))
                 {
                     sb.Append($"""
                         <div class="dw-card" style="margin-bottom:10px">
-                          <div class="dw-sec-head" style="margin:0 0 8px"><strong>{E(d.Title)}</strong><small>{E(d.Kind)} · {E(d.Status)}</small></div>
+                          <div class="dw-sec-head" style="margin:0 0 8px">
+                            <strong>{E(d.Title)} <small style="font-weight:400">· {E(d.Kind)} · {E(d.Status)}</small></strong>
+                            <div class="dw-inline-btns">
+                              <button type="button" class="btn compact" data-action="deliverable-export" data-value="{E(project.Id)}|{E(d.Id)}|md">.md</button>
+                              <button type="button" class="btn compact" data-action="deliverable-export" data-value="{E(project.Id)}|{E(d.Id)}|tex">.tex</button>
+                              <button type="button" class="btn compact" data-action="deliverable-export" data-value="{E(project.Id)}|{E(d.Id)}|html">.html</button>
+                            </div>
+                          </div>
                           <div class="axw-prose">{Md(d.Content)}</div>
                         </div>
                         """);
