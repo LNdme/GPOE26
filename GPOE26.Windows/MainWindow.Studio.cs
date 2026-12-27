@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Windows.Storage.Pickers;
 
 namespace GPOE26.Desktop;
 
@@ -162,7 +163,7 @@ public sealed partial class MainWindow
         await ToolView.ShowToolAsync(DesktopStudyPages.Projects(snap, _studioProjectId, _studioProjectQuery, _studioProjectStatus, _studioProjectCreating));
     }
 
-    private async Task ShowProjectWorkshopAsync(string projectId, string? tab = null)
+    private async Task ShowProjectWorkshopAsync(string projectId, string? tab = null, string? toast = null)
     {
         var snap = await LoadStudioAsync();
         if (tab is not null) _studioProjectTab = tab;
@@ -172,7 +173,7 @@ public sealed partial class MainWindow
         _studioProjectId = project.Id;
         StageTitle.Text = project.Title;
         StageSubtitle.Text = $"  ·  {project.Kind}";
-        await ToolView.ShowToolAsync(DesktopStudyPages.ProjectWorkshop(snap, project, _studioProjectTab));
+        await ToolView.ShowToolAsync(DesktopStudyPages.ProjectWorkshop(snap, project, _studioProjectTab, toast));
     }
 
     private async Task ShowSessionsAsync()
@@ -703,6 +704,123 @@ public sealed partial class MainWindow
                 var updated = proj with { Journal = list, UpdatedAt = DateTime.UtcNow };
                 await SaveStudioAsync(snap with { Projects = snap.Projects.Select(p => p.Id == updated.Id ? updated : p).ToList() });
                 await ShowProjectWorkshopAsync(updated.Id, "Journal");
+                return true;
+            }
+
+            case "project-upload-source" when action.Value is { Length: > 0 } uploadPid:
+            {
+                if (snap.Projects.FirstOrDefault(p => p.Id == uploadPid) is not { } proj) return true;
+                var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary, ViewMode = PickerViewMode.List };
+                foreach (var ext in new[] { ".pdf", ".md", ".markdown", ".txt", ".tex", ".py", ".cs", ".js", ".ts", ".json", ".csv", ".ino", ".c", ".cpp", ".h" })
+                    picker.FileTypeFilter.Add(ext);
+                WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
+                if (await picker.PickSingleFileAsync() is not { } file) return true;
+
+                var props = await file.GetBasicPropertiesAsync();
+                if (props.Size > 15UL * 1024 * 1024)
+                {
+                    await ShowProjectWorkshopAsync(proj.Id, "Sources", "Le fichier dépasse la limite de 15 Mo.");
+                    return true;
+                }
+
+                var extLower = Path.GetExtension(file.Name).ToLowerInvariant();
+                var mime = extLower switch
+                {
+                    ".pdf" => "application/pdf",
+                    ".md" or ".markdown" => "text/markdown",
+                    ".json" => "application/json",
+                    ".csv" => "text/csv",
+                    _ => "text/plain"
+                };
+
+                if (IsOnlineNow)
+                {
+                    var bytes = await File.ReadAllBytesAsync(file.Path);
+                    var res = await _studioApi.UploadDocumentAsync(file.Name, mime, bytes, title: null, collection: proj.Domain, linkedProjectId: proj.Id);
+                    if (res.Ok && res.Value is not null)
+                    {
+                        await SyncStudioAsync();
+                        await ShowProjectWorkshopAsync(proj.Id, "Sources", $"« {res.Value.Title} » importé et indexé ({res.Value.PageCount} p.).");
+                        return true;
+                    }
+                    await ShowProjectWorkshopAsync(proj.Id, "Sources", res.Error ?? "Impossible d'importer ce fichier sur le serveur.");
+                    return true;
+                }
+
+                // Mode hors ligne : on enregistre au moins la référence locale dans les sources du projet
+                var kind = extLower == ".pdf" ? "PDF" : extLower is ".md" or ".markdown" or ".txt" or ".tex" ? "Note" : "Code";
+                var sources = proj.Sources.ToList();
+                sources.Insert(0, new ProjectSource(
+                    $"src-{Guid.NewGuid():N}"[..10],
+                    Path.GetFileNameWithoutExtension(file.Name),
+                    kind,
+                    $"Hors ligne · {file.Name}",
+                    null));
+                var updated = proj with { Sources = sources, UpdatedAt = DateTime.UtcNow };
+                await SaveStudioAsync(snap with { Projects = snap.Projects.Select(p => p.Id == updated.Id ? updated : p).ToList() });
+                await ShowProjectWorkshopAsync(updated.Id, "Sources", $"Référence locale ajoutée : {file.Name}");
+                return true;
+            }
+
+            case "deliverable-template" when action.Value is { Length: > 0 } tplPayload:
+            {
+                var sep = tplPayload.IndexOf('|');
+                if (sep <= 0) return true;
+                var pid = tplPayload[..sep];
+                var kind = tplPayload[(sep + 1)..];
+                if (snap.Projects.FirstOrDefault(p => p.Id == pid) is not { } proj) return true;
+                var created = DeliverableExporter.CreateTemplate(proj, kind);
+                var list = proj.Deliverables.ToList();
+                list.Insert(0, created);
+                var updated = proj with { Deliverables = list, UpdatedAt = DateTime.UtcNow };
+                await SaveStudioAsync(snap with { Projects = snap.Projects.Select(p => p.Id == updated.Id ? updated : p).ToList() });
+                await ShowProjectWorkshopAsync(updated.Id, "Livrables", $"Modèle « {created.Title} » ajouté.");
+                return true;
+            }
+
+            case "deliverable-add":
+            {
+                var pid = action.Values.GetValueOrDefault("projectId", _studioProjectId ?? "");
+                var dTitle = action.Values.GetValueOrDefault("title", "").Trim();
+                if (string.IsNullOrWhiteSpace(dTitle) || snap.Projects.FirstOrDefault(p => p.Id == pid) is not { } proj) return true;
+                var dKind = action.Values.GetValueOrDefault("kind", "Documentation");
+                var dBody = action.Values.GetValueOrDefault("content", "").Trim();
+                var list = proj.Deliverables.ToList();
+                list.Insert(0, new ProjectDeliverable($"del-{Guid.NewGuid():N}"[..10], dTitle, dKind, "Brouillon", dBody, DateTime.UtcNow));
+                var updated = proj with { Deliverables = list, UpdatedAt = DateTime.UtcNow };
+                await SaveStudioAsync(snap with { Projects = snap.Projects.Select(p => p.Id == updated.Id ? updated : p).ToList() });
+                await ShowProjectWorkshopAsync(updated.Id, "Livrables", $"Livrable « {dTitle} » ajouté.");
+                return true;
+            }
+
+            case "deliverable-export" when action.Value is { Length: > 0 } expPayload:
+            {
+                var parts = expPayload.Split('|');
+                if (parts.Length != 3 || snap.Projects.FirstOrDefault(p => p.Id == parts[0]) is not { } proj) return true;
+                var del = proj.Deliverables.FirstOrDefault(d => d.Id == parts[1]);
+                if (del is null) return true;
+                var slug = DeliverableExporter.Slugify(del.Title);
+                var (ext, content) = parts[2] switch
+                {
+                    "tex" => (".tex", DeliverableExporter.ToLatex(proj, del)),
+                    "html" => (".html", DeliverableExporter.ToStandaloneHtml(proj, del)),
+                    _ => (".md", DeliverableExporter.ToMarkdown(proj, del))
+                };
+                var docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+                var path = Path.Combine(string.IsNullOrWhiteSpace(docs) ? _store.Folder : docs, $"{slug}-{DateTime.Now:yyyyMMdd-HHmm}{ext}");
+                await File.WriteAllTextAsync(path, content);
+                await ShowProjectWorkshopAsync(proj.Id, "Livrables", $"Export enregistré : {path}");
+                return true;
+            }
+
+            case "project-export" when action.Value is { Length: > 0 } exportPid:
+            {
+                if (snap.Projects.FirstOrDefault(p => p.Id == exportPid) is not { } proj) return true;
+                var linkedNotes = snap.Notes.Where(n => string.Equals(n.LinkedProjectId, proj.Id, StringComparison.OrdinalIgnoreCase)).ToList();
+                var docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+                var path = Path.Combine(string.IsNullOrWhiteSpace(docs) ? _store.Folder : docs, $"dossier-{DeliverableExporter.Slugify(proj.Title)}-{DateTime.Now:yyyyMMdd-HHmm}.md");
+                await File.WriteAllTextAsync(path, DeliverableExporter.ExportProjectBundleMarkdown(proj, linkedNotes));
+                await ShowProjectWorkshopAsync(proj.Id, _studioProjectTab, $"Dossier projet exporté : {path}");
                 return true;
             }
 

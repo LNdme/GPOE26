@@ -1,8 +1,11 @@
 @page "/app/projets/{ProjectId}"
 @layout AppLayout
 @inherits AppPage
+@implements IAsyncDisposable
 @inject IStudyStudioStore Studio
+@inject StudyStudioApi StudioApi
 @inject StudyAgentApi ProjectAgent
+@inject IJSRuntime JS
 
 <PageTitle>@(_project?.Title ?? "Atelier projet") — GPOE26</PageTitle>
 
@@ -35,12 +38,23 @@ else
                         </button>
                     }
                 </div>
-                <a class="st-btn ghost" href="/app/projets">
-                    <Icon Name="left" Size="13" /> Projets
-                </a>
+                <div class="st-head-actions">
+                    <button type="button" class="st-btn ghost" @onclick="ExportProjectBundleAsync" title="Télécharger tout le dossier projet en Markdown">
+                        <Icon Name="download" Size="13" /> Dossier .md
+                    </button>
+                    <a class="st-btn ghost" href="/app/projets">
+                        <Icon Name="left" Size="13" /> Projets
+                    </a>
+                </div>
             </header>
 
             <div class="ws-proj-body">
+                @if (_wsToast is not null)
+                {
+                    <div class="st-toast" role="status">@_wsToast</div>
+                }
+                <Alert Message="@_wsError" />
+
                 <div class="ws-proj-header">
                     <span class="st-kicker">PROJET / @_project.Domain.ToUpperInvariant() · @_project.Kind.ToUpperInvariant()</span>
                     <h1 class="st-title">@_project.Title</h1>
@@ -129,10 +143,50 @@ else
                 {
                     <div class="ws-section-head">
                         <h2>Sources et notes liées</h2>
-                        <button type="button" class="st-btn ghost" @onclick="() => _addingSource = !_addingSource">
-                            <Icon Name="plus" Size="13" /> Lier une source
-                        </button>
+                        <div class="st-head-actions">
+                            <button type="button" class="st-btn primary" @onclick="() => _uploadSourceOpen = !_uploadSourceOpen">
+                                <Icon Name="paperclip" Size="13" /> Importer un PDF / fichier
+                            </button>
+                            <button type="button" class="st-btn ghost" @onclick="() => _addingSource = !_addingSource">
+                                <Icon Name="plus" Size="13" /> Référence manuelle
+                            </button>
+                        </div>
                     </div>
+
+                    @if (_uploadSourceOpen)
+                    {
+                        <section class="st-inline-card" aria-label="Importer un document dans les sources du projet">
+                            <div class="st-inline-row" style="margin-bottom:8px">
+                                <input class="st-input" placeholder="Titre du document (facultatif)" @bind="_uploadSourceTitle" maxlength="160" />
+                                <button type="button" class="st-btn ghost" @onclick="() => _uploadSourceOpen = false">Fermer</button>
+                            </div>
+                            <div class="st-inline-row">
+                                <InputFile OnChange="OnUploadProjectSourceAsync" accept=".pdf,.md,.markdown,.txt,.tex,.py,.cs,.js,.ts,.json,.csv,.ino,.c,.cpp,.h" disabled="@_uploadingSource" />
+                                @if (_uploadingSource)
+                                {
+                                    <span class="st-small-muted">Extraction paginée [p. N] et liaison au projet…</span>
+                                }
+                            </div>
+                        </section>
+                    }
+
+                    @if (AttachableLibraryItems.Count > 0)
+                    {
+                        <form class="st-inline-card" @onsubmit="AttachFromLibraryAsync" @onsubmit:preventDefault>
+                            <div class="st-inline-row">
+                                <select class="st-input" aria-label="Attacher un document de ma bibliothèque" @bind="_selectedLibraryItemId">
+                                    <option value="">Attacher un document depuis ma bibliothèque…</option>
+                                    @foreach (var item in AttachableLibraryItems)
+                                    {
+                                        <option value="@item.Id">[@item.Kind] @item.Title</option>
+                                    }
+                                </select>
+                                <button type="submit" class="st-btn ghost" disabled="@string.IsNullOrWhiteSpace(_selectedLibraryItemId)">
+                                    <Icon Name="link" Size="13" /> Attacher
+                                </button>
+                            </div>
+                        </form>
+                    }
 
                     @if (_addingSource)
                     {
@@ -170,22 +224,37 @@ else
                     }
 
                     <div class="st-col-head" style="margin-top:14px"><strong>Documents &amp; références (@_project.Sources.Count)</strong></div>
-                    <div class="st-list-card">
-                        @foreach (var src in _project.Sources)
-                        {
-                            <div class="st-proj-row">
-                                <span class="st-kind-badge">@src.Kind.ToUpperInvariant()</span>
-                                <div class="st-list-row-main">
-                                    <strong>@src.Title</strong>
-                                    <span class="st-list-row-meta">@(src.Reference ?? "Référence liée")</span>
+                    @if (_project.Sources.Count == 0)
+                    {
+                        <div class="st-empty">
+                            <strong>Aucune source liée</strong>
+                            <span>Importez un PDF, un livre ou une fiche technique pour ancrer les étapes et livrables du projet.</span>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="st-list-card">
+                            @foreach (var src in _project.Sources)
+                            {
+                                <div class="st-proj-row">
+                                    <span class="st-kind-badge">@src.Kind.ToUpperInvariant()</span>
+                                    <div class="st-list-row-main">
+                                        <strong>@src.Title</strong>
+                                        <span class="st-list-row-meta">@(src.Reference ?? "Référence liée")</span>
+                                    </div>
+                                    <div class="st-head-actions">
+                                        @if (!string.IsNullOrWhiteSpace(src.Href))
+                                        {
+                                            <a class="st-row-link" href="@src.Href">Ouvrir <Icon Name="external" Size="13" /></a>
+                                        }
+                                        <button type="button" class="st-btn ghost" title="Retirer cette source du projet" @onclick="() => RemoveSourceAsync(src.Id)">
+                                            <Icon Name="trash" Size="12" />
+                                        </button>
+                                    </div>
                                 </div>
-                                @if (!string.IsNullOrWhiteSpace(src.Href))
-                                {
-                                    <a class="st-row-link" href="@src.Href">Ouvrir <Icon Name="external" Size="13" /></a>
-                                }
-                            </div>
-                        }
-                    </div>
+                            }
+                        </div>
+                    }
                 }
                 else if (_tab == "Journal")
                 {
@@ -219,8 +288,28 @@ else
                     <div class="ws-section-head">
                         <h2>Livrables et documentation</h2>
                         <button type="button" class="st-btn ghost" @onclick="() => _addingDeliverable = !_addingDeliverable">
-                            <Icon Name="plus" Size="13" /> Nouveau livrable
+                            <Icon Name="plus" Size="13" /> Livrable libre
                         </button>
+                    </div>
+
+                    <div class="st-inline-card" aria-label="Modèles de démarrage rapide">
+                        <div class="st-col-head" style="margin-bottom:6px">
+                            <span class="st-kicker">MODÈLES PRÊTS À COMPLÉTER &amp; EXPORTER (.MD / .TEX / .HTML)</span>
+                        </div>
+                        <div class="st-head-actions" style="flex-wrap:wrap">
+                            <button type="button" class="st-btn ghost" @onclick='() => CreateFromTemplateAsync("Manuscrit")'>
+                                <Icon Name="file" Size="13" /> + Article / Manuscrit
+                            </button>
+                            <button type="button" class="st-btn ghost" @onclick='() => CreateFromTemplateAsync("Documentation")'>
+                                <Icon Name="book-open" Size="13" /> + Documentation technique
+                            </button>
+                            <button type="button" class="st-btn ghost" @onclick='() => CreateFromTemplateAsync("Code")'>
+                                <Icon Name="terminal" Size="13" /> + Spécification &amp; Code
+                            </button>
+                            <button type="button" class="st-btn ghost" @onclick='() => CreateFromTemplateAsync("Schéma")'>
+                                <Icon Name="cpu" Size="13" /> + Schéma &amp; Simulation
+                            </button>
+                        </div>
                     </div>
 
                     @if (_addingDeliverable)
@@ -246,7 +335,7 @@ else
                     {
                         <div class="st-empty">
                             <strong>Aucun livrable rédigé</strong>
-                            <span>Créez une fiche documentation, un manuscrit ou une spécification liée à ce projet.</span>
+                            <span>Choisissez un modèle ci-dessus (manuscrit scientifique, documentation, code ou schéma/simulation) pour démarrer.</span>
                         </div>
                     }
                     else
@@ -254,17 +343,71 @@ else
                         <div class="ws-journal-list">
                             @foreach (var del in _project.Deliverables.OrderByDescending(d => d.UpdatedAt))
                             {
+                                var isEditing = _editingDelId == del.Id;
                                 <article class="ws-journal-card">
-                                    <div class="ws-journal-head">
-                                        <div>
-                                            <span class="st-kind-badge" style="margin-right:8px">@del.Kind.ToUpperInvariant()</span>
-                                            <strong>@del.Title</strong>
+                                    @if (isEditing)
+                                    {
+                                        <div class="st-inline-row" style="margin-bottom:8px">
+                                            <input class="st-input" aria-label="Titre du livrable" @bind="_editDelTitle" maxlength="160" />
+                                            <select class="st-select-compact" aria-label="Type" @bind="_editDelKind">
+                                                <option value="Documentation">Documentation</option>
+                                                <option value="Manuscrit">Manuscrit</option>
+                                                <option value="Code">Code</option>
+                                                <option value="Schéma">Schéma</option>
+                                            </select>
+                                            <select class="st-select-compact" aria-label="Statut" @bind="_editDelStatus">
+                                                <option value="Brouillon">Brouillon</option>
+                                                <option value="En relecture">En relecture</option>
+                                                <option value="Validé">Validé</option>
+                                            </select>
                                         </div>
-                                        <span class="st-status-chip">@del.Status</span>
-                                    </div>
-                                    <div class="st-editor-preview compact">
-                                        @((MarkupString)MarkdownRenderer.Render(del.Content).Html)
-                                    </div>
+                                        <div class="st-head-actions" style="margin-bottom:8px">
+                                            <button type="button" class="st-pill @(!_editDelPreview ? "on" : "")" @onclick="() => _editDelPreview = false">Éditer Markdown</button>
+                                            <button type="button" class="st-pill @(_editDelPreview ? "on" : "")" @onclick="() => _editDelPreview = true">Aperçu</button>
+                                        </div>
+                                        @if (_editDelPreview)
+                                        {
+                                            <div class="st-editor-preview compact" style="min-height:180px">
+                                                @((MarkupString)MarkdownRenderer.Render(_editDelContent).Html)
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <textarea class="st-textarea" rows="10" style="font-family:var(--font-mono, monospace); font-size:12.5px" @bind="_editDelContent"></textarea>
+                                        }
+                                        <div class="st-inline-actions" style="justify-content:space-between; margin-top:8px">
+                                            <button type="button" class="st-btn ghost" @onclick="() => DeleteDeliverableAsync(del.Id)">
+                                                <Icon Name="trash" Size="13" /> Supprimer
+                                            </button>
+                                            <div class="st-head-actions">
+                                                <button type="button" class="st-btn ghost" @onclick="CancelEditDeliverable">Annuler</button>
+                                                <button type="button" class="st-btn primary" @onclick="SaveDeliverableEditAsync">Enregistrer</button>
+                                            </div>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="ws-journal-head" style="flex-wrap:wrap; gap:8px">
+                                            <div>
+                                                <span class="st-kind-badge" style="margin-right:8px">@del.Kind.ToUpperInvariant()</span>
+                                                <strong>@del.Title</strong>
+                                            </div>
+                                            <div class="st-head-actions" style="flex-wrap:wrap">
+                                                <button type="button" class="st-status-chip" title="Changer le statut" @onclick="() => CycleDeliverableStatusAsync(del)">
+                                                    @del.Status
+                                                </button>
+                                                <button type="button" class="st-btn ghost" @onclick="() => StartEditDeliverable(del)">
+                                                    <Icon Name="edit" Size="12" /> Éditer
+                                                </button>
+                                                <button type="button" class="st-btn ghost" title="Exporter en Markdown" @onclick='() => ExportDeliverableAsync(del, "md")'>.md</button>
+                                                <button type="button" class="st-btn ghost" title="Exporter en LaTeX (.tex)" @onclick='() => ExportDeliverableAsync(del, "tex")'>.tex</button>
+                                                <button type="button" class="st-btn ghost" title="Exporter en page HTML autonome" @onclick='() => ExportDeliverableAsync(del, "html")'>.html</button>
+                                            </div>
+                                        </div>
+                                        <div class="st-editor-preview compact">
+                                            @((MarkupString)MarkdownRenderer.Render(del.Content).Html)
+                                        </div>
+                                    }
                                 </article>
                             }
                         </div>
@@ -427,12 +570,27 @@ else
     private StudyProject? _project;
     private List<StudyNote> _linkedNotes = [];
     private List<ProjectAgentTurn> _agentTurns = [];
+    private IJSObjectReference? _js;
     private bool _loading = true, _agentBusy, _addingStep, _addingSource, _addingDeliverable;
+    private bool _uploadSourceOpen, _uploadingSource, _editDelPreview;
     private string _tab = "Plan", _agentPrompt = "";
+    private string? _wsToast, _wsError, _editingDelId;
     private string _newStepTitle = "", _newStepDesc = "";
     private string _newSrcTitle = "", _newSrcKind = "Article", _newSrcRef = "";
+    private string _uploadSourceTitle = "", _selectedLibraryItemId = "";
     private string _newJournalTitle = "", _newJournalContent = "";
     private string _newDelTitle = "", _newDelKind = "Documentation", _newDelContent = "";
+    private string _editDelTitle = "", _editDelKind = "Documentation", _editDelStatus = "Brouillon", _editDelContent = "";
+
+    private List<StudyLibraryItem> AttachableLibraryItems =>
+        _project is null
+            ? []
+            : _snap.LibraryItems
+                .Where(item => !_project.Sources.Any(s =>
+                    (!string.IsNullOrWhiteSpace(item.Href) && string.Equals(s.Href, item.Href, StringComparison.OrdinalIgnoreCase))
+                    || string.Equals(s.Title, item.Title, StringComparison.OrdinalIgnoreCase)))
+                .OrderByDescending(i => i.UpdatedAt)
+                .ToList();
 
     private sealed record ProjectAgentTurn(
         string Prompt,
@@ -521,6 +679,86 @@ else
         _newSrcTitle = _newSrcRef = "";
         _addingSource = false;
         await PersistProjectAsync(_project with { Sources = list });
+        _wsToast = "Source ajoutée au projet.";
+    }
+
+    private async Task OnUploadProjectSourceAsync(InputFileChangeEventArgs e)
+    {
+        if (_project is null || _uploadingSource) return;
+        var file = e.File;
+        if (file is null) return;
+        const long maxBytes = 15 * 1024 * 1024;
+        if (file.Size > maxBytes)
+        {
+            _wsError = "Le fichier dépasse la taille maximale autorisée (15 Mo).";
+            return;
+        }
+
+        _uploadingSource = true;
+        _wsError = null;
+        _wsToast = null;
+        StateHasChanged();
+
+        try
+        {
+            await using var stream = file.OpenReadStream(maxBytes);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+
+            var res = await StudioApi.UploadDocumentAsync(
+                file.Name,
+                file.ContentType,
+                ms.ToArray(),
+                string.IsNullOrWhiteSpace(_uploadSourceTitle) ? null : _uploadSourceTitle,
+                _project.Domain,
+                _project.Id);
+
+            if (!res.Ok || res.Value is null)
+            {
+                _wsError = res.Error ?? "Impossible d'importer ce fichier.";
+                return;
+            }
+
+            _uploadSourceTitle = "";
+            _uploadSourceOpen = false;
+            await ReloadAsync();
+            _wsToast = $"« {res.Value.Title} » importé et lié au projet ({res.Value.PageCount} p.).";
+        }
+        catch (Exception ex)
+        {
+            _wsError = $"Échec de lecture du fichier : {ex.Message}";
+        }
+        finally
+        {
+            _uploadingSource = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task AttachFromLibraryAsync()
+    {
+        if (_project is null || string.IsNullOrWhiteSpace(_selectedLibraryItemId)) return;
+        var item = _snap.LibraryItems.FirstOrDefault(i => i.Id == _selectedLibraryItemId);
+        if (item is null) return;
+
+        var list = _project.Sources.ToList();
+        list.Insert(0, new ProjectSource(
+            $"src-{Guid.NewGuid():N}"[..10],
+            item.Title,
+            item.Kind,
+            item.Meta ?? item.Collection,
+            item.Href));
+        _selectedLibraryItemId = "";
+        await PersistProjectAsync(_project with { Sources = list });
+        _wsToast = $"« {item.Title} » attaché au projet.";
+    }
+
+    private async Task RemoveSourceAsync(string sourceId)
+    {
+        if (_project is null) return;
+        var remaining = _project.Sources.Where(s => s.Id != sourceId).ToList();
+        await PersistProjectAsync(_project with { Sources = remaining });
+        _wsToast = "Source retirée du projet.";
     }
 
     private async Task AddJournalEntryAsync()
@@ -540,6 +778,114 @@ else
         _newDelTitle = _newDelContent = "";
         _addingDeliverable = false;
         await PersistProjectAsync(_project with { Deliverables = list });
+        _wsToast = "Livrable ajouté.";
+    }
+
+    private async Task CreateFromTemplateAsync(string kind)
+    {
+        if (_project is null) return;
+        var created = DeliverableExporter.CreateTemplate(_project, kind);
+        var list = _project.Deliverables.ToList();
+        list.Insert(0, created);
+        await PersistProjectAsync(_project with { Deliverables = list });
+        StartEditDeliverable(created);
+        _wsToast = $"Modèle « {created.Title} » créé — personnalisez-le puis exportez en .md, .tex ou .html.";
+    }
+
+    private void StartEditDeliverable(ProjectDeliverable del)
+    {
+        _editingDelId = del.Id;
+        _editDelTitle = del.Title;
+        _editDelKind = del.Kind;
+        _editDelStatus = del.Status;
+        _editDelContent = del.Content;
+        _editDelPreview = false;
+    }
+
+    private void CancelEditDeliverable()
+    {
+        _editingDelId = null;
+        _editDelPreview = false;
+    }
+
+    private async Task SaveDeliverableEditAsync()
+    {
+        if (_project is null || string.IsNullOrWhiteSpace(_editingDelId)) return;
+        var title = string.IsNullOrWhiteSpace(_editDelTitle) ? "Livrable sans titre" : _editDelTitle.Trim();
+        var updatedList = _project.Deliverables
+            .Select(d => d.Id == _editingDelId
+                ? d with
+                {
+                    Title = title,
+                    Kind = _editDelKind,
+                    Status = _editDelStatus,
+                    Content = _editDelContent.Trim(),
+                    UpdatedAt = DateTime.UtcNow
+                }
+                : d)
+            .ToList();
+        _editingDelId = null;
+        _editDelPreview = false;
+        await PersistProjectAsync(_project with { Deliverables = updatedList });
+        _wsToast = $"Livrable « {title} » enregistré.";
+    }
+
+    private async Task DeleteDeliverableAsync(string deliverableId)
+    {
+        if (_project is null) return;
+        var remaining = _project.Deliverables.Where(d => d.Id != deliverableId).ToList();
+        if (_editingDelId == deliverableId) _editingDelId = null;
+        await PersistProjectAsync(_project with { Deliverables = remaining });
+        _wsToast = "Livrable supprimé.";
+    }
+
+    private async Task CycleDeliverableStatusAsync(ProjectDeliverable del)
+    {
+        if (_project is null) return;
+        var next = del.Status switch
+        {
+            "Brouillon" => "En relecture",
+            "En relecture" => "Validé",
+            _ => "Brouillon"
+        };
+        var updatedList = _project.Deliverables
+            .Select(d => d.Id == del.Id ? d with { Status = next, UpdatedAt = DateTime.UtcNow } : d)
+            .ToList();
+        await PersistProjectAsync(_project with { Deliverables = updatedList });
+    }
+
+    private async Task ExportDeliverableAsync(ProjectDeliverable del, string format)
+    {
+        if (_project is null) return;
+        var slug = DeliverableExporter.Slugify(del.Title);
+        var (fileName, content, mime) = format switch
+        {
+            "tex" => ($"{slug}.tex", DeliverableExporter.ToLatex(_project, del), "application/x-tex;charset=utf-8"),
+            "html" => ($"{slug}.html", DeliverableExporter.ToStandaloneHtml(_project, del), "text/html;charset=utf-8"),
+            _ => ($"{slug}.md", DeliverableExporter.ToMarkdown(_project, del), "text/markdown;charset=utf-8")
+        };
+        await DownloadTextAsync(fileName, content, mime);
+        _wsToast = $"Livrable exporté : {fileName}";
+    }
+
+    private async Task ExportProjectBundleAsync()
+    {
+        if (_project is null) return;
+        var fileName = $"dossier-{DeliverableExporter.Slugify(_project.Title)}.md";
+        var content = DeliverableExporter.ExportProjectBundleMarkdown(_project, _linkedNotes);
+        await DownloadTextAsync(fileName, content, "text/markdown;charset=utf-8");
+        _wsToast = $"Dossier complet exporté : {fileName}";
+    }
+
+    private async Task DownloadTextAsync(string fileName, string content, string mimeType)
+    {
+        try
+        {
+            _js ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/GPOE26.UI/gpoe-app.js");
+            await _js.InvokeAsync<bool>("downloadTextFile", fileName, content, mimeType);
+        }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
     }
 
     private Task SendAgentPromptAsync()
@@ -733,5 +1079,13 @@ else
             CreatedByAgent: true,
             UpdatedAt: DateTime.UtcNow), Session.Profile?.Id);
         await ReloadAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_js is not null)
+        {
+            try { await _js.DisposeAsync(); } catch (JSDisconnectedException) { }
+        }
     }
 }

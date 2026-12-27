@@ -196,6 +196,210 @@ public static class StudyStudioEndpoints
             await SaveMutationAsync(db, row, updated, ct);
             return Results.Ok(new { project, deliverable, revision = row.Revision });
         }).WithSummary("Créer ou mettre à jour un livrable de projet (documentation, manuscrit, schéma, code)");
+
+        // ── Documents personnels (PDF, livres, fiches Markdown, code) & sources de projet ──
+        studio.MapGet("/documents", async Task<IResult> (
+            ClaimsPrincipal user,
+            ApiServiceContext db,
+            CancellationToken ct) =>
+        {
+            var userId = TryUserId(user);
+            if (userId is null) return Results.Unauthorized();
+
+            var docs = await db.StudyDocuments.AsNoTracking()
+                .Where(d => d.UserId == userId.Value)
+                .OrderByDescending(d => d.CreatedAt)
+                .Take(100)
+                .ToListAsync(ct);
+
+            var list = docs.Select(d => new StudyDocumentSummaryDto(
+                d.Id, d.Title, d.FileName, d.Kind, d.Collection, d.MimeType,
+                d.SizeBytes, d.PageCount, StudyDocumentExtractor.BuildExcerpt(d.ExtractedText),
+                d.LinkedProjectId, d.CreatedAt)).ToList();
+
+            return Results.Ok(list);
+        }).WithSummary("Lister les documents personnels importés (PDF, fiches, code)");
+
+        studio.MapGet("/documents/{docId:guid}", async Task<IResult> (
+            Guid docId,
+            ClaimsPrincipal user,
+            ApiServiceContext db,
+            CancellationToken ct) =>
+        {
+            var userId = TryUserId(user);
+            if (userId is null) return Results.Unauthorized();
+
+            var doc = await db.StudyDocuments.AsNoTracking()
+                .FirstOrDefaultAsync(d => d.Id == docId && d.UserId == userId.Value, ct);
+            if (doc is null) return Results.NotFound(new { message = "Document introuvable." });
+
+            return Results.Ok(new StudyDocumentDetailDto(
+                doc.Id, doc.Title, doc.FileName, doc.Kind, doc.Collection, doc.MimeType,
+                doc.SizeBytes, doc.PageCount, doc.ExtractedText, doc.LinkedProjectId, doc.CreatedAt));
+        }).WithSummary("Lire les métadonnées et le texte intégral paginé [p. N] d'un document importé");
+
+        studio.MapGet("/documents/{docId:guid}/file", async Task<IResult> (
+            Guid docId,
+            ClaimsPrincipal user,
+            ApiServiceContext db,
+            CancellationToken ct) =>
+        {
+            var userId = TryUserId(user);
+            if (userId is null) return Results.Unauthorized();
+
+            var doc = await db.StudyDocuments.AsNoTracking()
+                .FirstOrDefaultAsync(d => d.Id == docId && d.UserId == userId.Value, ct);
+            if (doc is null || string.IsNullOrWhiteSpace(doc.StoragePath) || !File.Exists(doc.StoragePath))
+                return Results.NotFound(new { message = "Fichier source introuvable." });
+
+            var bytes = await File.ReadAllBytesAsync(doc.StoragePath, ct);
+            return Results.File(bytes, doc.MimeType, doc.FileName, enableRangeProcessing: true);
+        }).WithSummary("Télécharger le fichier binaire original d'un document importé (propriétaire uniquement)");
+
+        studio.MapPost("/documents/upload", async Task<IResult> (
+            HttpRequest request,
+            ClaimsPrincipal user,
+            ApiServiceContext db,
+            IWebHostEnvironment env,
+            CancellationToken ct) =>
+        {
+            var userId = TryUserId(user);
+            if (userId is null) return Results.Unauthorized();
+            if (!request.HasFormContentType)
+                return Results.BadRequest(new { message = "Envoyez le fichier en multipart/form-data (champ 'file')." });
+
+            var form = await request.ReadFormAsync(ct);
+            var file = form.Files.GetFile("file") ?? form.Files.FirstOrDefault();
+            if (file is null || file.Length == 0)
+                return Results.BadRequest(new { message = "Aucun fichier fourni." });
+            if (file.Length > StudyDocumentExtractor.MaxUploadBytes)
+                return Results.BadRequest(new { message = "Le fichier dépasse 15 Mo." });
+
+            byte[] bytes;
+            using (var ms = new MemoryStream())
+            {
+                await file.CopyToAsync(ms, ct);
+                bytes = ms.ToArray();
+            }
+
+            var safeFileName = Path.GetFileName(file.FileName);
+            var (ok, extracted, error) = StudyDocumentExtractor.Extract(safeFileName, bytes);
+            if (!ok || extracted is null)
+                return Results.BadRequest(new { message = error ?? "Format de fichier non pris en charge." });
+
+            var title = form["title"].ToString().Trim();
+            if (string.IsNullOrWhiteSpace(title))
+                title = Path.GetFileNameWithoutExtension(safeFileName);
+            if (title.Length > 180) title = title[..180];
+
+            var collection = form["collection"].ToString().Trim();
+            if (string.IsNullOrWhiteSpace(collection)) collection = "Documents importés";
+            if (collection.Length > 80) collection = collection[..80];
+
+            var linkedProjectId = form["linkedProjectId"].ToString().Trim();
+            if (string.IsNullOrWhiteSpace(linkedProjectId)) linkedProjectId = null;
+
+            var docId = Guid.NewGuid();
+            var ext = Path.GetExtension(safeFileName).ToLowerInvariant();
+            var storageRoot = Path.Combine(env.ContentRootPath, "App_Data", "studio-docs", userId.Value.ToString("N"));
+            Directory.CreateDirectory(storageRoot);
+            var storagePath = Path.Combine(storageRoot, $"{docId:N}{ext}");
+            await File.WriteAllBytesAsync(storagePath, bytes, ct);
+
+            var now = DateTime.UtcNow;
+            var entity = new StudyDocument
+            {
+                Id = docId,
+                UserId = userId.Value,
+                Title = title,
+                FileName = safeFileName,
+                Kind = extracted.Kind,
+                Collection = collection,
+                MimeType = extracted.MimeType,
+                SizeBytes = bytes.Length,
+                PageCount = extracted.PageCount,
+                ExtractedText = extracted.ExtractedText,
+                StoragePath = storagePath,
+                LinkedProjectId = linkedProjectId,
+                CreatedAt = now
+            };
+            db.StudyDocuments.Add(entity);
+
+            // Ajouter automatiquement le document dans la bibliothèque synchronisée (et dans les sources du projet si lié)
+            var (studioRow, state) = await LoadOrCreateAsync(db, userId.Value, ct);
+            var href = $"/app/bibliotheque?doc={docId:D}";
+            var libItems = state.LibraryItems.ToList();
+            libItems.Insert(0, new StudyLibraryItemDto(
+                $"doc-{docId:N}"[..16],
+                title,
+                extracted.Kind,
+                collection,
+                "En cours",
+                extracted.MetaSummary,
+                href,
+                now));
+
+            var projects = state.Projects;
+            if (!string.IsNullOrWhiteSpace(linkedProjectId))
+            {
+                projects = state.Projects.Select(p =>
+                {
+                    if (!string.Equals(p.Id, linkedProjectId, StringComparison.OrdinalIgnoreCase)) return p;
+                    var sources = p.Sources.ToList();
+                    sources.Insert(0, new ProjectSourceDto(
+                        $"src-{docId:N}"[..14],
+                        title,
+                        extracted.Kind,
+                        extracted.MetaSummary,
+                        href));
+                    return p with { Sources = sources, UpdatedAt = now };
+                }).ToList();
+            }
+
+            await SaveMutationAsync(db, studioRow, state with { LibraryItems = libItems, Projects = projects }, ct);
+
+            return Results.Ok(new StudyDocumentDetailDto(
+                entity.Id, entity.Title, entity.FileName, entity.Kind, entity.Collection, entity.MimeType,
+                entity.SizeBytes, entity.PageCount, entity.ExtractedText, entity.LinkedProjectId, entity.CreatedAt));
+        }).DisableAntiforgery()
+          .WithSummary("Importer un document personnel (PDF, Markdown, texte, code) avec extraction paginée [p. N]");
+
+        studio.MapDelete("/documents/{docId:guid}", async Task<IResult> (
+            Guid docId,
+            ClaimsPrincipal user,
+            ApiServiceContext db,
+            CancellationToken ct) =>
+        {
+            var userId = TryUserId(user);
+            if (userId is null) return Results.Unauthorized();
+
+            var doc = await db.StudyDocuments.FirstOrDefaultAsync(d => d.Id == docId && d.UserId == userId.Value, ct);
+            if (doc is null) return Results.NotFound();
+
+            if (!string.IsNullOrWhiteSpace(doc.StoragePath) && File.Exists(doc.StoragePath))
+            {
+                try { File.Delete(doc.StoragePath); } catch { }
+            }
+
+            db.StudyDocuments.Remove(doc);
+
+            // Retirer également la fiche correspondante de la bibliothèque synchronisée si présente
+            var studioRow = await db.StudyStudios.FirstOrDefaultAsync(s => s.UserId == userId.Value, ct);
+            if (studioRow is not null)
+            {
+                var state = StudyStudioLogic.Deserialize(studioRow.StateJson);
+                var docHref = $"/app/bibliotheque?doc={docId:D}";
+                var remainingLib = state.LibraryItems
+                    .Where(i => !string.Equals(i.Href, docHref, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                studioRow.StateJson = StudyStudioLogic.Serialize(state with { LibraryItems = remainingLib });
+                studioRow.Revision += 1;
+                studioRow.UpdatedAt = DateTime.UtcNow;
+            }
+
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { deleted = docId });
+        }).WithSummary("Supprimer un document importé et son fichier source");
     }
 
     private static async Task<(UserStudyStudio Row, StudyStudioStateDto State)> LoadOrCreateAsync(

@@ -1,3 +1,4 @@
+using System.Net.Http.Headers;
 using GPOE26.UI.Models;
 
 namespace GPOE26.UI.Services;
@@ -31,6 +32,36 @@ public sealed class StudyStudioApi(IHttpClientFactory factory, SessionState sess
 
     public Task<ApiResult<bool>> DeleteNoteAsync(string noteId) =>
         DeleteAsync<bool>($"/api/studio/notes/{Uri.EscapeDataString(noteId)}");
+
+    public Task<ApiResult<List<StudyDocumentSummary>>> ListDocumentsAsync() =>
+        GetAsync<List<StudyDocumentSummary>>("/api/studio/documents");
+
+    public Task<ApiResult<StudyDocumentDetail>> GetDocumentAsync(Guid docId) =>
+        GetAsync<StudyDocumentDetail>($"/api/studio/documents/{docId:D}");
+
+    public Task<ApiResult<bool>> DeleteDocumentAsync(Guid docId) =>
+        DeleteAsync<bool>($"/api/studio/documents/{docId:D}");
+
+    public Task<ApiResult<StudyDocumentDetail>> UploadDocumentAsync(
+        string fileName,
+        string contentType,
+        byte[] bytes,
+        string? title = null,
+        string? collection = null,
+        string? linkedProjectId = null)
+    {
+        var form = new MultipartFormDataContent();
+        var fileContent = new ByteArrayContent(bytes);
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue(string.IsNullOrWhiteSpace(contentType) ? "application/octet-stream" : contentType);
+        form.Add(fileContent, "file", fileName);
+        if (!string.IsNullOrWhiteSpace(title))
+            form.Add(new StringContent(title.Trim()), "title");
+        if (!string.IsNullOrWhiteSpace(collection))
+            form.Add(new StringContent(collection.Trim()), "collection");
+        if (!string.IsNullOrWhiteSpace(linkedProjectId))
+            form.Add(new StringContent(linkedProjectId.Trim()), "linkedProjectId");
+        return SendAsync<StudyDocumentDetail>(HttpMethod.Post, "/api/studio/documents/upload", form);
+    }
 }
 
 /// <summary>
