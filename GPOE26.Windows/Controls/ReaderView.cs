@@ -93,8 +93,15 @@ public sealed class ReaderView : UserControl
             await global::Windows.System.Launcher.LaunchUriAsync(uri);
     }
 
-    private Task ApplyThemeAsync() =>
-        CallAsync("setTheme", ActualTheme == ElementTheme.Dark ? "dark" : "light");
+    private string _font = "geist";
+    private string _density = "compact";
+
+    private async Task ApplyThemeAsync()
+    {
+        await CallAsync("setTheme", ActualTheme == ElementTheme.Dark ? "dark" : "light");
+        await CallAsync("setFont", _font);
+        await CallAsync("setDensity", _density);
+    }
 
     public Task ShowCourseAsync(string title, string? subject, string html, string? imageBaseUrl) =>
         CallAsync("showCourse", title, subject, html, imageBaseUrl);
@@ -111,6 +118,20 @@ public sealed class ReaderView : UserControl
 
     /// <summary>Réglage « Taille du texte » : 0, 1 ou 2 points de plus (cours et discussion).</summary>
     public Task SetTextStepAsync(int step) => CallAsync("setTextStep", step);
+
+    /// <summary>Réglage « Police de l'interface » (geist, mono, inter, system).</summary>
+    public Task SetFontAsync(string font)
+    {
+        _font = font;
+        return CallAsync("setFont", font);
+    }
+
+    /// <summary>Réglage « Densité » (compact, comfortable).</summary>
+    public Task SetDensityAsync(string density)
+    {
+        _density = density;
+        return CallAsync("setDensity", density);
+    }
 
     public Task ScrollToAsync(string headingId) => CallAsync("scrollToHeading", headingId);
 

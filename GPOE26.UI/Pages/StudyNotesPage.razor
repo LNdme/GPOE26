@@ -1,0 +1,378 @@
+@page "/app/notes"
+@layout AppLayout
+@inherits AppPage
+@implements IAsyncDisposable
+@inject IStudyStudioStore Studio
+@inject IJSRuntime JS
+
+<PageTitle>Notes d'étude — GPOE26</PageTitle>
+
+<div class="ga-page st-page">
+    @if (!Ready || _loading)
+    {
+        <Loading Text="Chargement de vos carnets d'étude…" />
+    }
+    else
+    {
+        <header class="st-head">
+            <div>
+                <h1 class="st-title">Notes d'étude</h1>
+                <p class="st-sub">Reliez vos idées à un passage, une lecture ou un projet complexe.</p>
+            </div>
+            <div class="st-head-actions">
+                <button type="button" class="st-btn ghost" @onclick="ExportMarkdownAsync" title="Télécharger tous vos carnets au format Markdown">
+                    <Icon Name="download" Size="14" /> Exporter .md
+                </button>
+                <button type="button" class="st-btn ghost" @onclick="() => _creatingNotebook = !_creatingNotebook">
+                    <Icon Name="notebook" Size="14" /> Nouveau carnet
+                </button>
+                <button type="button" class="st-btn primary" @onclick="CreateNewNoteAsync">
+                    <Icon Name="plus" Size="14" /> Nouvelle note
+                </button>
+            </div>
+        </header>
+
+        @if (_toast is not null)
+        {
+            <div class="st-toast" role="status">@_toast</div>
+        }
+
+        @if (_creatingNotebook)
+        {
+            <form class="st-inline-card" @onsubmit="SaveNewNotebookAsync" @onsubmit:preventDefault>
+                <div class="st-inline-row">
+                    <input class="st-input" placeholder="Nom du carnet (ex. Électronique embarquée, Vision 3D…)" @bind="_newNotebookTitle" required maxlength="80" />
+                    <input class="st-input" placeholder="Description courte (facultatif)" @bind="_newNotebookDesc" maxlength="160" />
+                    <button type="submit" class="st-btn primary">Créer</button>
+                    <button type="button" class="st-btn ghost" @onclick="() => _creatingNotebook = false">Annuler</button>
+                </div>
+            </form>
+        }
+
+        <div class="st-toolbar">
+            <div class="st-search">
+                <Icon Name="search" Size="15" />
+                <input type="search" placeholder="Rechercher dans les notes, sources ou passages…" @bind="_query" @bind:event="oninput" />
+            </div>
+
+            <div class="st-pills" role="tablist" aria-label="Filtrer par statut">
+                @foreach (var filter in Filters)
+                {
+                    <button type="button" role="tab" class="st-pill @(_statusFilter == filter ? "on" : "")"
+                            aria-selected="@Aria.State(_statusFilter == filter)"
+                            @onclick="() => _statusFilter = filter">
+                        @filter
+                    </button>
+                }
+            </div>
+        </div>
+
+        <div class="st-notes-split">
+            <aside class="st-notes-list-col" aria-label="Carnets et notes">
+                <div class="st-col-head">
+                    <div class="st-col-title">
+                        <strong>@(ActiveNotebook?.Title ?? "Tous les carnets")</strong>
+                        <span class="st-count">@FilteredNotes.Count</span>
+                    </div>
+                    <select class="st-select-compact" aria-label="Changer de carnet" value="@_selectedNotebookId" @onchange="OnNotebookChanged">
+                        <option value="">Tous les carnets (@_snap.Notes.Count)</option>
+                        @foreach (var nb in _snap.Notebooks)
+                        {
+                            var count = _snap.Notes.Count(n => string.Equals(n.NotebookId, nb.Id, StringComparison.OrdinalIgnoreCase));
+                            <option value="@nb.Id">@nb.Title (@count)</option>
+                        }
+                    </select>
+                </div>
+
+                @if (FilteredNotes.Count == 0)
+                {
+                    <div class="st-empty">
+                        <strong>Aucune note trouvée</strong>
+                        <span>Créez une note manuellement ou enregistrez une synthèse depuis la lecture assistée.</span>
+                        <button type="button" class="st-btn primary" @onclick="CreateNewNoteAsync">
+                            <Icon Name="plus" Size="14" /> Créer une note
+                        </button>
+                    </div>
+                }
+                else
+                {
+                    <div class="st-list-card">
+                        @foreach (var note in FilteredNotes)
+                        {
+                            var selected = string.Equals(_selectedNoteId, note.Id, StringComparison.OrdinalIgnoreCase);
+                            <button type="button" class="st-list-row @(selected ? "on" : "")" @onclick="() => SelectNote(note)">
+                                <div class="st-list-row-main">
+                                    <div class="st-list-row-top">
+                                        <strong>@note.Title</strong>
+                                        <span class="st-status-chip @(note.CreatedByAgent ? "agent" : "")">@note.Status</span>
+                                    </div>
+                                    <span class="st-list-row-meta">
+                                        @(note.SourceRef ?? NotebookTitleOf(note.NotebookId))
+                                        @if (note.CreatedByAgent) { <text> · Agent</text> }
+                                    </span>
+                                </div>
+                                <Icon Name="chevron-right" Size="14" />
+                            </button>
+                        }
+                    </div>
+                }
+            </aside>
+
+            <section class="st-note-editor-card" aria-label="Éditeur de note">
+                @if (_draft is null)
+                {
+                    <div class="st-empty">
+                        <strong>Sélectionnez une note</strong>
+                        <span>Choisissez une note à gauche pour l'éditer, ou cliquez sur « Nouvelle note ».</span>
+                    </div>
+                }
+                else
+                {
+                    <div class="st-editor-meta-bar">
+                        <span class="st-crumb">
+                            @NotebookTitleOf(_draft.NotebookId)
+                            <span>/</span>
+                            @(_draft.CreatedByAgent ? "Proposée par l'agent" : "Note personnelle")
+                        </span>
+                        <div class="st-editor-meta-actions">
+                            <select class="st-select-compact" aria-label="Statut de la note" value="@_draft.Status" @onchange="OnStatusChanged">
+                                <option value="Enregistrée">Enregistrée</option>
+                                <option value="À tester">À tester</option>
+                                <option value="Synthèse">Synthèse</option>
+                                <option value="Idée">Idée</option>
+                            </select>
+                            <button type="button" class="st-btn ghost danger" title="Supprimer cette note" @onclick="DeleteSelectedNoteAsync">
+                                <Icon Name="trash" Size="14" />
+                            </button>
+                        </div>
+                    </div>
+
+                    <input class="st-editor-title" placeholder="Titre de la note…" value="@_draft.Title"
+                           @oninput="e => _draft = _draft with { Title = e.Value?.ToString() ?? string.Empty }" />
+
+                    <div class="st-md-toolbar" role="toolbar" aria-label="Mise en forme">
+                        <button type="button" class="st-tool-btn" @onclick='() => WrapAsync("## ", "")'>Aa</button>
+                        <button type="button" class="st-tool-btn" @onclick='() => WrapAsync("**", "**")'>Gras</button>
+                        <button type="button" class="st-tool-btn" @onclick='() => WrapAsync("*", "*")'>Italique</button>
+                        <button type="button" class="st-tool-btn" @onclick='() => WrapAsync("\n- ", "")'>Liste</button>
+                        <button type="button" class="st-tool-btn" @onclick='() => WrapAsync("`", "`")'>Code</button>
+                        <button type="button" class="st-tool-btn" @onclick='() => WrapAsync("[", "](https://)")'>Lien</button>
+                        <span class="st-toolbar-sep"></span>
+                        <button type="button" class="st-tool-btn @(_previewMd ? "on" : "")" @onclick="() => _previewMd = !_previewMd">
+                            @(_previewMd ? "Éditer" : "Aperçu")
+                        </button>
+                    </div>
+
+                    @if (_previewMd)
+                    {
+                        <div class="st-editor-preview">
+                            @((MarkupString)MarkdownRenderer.Render(_draft.Content).Html)
+                        </div>
+                    }
+                    else
+                    {
+                        <textarea id="st-note-body" class="st-editor-textarea" rows="10"
+                                  placeholder="Notez vos idées, formules, extraits ou hypothèses à vérifier…"
+                                  value="@_draft.Content"
+                                  @oninput="e => _draft = _draft with { Content = e.Value?.ToString() ?? string.Empty }"></textarea>
+                    }
+
+                    <div class="st-source-box">
+                        <div class="st-source-box-col">
+                            <span class="st-kicker">Source liée</span>
+                            <input class="st-input compact" placeholder="Ex. SSUP3R · § Méthode, Cours Physique p. 12…"
+                                   value="@(_draft.SourceRef ?? "")"
+                                   @oninput="e => _draft = _draft with { SourceRef = e.Value?.ToString() }" />
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(_draft.SourceHref))
+                        {
+                            <a class="st-btn ghost" href="@_draft.SourceHref">
+                                Ouvrir la source <Icon Name="external" Size="13" />
+                            </a>
+                        }
+                    </div>
+
+                    <div class="st-editor-foot">
+                        <div class="st-link-project">
+                            <label for="st-note-proj" class="st-small-muted">Projet lié</label>
+                            <select id="st-note-proj" class="st-select-compact" value="@(_draft.LinkedProjectId ?? "")" @onchange="OnProjectLinkChanged">
+                                <option value="">Aucun projet</option>
+                                @foreach (var proj in _snap.Projects)
+                                {
+                                    <option value="@proj.Id">@proj.Title</option>
+                                }
+                            </select>
+                            @if (!string.IsNullOrWhiteSpace(_draft.LinkedProjectId))
+                            {
+                                <a class="st-link-inline" href="/app/projets/@_draft.LinkedProjectId">
+                                    Ouvrir l'atelier <Icon Name="right" Size="13" />
+                                </a>
+                            }
+                        </div>
+
+                        <div class="st-foot-actions">
+                            <span class="st-small-muted">Enregistrée dans @NotebookTitleOf(_draft.NotebookId)</span>
+                            <button type="button" class="st-btn primary" @onclick="SaveDraftAsync">
+                                <Icon Name="tick" Size="14" /> Enregistrer
+                            </button>
+                        </div>
+                    </div>
+                }
+            </section>
+        </div>
+    }
+</div>
+
+@code {
+    private static readonly string[] Filters = ["Toutes", "Enregistrée", "À tester", "Synthèse", "Agent"];
+
+    private StudyStudioSnapshot _snap = StudyStudioSnapshot.CreateDefault();
+    private bool _loading = true, _creatingNotebook, _previewMd;
+    private string _query = "", _statusFilter = "Toutes", _selectedNotebookId = "";
+    private string? _selectedNoteId, _toast;
+    private string _newNotebookTitle = "", _newNotebookDesc = "";
+    private StudyNote? _draft;
+    private IJSObjectReference? _js;
+
+    private StudyNotebook? ActiveNotebook =>
+        string.IsNullOrWhiteSpace(_selectedNotebookId)
+            ? null
+            : _snap.Notebooks.FirstOrDefault(n => string.Equals(n.Id, _selectedNotebookId, StringComparison.OrdinalIgnoreCase));
+
+    private List<StudyNote> FilteredNotes =>
+        _snap.Notes
+            .Where(n => string.IsNullOrWhiteSpace(_selectedNotebookId) || string.Equals(n.NotebookId, _selectedNotebookId, StringComparison.OrdinalIgnoreCase))
+            .Where(n => _statusFilter switch
+            {
+                "Toutes" => true,
+                "Agent" => n.CreatedByAgent,
+                _ => string.Equals(n.Status, _statusFilter, StringComparison.OrdinalIgnoreCase)
+            })
+            .Where(n => string.IsNullOrWhiteSpace(_query)
+                || n.Title.Contains(_query, StringComparison.OrdinalIgnoreCase)
+                || n.Content.Contains(_query, StringComparison.OrdinalIgnoreCase)
+                || (n.SourceRef?.Contains(_query, StringComparison.OrdinalIgnoreCase) ?? false))
+            .OrderByDescending(n => n.UpdatedAt)
+            .ToList();
+
+    protected override async Task LoadAsync()
+    {
+        _loading = true;
+        _snap = await Studio.LoadAsync(Session.Profile?.Id);
+        if (_snap.Notebooks.Count > 0 && string.IsNullOrEmpty(_selectedNotebookId))
+            _selectedNotebookId = _snap.Notebooks[0].Id;
+        var first = FilteredNotes.FirstOrDefault() ?? _snap.Notes.FirstOrDefault();
+        if (first is not null) SelectNote(first);
+        _loading = false;
+    }
+
+    private string NotebookTitleOf(string id) =>
+        _snap.Notebooks.FirstOrDefault(n => string.Equals(n.Id, id, StringComparison.OrdinalIgnoreCase))?.Title ?? "Carnet";
+
+    private void SelectNote(StudyNote note)
+    {
+        _selectedNoteId = note.Id;
+        _draft = note;
+        _previewMd = false;
+    }
+
+    private void OnNotebookChanged(ChangeEventArgs e)
+    {
+        _selectedNotebookId = e.Value?.ToString() ?? "";
+        var first = FilteredNotes.FirstOrDefault();
+        if (first is not null) SelectNote(first);
+    }
+
+    private void OnStatusChanged(ChangeEventArgs e)
+    {
+        if (_draft is not null)
+            _draft = _draft with { Status = e.Value?.ToString() ?? "Enregistrée" };
+    }
+
+    private void OnProjectLinkChanged(ChangeEventArgs e)
+    {
+        if (_draft is not null)
+        {
+            var val = e.Value?.ToString();
+            _draft = _draft with { LinkedProjectId = string.IsNullOrWhiteSpace(val) ? null : val };
+        }
+    }
+
+    private async Task CreateNewNoteAsync()
+    {
+        var nbId = !string.IsNullOrWhiteSpace(_selectedNotebookId)
+            ? _selectedNotebookId
+            : _snap.Notebooks.FirstOrDefault()?.Id ?? "nb-vision-3d";
+        var created = await Studio.UpsertNoteAsync(new StudyNote(
+            "", nbId, "Nouvelle note d'étude", "", "Enregistrée", null, null, null, null, false, DateTime.UtcNow),
+            Session.Profile?.Id);
+        _snap = await Studio.LoadAsync(Session.Profile?.Id);
+        SelectNote(created);
+        ShowToast("Nouvelle note créée.");
+    }
+
+    private async Task SaveDraftAsync()
+    {
+        if (_draft is null) return;
+        var saved = await Studio.UpsertNoteAsync(_draft, Session.Profile?.Id);
+        _snap = await Studio.LoadAsync(Session.Profile?.Id);
+        SelectNote(saved);
+        ShowToast("Note enregistrée dans le carnet.");
+    }
+
+    private async Task DeleteSelectedNoteAsync()
+    {
+        if (_draft is null) return;
+        await Studio.DeleteNoteAsync(_draft.Id, Session.Profile?.Id);
+        _snap = await Studio.LoadAsync(Session.Profile?.Id);
+        _draft = FilteredNotes.FirstOrDefault();
+        _selectedNoteId = _draft?.Id;
+        ShowToast("Note supprimée.");
+    }
+
+    private async Task SaveNewNotebookAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_newNotebookTitle)) return;
+        var nb = await Studio.CreateNotebookAsync(_newNotebookTitle, _newNotebookDesc, Session.Profile?.Id);
+        _snap = await Studio.LoadAsync(Session.Profile?.Id);
+        _selectedNotebookId = nb.Id;
+        _newNotebookTitle = _newNotebookDesc = "";
+        _creatingNotebook = false;
+        ShowToast($"Carnet « {nb.Title} » créé.");
+    }
+
+    private async Task WrapAsync(string before, string after)
+    {
+        if (_draft is null) return;
+        try
+        {
+            _js ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/GPOE26.UI/gpoe-app.js");
+            var updated = await _js.InvokeAsync<string>("insertAtCursor", "st-note-body", before, after);
+            if (!string.IsNullOrEmpty(updated))
+                _draft = _draft with { Content = updated };
+        }
+        catch (JSException) { }
+    }
+
+    private async Task ExportMarkdownAsync()
+    {
+        try
+        {
+            _js ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/GPOE26.UI/gpoe-app.js");
+            var md = _snap.ExportNotesMarkdown();
+            await _js.InvokeAsync<bool>("downloadTextFile", $"gpoe26-notes-{DateTime.Now:yyyyMMdd}.md", md, "text/markdown;charset=utf-8");
+            ShowToast("Export Markdown téléchargé.");
+        }
+        catch (JSException) { }
+    }
+
+    private void ShowToast(string message) => _toast = message;
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_js is not null)
+        {
+            try { await _js.DisposeAsync(); } catch (JSDisconnectedException) { }
+        }
+    }
+}

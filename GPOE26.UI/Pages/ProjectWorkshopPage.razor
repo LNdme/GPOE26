@@ -1,0 +1,575 @@
+@page "/app/projets/{ProjectId}"
+@layout AppLayout
+@inherits AppPage
+@inject IStudyStudioStore Studio
+
+<PageTitle>@(_project?.Title ?? "Atelier projet") — GPOE26</PageTitle>
+
+@if (!Ready || _loading)
+{
+    <div class="ga-page"><Loading Text="Ouverture de l'atelier projet…" /></div>
+}
+else if (_project is null)
+{
+    <div class="ga-page">
+        <div class="st-empty">
+            <strong>Projet introuvable</strong>
+            <span>Ce projet n'existe plus ou a été supprimé.</span>
+            <a class="st-btn primary" href="/app/projets">Retour aux projets</a>
+        </div>
+    </div>
+}
+else
+{
+    <div class="ws-proj-shell">
+        <section class="ws-proj-main" aria-label="Atelier du projet">
+            <header class="ws-proj-topbar">
+                <div class="ws-proj-tabs" role="tablist" aria-label="Sections du projet">
+                    @foreach (var tab in Tabs)
+                    {
+                        <button type="button" role="tab" class="st-pill @(_tab == tab ? "on" : "")"
+                                aria-selected="@Aria.State(_tab == tab)"
+                                @onclick="() => _tab = tab">
+                            @tab
+                        </button>
+                    }
+                </div>
+                <a class="st-btn ghost" href="/app/projets">
+                    <Icon Name="left" Size="13" /> Projets
+                </a>
+            </header>
+
+            <div class="ws-proj-body">
+                <div class="ws-proj-header">
+                    <span class="st-kicker">PROJET / @_project.Domain.ToUpperInvariant() · @_project.Kind.ToUpperInvariant()</span>
+                    <h1 class="st-title">@_project.Title</h1>
+                    <p class="st-sub">@_project.Goal</p>
+                </div>
+
+                <div class="st-progress-block large">
+                    <div class="st-progress-head">
+                        <strong>@_project.CurrentMilestone</strong>
+                        <span>@_project.CompletedSteps / @_project.TotalSteps étapes terminées</span>
+                    </div>
+                    <div class="st-progress-track">
+                        <div class="st-progress-fill" style="width:@(_project.ProgressPercent)%"></div>
+                    </div>
+                </div>
+
+                @if (_tab == "Plan")
+                {
+                    <div class="ws-section-head">
+                        <h2>Plan de travail</h2>
+                        <button type="button" class="st-btn ghost" @onclick="() => _addingStep = !_addingStep">
+                            <Icon Name="plus" Size="13" /> Ajouter une étape
+                        </button>
+                    </div>
+
+                    @if (_addingStep)
+                    {
+                        <form class="st-inline-card" @onsubmit="AddStepAsync" @onsubmit:preventDefault>
+                            <div class="st-inline-row">
+                                <input class="st-input" placeholder="Titre de l'étape…" @bind="_newStepTitle" required maxlength="100" />
+                                <input class="st-input" placeholder="Critère ou description…" @bind="_newStepDesc" maxlength="200" />
+                                <button type="submit" class="st-btn primary">Ajouter</button>
+                            </div>
+                        </form>
+                    }
+
+                    <div class="ws-steps-list">
+                        @foreach (var step in _project.Steps.OrderBy(s => s.Order))
+                        {
+                            var isDone = string.Equals(step.Status, "Terminé", StringComparison.OrdinalIgnoreCase);
+                            var isActive = string.Equals(step.Status, "En cours", StringComparison.OrdinalIgnoreCase);
+                            <article class="ws-step-card @(isActive ? "active" : isDone ? "done" : "")">
+                                <div class="ws-step-row">
+                                    <button type="button" class="ws-step-num" title="Changer l'état de l'étape" @onclick="() => CycleStepStatusAsync(step)">
+                                        @if (isDone) { <Icon Name="tick" Size="13" /> } else { @step.Order.ToString("00") }
+                                    </button>
+                                    <div class="ws-step-info">
+                                        <strong>@step.Title</strong>
+                                        <p>@step.Description</p>
+                                    </div>
+                                    <button type="button" class="ws-status-btn @(isDone ? "done" : isActive ? "active" : "")"
+                                            @onclick="() => CycleStepStatusAsync(step)">
+                                        @step.Status
+                                    </button>
+                                </div>
+
+                                @if (step.Checklist.Count > 0)
+                                {
+                                    <ul class="ws-checklist">
+                                        @foreach (var item in step.Checklist)
+                                        {
+                                            <li>
+                                                <label class="ws-check-item @(item.Done ? "done" : "")">
+                                                    <input type="checkbox" checked="@item.Done" @onchange="_ => ToggleChecklistItemAsync(step, item)" />
+                                                    <span>@item.Label</span>
+                                                </label>
+                                            </li>
+                                        }
+                                    </ul>
+                                }
+                            </article>
+                        }
+                    </div>
+
+                    @if (_project.Sources.Count > 0)
+                    {
+                        <div class="ws-source-banner">
+                            <span class="st-kicker">SOURCE DU PROJET</span>
+                            <div class="ws-source-chain">
+                                @string.Join("  →  ", _project.Sources.Take(3).Select(s => $"{s.Kind} : {s.Title}"))
+                            </div>
+                        </div>
+                    }
+                }
+                else if (_tab == "Sources")
+                {
+                    <div class="ws-section-head">
+                        <h2>Sources et notes liées</h2>
+                        <button type="button" class="st-btn ghost" @onclick="() => _addingSource = !_addingSource">
+                            <Icon Name="plus" Size="13" /> Lier une source
+                        </button>
+                    </div>
+
+                    @if (_addingSource)
+                    {
+                        <form class="st-inline-card" @onsubmit="AddSourceAsync" @onsubmit:preventDefault>
+                            <div class="st-inline-row">
+                                <input class="st-input" placeholder="Titre de l'article, du livre ou du circuit…" @bind="_newSrcTitle" required />
+                                <select class="st-select-compact" @bind="_newSrcKind">
+                                    <option value="Article">Article</option>
+                                    <option value="Livre">Livre</option>
+                                    <option value="Cours">Cours</option>
+                                    <option value="Note">Note</option>
+                                    <option value="PDF">PDF</option>
+                                </select>
+                                <input class="st-input" placeholder="Référence (ex. p. 4, § Méthode)" @bind="_newSrcRef" />
+                                <button type="submit" class="st-btn primary">Ajouter</button>
+                            </div>
+                        </form>
+                    }
+
+                    @if (_linkedNotes.Count > 0)
+                    {
+                        <div class="st-col-head" style="margin-top:8px"><strong>Notes d'étude reliées (@_linkedNotes.Count)</strong></div>
+                        <div class="st-list-card">
+                            @foreach (var note in _linkedNotes)
+                            {
+                                <a class="st-list-row" href="/app/notes">
+                                    <div class="st-list-row-main">
+                                        <strong>@note.Title</strong>
+                                        <span class="st-list-row-meta">@(note.SourceRef ?? note.Status)</span>
+                                    </div>
+                                    <Icon Name="external" Size="13" />
+                                </a>
+                            }
+                        </div>
+                    }
+
+                    <div class="st-col-head" style="margin-top:14px"><strong>Documents &amp; références (@_project.Sources.Count)</strong></div>
+                    <div class="st-list-card">
+                        @foreach (var src in _project.Sources)
+                        {
+                            <div class="st-proj-row">
+                                <span class="st-kind-badge">@src.Kind.ToUpperInvariant()</span>
+                                <div class="st-list-row-main">
+                                    <strong>@src.Title</strong>
+                                    <span class="st-list-row-meta">@(src.Reference ?? "Référence liée")</span>
+                                </div>
+                                @if (!string.IsNullOrWhiteSpace(src.Href))
+                                {
+                                    <a class="st-row-link" href="@src.Href">Ouvrir <Icon Name="external" Size="13" /></a>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+                else if (_tab == "Journal")
+                {
+                    <div class="ws-section-head">
+                        <h2>Journal d'essais et décisions</h2>
+                    </div>
+
+                    <form class="st-inline-card" @onsubmit="AddJournalEntryAsync" @onsubmit:preventDefault>
+                        <input class="st-input" placeholder="Titre de l'essai ou observation…" @bind="_newJournalTitle" required />
+                        <textarea class="st-textarea" rows="3" style="margin-top:8px" placeholder="Décrivez les résultats mesurés, les paramètres ou ce qui reste à corriger…" @bind="_newJournalContent" required></textarea>
+                        <div class="st-inline-actions">
+                            <button type="submit" class="st-btn primary">Consigner dans le journal</button>
+                        </div>
+                    </form>
+
+                    <div class="ws-journal-list">
+                        @foreach (var entry in _project.Journal.OrderByDescending(j => j.CreatedAt))
+                        {
+                            <article class="ws-journal-card">
+                                <div class="ws-journal-head">
+                                    <strong>@entry.Title</strong>
+                                    <span class="st-small-muted">@entry.Author · @entry.CreatedAt.ToLocalTime().ToString("dd MMM HH:mm")</span>
+                                </div>
+                                <p>@entry.Content</p>
+                            </article>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="ws-section-head">
+                        <h2>Livrables et documentation</h2>
+                        <button type="button" class="st-btn ghost" @onclick="() => _addingDeliverable = !_addingDeliverable">
+                            <Icon Name="plus" Size="13" /> Nouveau livrable
+                        </button>
+                    </div>
+
+                    @if (_addingDeliverable)
+                    {
+                        <form class="st-inline-card" @onsubmit="AddDeliverableAsync" @onsubmit:preventDefault>
+                            <div class="st-inline-row">
+                                <input class="st-input" placeholder="Nom du livrable (ex. Schéma PCB, Documentation API…)" @bind="_newDelTitle" required />
+                                <select class="st-select-compact" @bind="_newDelKind">
+                                    <option value="Documentation">Documentation</option>
+                                    <option value="Manuscrit">Manuscrit</option>
+                                    <option value="Code">Code</option>
+                                    <option value="Schéma">Schéma</option>
+                                </select>
+                            </div>
+                            <textarea class="st-textarea" rows="4" style="margin-top:8px" placeholder="Contenu Markdown du livrable…" @bind="_newDelContent"></textarea>
+                            <div class="st-inline-actions">
+                                <button type="submit" class="st-btn primary">Ajouter le livrable</button>
+                            </div>
+                        </form>
+                    }
+
+                    @if (_project.Deliverables.Count == 0)
+                    {
+                        <div class="st-empty">
+                            <strong>Aucun livrable rédigé</strong>
+                            <span>Créez une fiche documentation, un manuscrit ou une spécification liée à ce projet.</span>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="ws-journal-list">
+                            @foreach (var del in _project.Deliverables.OrderByDescending(d => d.UpdatedAt))
+                            {
+                                <article class="ws-journal-card">
+                                    <div class="ws-journal-head">
+                                        <div>
+                                            <span class="st-kind-badge" style="margin-right:8px">@del.Kind.ToUpperInvariant()</span>
+                                            <strong>@del.Title</strong>
+                                        </div>
+                                        <span class="st-status-chip">@del.Status</span>
+                                    </div>
+                                    <div class="st-editor-preview compact">
+                                        @((MarkupString)MarkdownRenderer.Render(del.Content).Html)
+                                    </div>
+                                </article>
+                            }
+                        </div>
+                    }
+                }
+            </div>
+        </section>
+
+        <aside class="ws-proj-agent" aria-label="Agent de projet">
+            <header class="ws-agent-head">
+                <span class="st-kicker"><Icon Name="spark" Size="12" /> AGENT DE PROJET</span>
+                <strong>@(_project.NextStep?.Title ?? _project.CurrentMilestone)</strong>
+                <span class="st-small-muted">Contexte : plan, journal et @_linkedNotes.Count note@(_linkedNotes.Count > 1 ? "s" : "") liée@(_linkedNotes.Count > 1 ? "s" : "")</span>
+            </header>
+
+            <div class="ws-agent-feed">
+                @if (_agentTurns.Count == 0)
+                {
+                    <div class="ws-agent-quick">
+                        <span class="st-kicker">ACTIONS RAPIDES</span>
+                        <button type="button" class="ws-quick-btn" @onclick='() => RunAgentAsync("Transforme mes notes liées en une checklist de test actionnable pour l\u2019étape en cours.")'>
+                            Transformer mes notes en checklist de test
+                        </button>
+                        <button type="button" class="ws-quick-btn" @onclick='() => RunAgentAsync("Propose le squelette de documentation technique à rédiger pour ce projet.")'>
+                            Générer un plan de documentation technique
+                        </button>
+                        <button type="button" class="ws-quick-btn" @onclick='() => RunAgentAsync("Quels prérequis théoriques dois-je maîtriser rapidement avant la prochaine étape ?")'>
+                            Identifier les prérequis à apprendre vite
+                        </button>
+                    </div>
+                }
+
+                @foreach (var turn in _agentTurns)
+                {
+                    <div class="ws-msg-user">
+                        <span class="st-kicker">VOUS</span>
+                        <p>@turn.Prompt</p>
+                    </div>
+
+                    <div class="ws-proposal-card">
+                        <span class="st-kicker">PROPOSITION / @turn.Proposal.TargetStepTitle.ToUpperInvariant()</span>
+                        <strong>@turn.Proposal.Title</strong>
+                        <ul class="ws-proposal-list">
+                            @foreach (var line in turn.Proposal.Items)
+                            {
+                                <li>@line</li>
+                            }
+                        </ul>
+                        @if (!string.IsNullOrWhiteSpace(turn.Proposal.SourceNoteTitle))
+                        {
+                            <span class="st-source-chip">↗ Note : @turn.Proposal.SourceNoteTitle</span>
+                        }
+                        <div class="ws-proposal-actions">
+                            @if (turn.Proposal.Applied)
+                            {
+                                <span class="st-status-chip agent">Ajouté au plan ✓</span>
+                            }
+                            else
+                            {
+                                <button type="button" class="st-btn primary" @onclick="() => ApplyProposalAsync(turn)">
+                                    Ajouter au plan
+                                </button>
+                                <button type="button" class="st-btn ghost" @onclick="() => SaveProposalAsNoteAsync(turn)">
+                                    Noter
+                                </button>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <form class="ws-agent-composer" @onsubmit="SendAgentPromptAsync" @onsubmit:preventDefault>
+                <textarea rows="2" placeholder="Demander de l'aide sur le projet, une checklist ou la documentation…"
+                          @bind="_agentPrompt" @bind:event="oninput"></textarea>
+                <div class="ws-composer-foot">
+                    <span class="st-small-muted">Contexte : @(_project.NextStep is { } ns ? $"étape {ns.Order:00}" : "plan global")</span>
+                    <button type="submit" class="st-btn primary icon" aria-label="Envoyer à l'agent" disabled="@string.IsNullOrWhiteSpace(_agentPrompt)">
+                        <Icon Name="arrow-up" Size="14" />
+                    </button>
+                </div>
+            </form>
+        </aside>
+    </div>
+}
+
+@code {
+    [Parameter] public string ProjectId { get; set; } = "";
+
+    private static readonly string[] Tabs = ["Plan", "Sources", "Journal", "Livrables"];
+
+    private StudyStudioSnapshot _snap = StudyStudioSnapshot.CreateDefault();
+    private StudyProject? _project;
+    private List<StudyNote> _linkedNotes = [];
+    private List<ProjectAgentTurn> _agentTurns = [];
+    private bool _loading = true, _addingStep, _addingSource, _addingDeliverable;
+    private string _tab = "Plan", _agentPrompt = "";
+    private string _newStepTitle = "", _newStepDesc = "";
+    private string _newSrcTitle = "", _newSrcKind = "Article", _newSrcRef = "";
+    private string _newJournalTitle = "", _newJournalContent = "";
+    private string _newDelTitle = "", _newDelKind = "Documentation", _newDelContent = "";
+
+    private sealed record ProjectAgentTurn(string Prompt, AgentPlanProposal Proposal);
+
+    protected override async Task LoadAsync()
+    {
+        await ReloadAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Ready && (_project is null || !string.Equals(_project.Id, ProjectId, StringComparison.OrdinalIgnoreCase)))
+            await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        _loading = true;
+        _snap = await Studio.LoadAsync(Session.Profile?.Id);
+        _project = _snap.Projects.FirstOrDefault(p => string.Equals(p.Id, ProjectId, StringComparison.OrdinalIgnoreCase));
+        _linkedNotes = _project is null
+            ? []
+            : _snap.Notes.Where(n => string.Equals(n.LinkedProjectId, _project.Id, StringComparison.OrdinalIgnoreCase)).ToList();
+        _loading = false;
+    }
+
+    private async Task PersistProjectAsync(StudyProject updated)
+    {
+        _project = await Studio.UpsertProjectAsync(updated, Session.Profile?.Id);
+        _snap = await Studio.LoadAsync(Session.Profile?.Id);
+    }
+
+    private async Task CycleStepStatusAsync(ProjectStep step)
+    {
+        if (_project is null) return;
+        var nextStatus = step.Status switch
+        {
+            "À faire" => "En cours",
+            "En cours" => "Terminé",
+            _ => "À faire"
+        };
+        var updatedSteps = _project.Steps
+            .Select(s => s.Id == step.Id ? s with { Status = nextStatus } : s)
+            .ToList();
+        await PersistProjectAsync(_project with { Steps = updatedSteps });
+    }
+
+    private async Task ToggleChecklistItemAsync(ProjectStep step, ProjectChecklistItem item)
+    {
+        if (_project is null) return;
+        var updatedSteps = _project.Steps.Select(s =>
+        {
+            if (s.Id != step.Id) return s;
+            var checks = s.Checklist.Select(c => c.Id == item.Id ? c with { Done = !c.Done } : c).ToList();
+            return s with { Checklist = checks };
+        }).ToList();
+        await PersistProjectAsync(_project with { Steps = updatedSteps });
+    }
+
+    private async Task AddStepAsync()
+    {
+        if (_project is null || string.IsNullOrWhiteSpace(_newStepTitle)) return;
+        var nextOrder = _project.Steps.Count == 0 ? 1 : _project.Steps.Max(s => s.Order) + 1;
+        var step = new ProjectStep($"step-{Guid.NewGuid():N}"[..11], nextOrder, _newStepTitle.Trim(), _newStepDesc.Trim(), "À faire", []);
+        var steps = _project.Steps.ToList();
+        steps.Add(step);
+        _newStepTitle = _newStepDesc = "";
+        _addingStep = false;
+        await PersistProjectAsync(_project with { Steps = steps });
+    }
+
+    private async Task AddSourceAsync()
+    {
+        if (_project is null || string.IsNullOrWhiteSpace(_newSrcTitle)) return;
+        var list = _project.Sources.ToList();
+        list.Insert(0, new ProjectSource($"src-{Guid.NewGuid():N}"[..10], _newSrcTitle.Trim(), _newSrcKind, string.IsNullOrWhiteSpace(_newSrcRef) ? null : _newSrcRef.Trim(), null));
+        _newSrcTitle = _newSrcRef = "";
+        _addingSource = false;
+        await PersistProjectAsync(_project with { Sources = list });
+    }
+
+    private async Task AddJournalEntryAsync()
+    {
+        if (_project is null || string.IsNullOrWhiteSpace(_newJournalTitle) || string.IsNullOrWhiteSpace(_newJournalContent)) return;
+        var list = _project.Journal.ToList();
+        list.Insert(0, new ProjectJournalEntry($"jrn-{Guid.NewGuid():N}"[..10], _newJournalTitle.Trim(), _newJournalContent.Trim(), "Vous", DateTime.UtcNow));
+        _newJournalTitle = _newJournalContent = "";
+        await PersistProjectAsync(_project with { Journal = list });
+    }
+
+    private async Task AddDeliverableAsync()
+    {
+        if (_project is null || string.IsNullOrWhiteSpace(_newDelTitle)) return;
+        var list = _project.Deliverables.ToList();
+        list.Insert(0, new ProjectDeliverable($"del-{Guid.NewGuid():N}"[..10], _newDelTitle.Trim(), _newDelKind, "Brouillon", _newDelContent.Trim(), DateTime.UtcNow));
+        _newDelTitle = _newDelContent = "";
+        _addingDeliverable = false;
+        await PersistProjectAsync(_project with { Deliverables = list });
+    }
+
+    private Task SendAgentPromptAsync()
+    {
+        var prompt = _agentPrompt.Trim();
+        _agentPrompt = "";
+        return RunAgentAsync(prompt);
+    }
+
+    private async Task RunAgentAsync(string prompt)
+    {
+        if (_project is null || string.IsNullOrWhiteSpace(prompt)) return;
+        var targetStep = _project.NextStep;
+        var linkedNote = _linkedNotes.FirstOrDefault();
+
+        List<string> items;
+        string title;
+        if (prompt.Contains("documentation", StringComparison.OrdinalIgnoreCase))
+        {
+            title = "Structure de documentation recommandée";
+            items =
+            [
+                "Objectif, hypothèses et références scientifiques liées",
+                "Architecture système / liste des composants et paramètres",
+                "Protocole reproductible étape par étape et mesures attendues",
+                "Limites observées et pistes d'amélioration"
+            ];
+        }
+        else if (prompt.Contains("prérequis", StringComparison.OrdinalIgnoreCase) || prompt.Contains("apprendre", StringComparison.OrdinalIgnoreCase))
+        {
+            title = "Notions clés à maîtriser rapidement";
+            items =
+            [
+                $"Revoir les principes fondamentaux liés à {_project.Domain}",
+                $"Valider les hypothèses de la source « {_project.Sources.FirstOrDefault()?.Title ?? _project.Title} »",
+                "Écrire une note de synthèse de 5 lignes avant de lancer le test pratique"
+            ];
+        }
+        else
+        {
+            title = targetStep is not null ? $"Checklist : {targetStep.Title}" : "Checklist de validation";
+            items =
+            [
+                "Fixer les conditions de référence avant le premier essai",
+                "Exécuter le test minimal et relever 2 mesures comparables",
+                "Consigner les écarts et observations dans le journal du projet"
+            ];
+        }
+
+        var proposal = new AgentPlanProposal(
+            $"prop-{Guid.NewGuid():N}"[..10],
+            targetStep is not null ? $"Étape {targetStep.Order:00}" : "Plan",
+            title,
+            items,
+            linkedNote?.Title,
+            Applied: false);
+
+        _agentTurns.Add(new ProjectAgentTurn(prompt, proposal));
+        await Studio.RecordSessionAsync(new StudyAgentSession(
+            $"sess-{_project.Id}",
+            _project.Title,
+            "Projet",
+            _project.Title,
+            $"/app/projets/{_project.Id}",
+            prompt,
+            $"{title} ({items.Count} points proposés).",
+            linkedNote?.Title,
+            DateTime.UtcNow), Session.Profile?.Id);
+    }
+
+    private async Task ApplyProposalAsync(ProjectAgentTurn turn)
+    {
+        if (_project is null || turn.Proposal.Applied) return;
+        var target = _project.NextStep ?? _project.Steps.FirstOrDefault();
+        if (target is null) return;
+
+        var addedChecks = turn.Proposal.Items
+            .Select(label => new ProjectChecklistItem($"chk-{Guid.NewGuid():N}"[..10], label, false))
+            .ToList();
+
+        var updatedSteps = _project.Steps.Select(s =>
+        {
+            if (s.Id != target.Id) return s;
+            var merged = s.Checklist.ToList();
+            merged.AddRange(addedChecks);
+            return s with { Checklist = merged };
+        }).ToList();
+
+        var idx = _agentTurns.IndexOf(turn);
+        if (idx >= 0) _agentTurns[idx] = turn with { Proposal = turn.Proposal with { Applied = true } };
+        await PersistProjectAsync(_project with { Steps = updatedSteps });
+    }
+
+    private async Task SaveProposalAsNoteAsync(ProjectAgentTurn turn)
+    {
+        if (_project is null) return;
+        var content = string.Join("\n", turn.Proposal.Items.Select(i => $"- {i}"));
+        await Studio.UpsertNoteAsync(new StudyNote(
+            "",
+            _snap.Notebooks.FirstOrDefault()?.Id ?? "nb-vision-3d",
+            turn.Proposal.Title,
+            content,
+            "À tester",
+            _project.Title,
+            $"Projet · {_project.Title}",
+            $"/app/projets/{_project.Id}",
+            _project.Id,
+            CreatedByAgent: true,
+            UpdatedAt: DateTime.UtcNow), Session.Profile?.Id);
+        await ReloadAsync();
+    }
+}

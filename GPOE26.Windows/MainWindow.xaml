@@ -7,47 +7,52 @@
     xmlns:models="using:GPOE26.UI.Models"
     Title="GPOE26">
 
-    <Window.SystemBackdrop>
-        <MicaBackdrop />
-    </Window.SystemBackdrop>
-
-    <!-- Toute l'interface hérite de la police de terminal et de la petite taille (Shell.FontSize suit le réglage) -->
+    <!-- Toute l'interface suit la police choisie (Geist par défaut, Cascadia Mono / Inter / système) et la densité compacte -->
     <UserControl x:Name="Shell" FontFamily="{StaticResource AppFont}" FontSize="12">
-    <Grid x:Name="Root">
+    <Grid x:Name="Root" Background="{ThemeResource AppCanvasBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="34" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- ═══ Barre de titre (dans celle de Windows) : menu, nom, connexion — rien d'autre ═══ -->
-        <Grid x:Name="TitleBarArea" Padding="4,0,0,0">
+        <!-- ═══ Barre de titre sobre (34 px) : menu, titre de vue, Ctrl+K, état connexion ═══ -->
+        <Grid x:Name="TitleBarArea" Padding="6,0,0,0" Background="{ThemeResource AppSidebarBrush}"
+              BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="0,0,0,1">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition x:Name="CaptionColumn" Width="138" />
             </Grid.ColumnDefinitions>
             <Button x:Name="MenuToggle" Style="{StaticResource IconButton}" Click="OnMenuToggle" Visibility="Collapsed"
                     VerticalAlignment="Center" ToolTipService.ToolTip="Menu (Ctrl+B)" AutomationProperties.Name="Menu">
-                <FontIcon Glyph="&#xE700;" FontSize="13" />
+                <FontIcon Glyph="&#xE700;" FontSize="12" />
             </Button>
             <Grid x:Name="TitleBarDrag" Grid.Column="1" Background="Transparent">
-                <TextBlock Text="GPOE26" Margin="8,0" VerticalAlignment="Center"
-                           Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBlock x:Name="WindowBreadcrumb" Text="GPOE26" Margin="8,0" VerticalAlignment="Center"
+                           Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource AppTextSecondaryBrush}" />
             </Grid>
-            <!-- État de la connexion : un point ; le texte n'apparaît que hors connexion -->
-            <Button x:Name="ConnectionButton" Grid.Column="2" Style="{StaticResource IconButton}" Visibility="Collapsed"
+            <Button x:Name="CommandPaletteButton" Grid.Column="2" Style="{StaticResource IconButton}" Click="OnCommandPaletteClick"
+                    Visibility="Collapsed" VerticalAlignment="Center" Margin="0,0,4,0" Padding="7,2"
+                    ToolTipService.ToolTip="Navigation rapide (Ctrl+K)" AutomationProperties.Name="Navigation rapide">
+                <Border Style="{StaticResource KeyChip}">
+                    <TextBlock Text="Ctrl K" FontSize="10.5" Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                </Border>
+            </Button>
+            <!-- État de la connexion : un point discret -->
+            <Button x:Name="ConnectionButton" Grid.Column="3" Style="{StaticResource IconButton}" Visibility="Collapsed"
                     VerticalAlignment="Center" AutomationProperties.Name="État de la connexion">
                 <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Ellipse x:Name="ConnectionDot" Width="7" Height="7" VerticalAlignment="Center" />
+                    <Ellipse x:Name="ConnectionDot" Width="6" Height="6" VerticalAlignment="Center" />
                     <TextBlock x:Name="ConnectionText" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                               Foreground="{ThemeResource AppTextSecondaryBrush}" />
                 </StackPanel>
                 <Button.Flyout>
                     <Flyout Placement="BottomEdgeAlignedRight">
-                        <StackPanel Width="260" Spacing="8">
+                        <StackPanel Width="256" Spacing="8">
                             <TextBlock x:Name="ConnectionTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                            <TextBlock x:Name="SyncDetails" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock x:Name="SyncDetails" TextWrapping="Wrap" Foreground="{ThemeResource AppTextSecondaryBrush}" />
                             <Button x:Name="SyncButton" Content="Synchroniser maintenant" Click="OnSyncClick" />
                         </StackPanel>
                     </Flyout>
@@ -57,18 +62,18 @@
 
         <!-- ════════════════════ Connexion ════════════════════ -->
         <ScrollViewer x:Name="LoginView" Grid.Row="1" Visibility="Collapsed">
-            <Border MaxWidth="400" Margin="24,48" Padding="28" VerticalAlignment="Center"
-                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
+            <Border MaxWidth="388" Margin="24,48" Padding="26" VerticalAlignment="Center"
+                    Background="{ThemeResource AppSurfaceBrush}"
+                    BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="1" CornerRadius="10">
                 <StackPanel Spacing="12">
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Border Width="26" Height="26" CornerRadius="6" Background="{ThemeResource AccentFillColorDefaultBrush}">
-                            <TextBlock Text="G" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                       Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                        <Border Width="22" Height="22" CornerRadius="6" Background="{ThemeResource AppBrandBrush}">
+                            <TextBlock Text="✦" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#FFFFFF" />
                         </Border>
                         <TextBlock Text="GPOE26" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
                     </StackPanel>
-                    <TextBlock Text="Votre espace de lecture et d'étude, même hors connexion." Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Text="Votre espace de lecture, de notes et de construction de projets, même hors connexion."
+                               Foreground="{ThemeResource AppTextSecondaryBrush}" TextWrapping="Wrap" />
 
                     <StackPanel x:Name="SignInForm" Spacing="10">
                         <SelectorBar x:Name="LoginMode" SelectionChanged="OnLoginModeChanged">
@@ -87,29 +92,29 @@
 
                         <InfoBar x:Name="LoginError" Severity="Error" IsClosable="False" />
                         <Grid>
-                            <Button x:Name="LoginButton" Content="Se connecter" Style="{StaticResource AccentButtonStyle}"
+                            <Button x:Name="LoginButton" Content="Se connecter" Background="{ThemeResource AppPrimaryBtnBgBrush}"
+                                    Foreground="{ThemeResource AppPrimaryBtnFgBrush}" BorderThickness="0"
                                     HorizontalAlignment="Stretch" Click="OnLoginClick" />
                             <ProgressRing x:Name="LoginProgress" Width="14" Height="14" IsActive="False"
                                           HorizontalAlignment="Right" Margin="0,0,10,0" IsHitTestVisible="False" />
                         </Grid>
                     </StackPanel>
 
-                    <!-- Premier mot de passe (élève connecté avec le code de sa fiche) -->
                     <StackPanel x:Name="FirstPasswordForm" Spacing="8" Visibility="Collapsed">
                         <TextBlock Text="Choisis ton mot de passe" Style="{StaticResource BodyStrongTextBlockStyle}" />
                         <TextBlock Text="Tu t'es connecté avec le code de ta fiche : choisis maintenant un mot de passe personnel (8 caractères au moins)."
-                                   TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                   TextWrapping="Wrap" Foreground="{ThemeResource AppTextSecondaryBrush}" />
                         <PasswordBox x:Name="NewPassword" Header="Nouveau mot de passe" />
                         <PasswordBox x:Name="NewPasswordAgain" Header="Encore une fois" />
-                        <Button Content="Enregistrer et continuer" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" Click="OnFirstPasswordClick" />
+                        <Button Content="Enregistrer et continuer" Background="{ThemeResource AppPrimaryBtnBgBrush}"
+                                Foreground="{ThemeResource AppPrimaryBtnFgBrush}" HorizontalAlignment="Stretch" Click="OnFirstPasswordClick" />
                     </StackPanel>
 
-                    <!-- Lecture hors connexion du dernier élève connecté sur ce poste -->
                     <Border x:Name="OfflineCard" Visibility="Collapsed" Padding="12" CornerRadius="6"
-                            Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                            Background="{ThemeResource AppSurfaceAltBrush}" BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="1">
                         <StackPanel Spacing="6">
                             <TextBlock Text="Pas de connexion ?" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                            <TextBlock x:Name="OfflineCardText" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock x:Name="OfflineCardText" TextWrapping="Wrap" Foreground="{ThemeResource AppTextSecondaryBrush}" />
                             <Button x:Name="OfflineButton" Click="OnOfflineClick" />
                         </StackPanel>
                     </Border>
@@ -117,149 +122,183 @@
             </Border>
         </ScrollViewer>
 
-        <!-- ════════════════════ Espace d'étude : menu | lecture (toujours au milieu) | tuteur ════════════════════ -->
+        <!-- ════════════════════ Espace d'étude : sidebar compacte | surface centrale | Agent/Notes ════════════════════ -->
         <Grid x:Name="WorkspaceView" Grid.Row="1" Visibility="Collapsed">
             <Grid x:Name="Panes">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition x:Name="MenuColumn" Width="248" />
+                    <ColumnDefinition x:Name="MenuColumn" Width="224" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" MinWidth="360" />
                     <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition x:Name="AgentColumn" Width="380" />
+                    <ColumnDefinition x:Name="AgentColumn" Width="360" />
                 </Grid.ColumnDefinitions>
 
-                <!-- ── Menu : navigation (nouvelle question, créer un cours, outils), cours, discussions, compte ── -->
-                <Grid x:Name="MenuPane" Padding="6,0,2,6">
+                <!-- ── Barre latérale compacte (OpenCode Sombre / Clair QM) ── -->
+                <Grid x:Name="MenuPane" Padding="8,8,6,8" Background="{ThemeResource AppSidebarBrush}"
+                      BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="0,0,1,0">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <StackPanel Spacing="1">
-                        <Button x:Name="NewQuestionButton" Style="{StaticResource ToolRow}" Click="OnNewQuestion">
-                            <Grid ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="18" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                <FontIcon Glyph="&#xE8BD;" FontSize="13" /><TextBlock Grid.Column="1" Text="Assistant" /></Grid>
+
+                    <!-- Marque marron sobre + destinations principales -->
+                    <StackPanel Spacing="2">
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="8,2,8,10">
+                            <Border Width="20" Height="20" CornerRadius="5" Background="{ThemeResource AppBrandBrush}">
+                                <TextBlock Text="✦" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#FFFFFF" />
+                            </Border>
+                            <TextBlock Text="GPOE26" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center"
+                                       Foreground="{ThemeResource AppTextPrimaryBrush}" />
+                        </StackPanel>
+
+                        <Button x:Name="HomeRow" Style="{StaticResource ToolRow}" Tag="home" Click="OnToolClick">
+                            <Grid ColumnSpacing="9"><Grid.ColumnDefinitions><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <FontIcon Glyph="&#xE80F;" FontSize="12" /><TextBlock Grid.Column="1" Text="Accueil" /></Grid>
                         </Button>
+                        <Button x:Name="DiscoverRow" Style="{StaticResource ToolRow}" Tag="discover" Click="OnToolClick">
+                            <Grid ColumnSpacing="9"><Grid.ColumnDefinitions><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <FontIcon Glyph="&#xE721;" FontSize="12" /><TextBlock Grid.Column="1" Text="Explorer" /></Grid>
+                        </Button>
+                        <Button x:Name="OfflineRow" Style="{StaticResource ToolRow}" Tag="offline" Click="OnToolClick">
+                            <Grid ColumnSpacing="9"><Grid.ColumnDefinitions><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <FontIcon Glyph="&#xE82D;" FontSize="12" /><TextBlock Grid.Column="1" Text="Bibliothèque" />
+                                <TextBlock x:Name="OfflineBadge" Grid.Column="2" Style="{StaticResource RowHint}" /></Grid>
+                        </Button>
+                        <Button x:Name="NotesRow" Style="{StaticResource ToolRow}" Tag="notes" Click="OnToolClick">
+                            <Grid ColumnSpacing="9"><Grid.ColumnDefinitions><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <FontIcon Glyph="&#xE70B;" FontSize="12" /><TextBlock Grid.Column="1" Text="Notes" /></Grid>
+                        </Button>
+                        <Button x:Name="ProjectsRow" Style="{StaticResource ToolRow}" Tag="projects" Click="OnToolClick">
+                            <Grid ColumnSpacing="9"><Grid.ColumnDefinitions><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <FontIcon Glyph="&#xE8B7;" FontSize="12" /><TextBlock Grid.Column="1" Text="Projets" /></Grid>
+                        </Button>
+
+                        <Border Height="1" Background="{ThemeResource AppBorderBrush}" Margin="6,6,6,6" />
+
+                        <Button x:Name="NewQuestionButton" Style="{StaticResource ToolRow}" Click="OnNewQuestion">
+                            <Grid ColumnSpacing="9"><Grid.ColumnDefinitions><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <FontIcon Glyph="&#xE710;" FontSize="11" /><TextBlock Grid.Column="1" Text="Nouvelle session" /></Grid>
+                        </Button>
+                        <Button x:Name="SessionsRow" Style="{StaticResource ToolRow}" Tag="sessions" Click="OnToolClick">
+                            <Grid ColumnSpacing="9"><Grid.ColumnDefinitions><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <FontIcon Glyph="&#xE8BD;" FontSize="12" /><TextBlock Grid.Column="1" Text="Sessions" /></Grid>
+                        </Button>
+
                         <AutoSuggestBox x:Name="CourseSearch" Margin="4,6,4,2" PlaceholderText="Rechercher un cours…"
                                         QueryIcon="Find" TextChanged="OnCourseSearch" />
                     </StackPanel>
 
                     <ScrollViewer Grid.Row="1">
-                        <StackPanel Spacing="1" Padding="0,0,0,8">
-                            <Button Style="{StaticResource SectionToggle}" Click="OnSectionToggle" Tag="tools">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <TextBlock Text="NAVIGATION" />
-                                    <FontIcon x:Name="ToolsChevron" Glyph="&#xE70D;" FontSize="9" />
-                                </StackPanel>
-                            </Button>
-                            <StackPanel x:Name="ToolsList" Spacing="1">
-                                <Button x:Name="DiscoverRow" Style="{StaticResource ToolRow}" Tag="discover" Click="OnToolClick">
-                                    <Grid ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="18" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                        <FontIcon Glyph="&#xE721;" FontSize="13" /><TextBlock Grid.Column="1" Text="Explorer" /></Grid>
-                                </Button>
-                                <Button x:Name="ResearchersRow" Style="{StaticResource ToolRow}" Tag="researchers" Click="OnToolClick">
-                                    <Grid ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="18" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                        <FontIcon Glyph="&#xE716;" FontSize="13" /><TextBlock Grid.Column="1" Text="Chercheurs" /></Grid>
-                                </Button>
-                                <Button x:Name="OfflineRow" Style="{StaticResource ToolRow}" Tag="offline" Click="OnToolClick">
-                                    <Grid ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="18" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                        <FontIcon Glyph="&#xE896;" FontSize="13" /><TextBlock Grid.Column="1" Text="Hors connexion" />
-                                        <TextBlock x:Name="OfflineBadge" Grid.Column="2" Style="{StaticResource RowHint}" /></Grid>
-                                </Button>
-                                <Button x:Name="CreateCourseRow" Style="{StaticResource ToolRow}" Tag="create" Click="OnToolClick">
-                                    <Grid ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="18" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                        <FontIcon Glyph="&#xE8A5;" FontSize="13" /><TextBlock Grid.Column="1" Text="Créer un cours" /></Grid>
-                                </Button>
-                            </StackPanel>
-
-                            <Button Style="{StaticResource SectionToggle}" Click="OnSectionToggle" Tag="courses" Margin="0,8,0,0">
+                        <StackPanel Spacing="1" Padding="0,2,0,8">
+                            <Button Style="{StaticResource SectionToggle}" Click="OnSectionToggle" Tag="courses">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <TextBlock Text="MES COURS" />
-                                    <FontIcon x:Name="CoursesChevron" Glyph="&#xE70D;" FontSize="9" />
+                                    <FontIcon x:Name="CoursesChevron" Glyph="&#xE70D;" FontSize="8" />
                                 </StackPanel>
                             </Button>
                             <StackPanel x:Name="CoursesSection">
-                                <ListView x:Name="CourseList" SelectionMode="Single" SelectionChanged="OnCourseSelected"
+                                <ListView x:Name="CourseList" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="OnCourseItemClick" SelectionChanged="OnCourseSelected"
                                           ScrollViewer.VerticalScrollMode="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
                                     <ListView.ItemTemplate>
                                         <DataTemplate x:DataType="models:CourseSummary">
-                                            <StackPanel Padding="0,4">
+                                            <StackPanel Padding="0,3">
                                                 <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                                                 <TextBlock Text="{x:Bind Subject}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="NoWrap"
-                                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextTrimming="CharacterEllipsis" />
+                                                           Foreground="{ThemeResource AppTextMutedBrush}" TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
                                         </DataTemplate>
                                     </ListView.ItemTemplate>
                                 </ListView>
-                                <TextBlock x:Name="CourseListEmpty" Visibility="Collapsed" Margin="10" TextWrapping="Wrap"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock x:Name="CourseListEmpty" Visibility="Collapsed" Margin="8,4" TextWrapping="Wrap"
+                                           Style="{StaticResource CaptionTextBlockStyle}" />
                             </StackPanel>
 
-                            <Button Style="{StaticResource SectionToggle}" Click="OnSectionToggle" Tag="discussions" Margin="0,8,0,0">
+                            <Button Style="{StaticResource SectionToggle}" Click="OnSectionToggle" Tag="tools" Margin="0,6,0,0">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="PLUS" />
+                                    <FontIcon x:Name="ToolsChevron" Glyph="&#xE70D;" FontSize="8" />
+                                </StackPanel>
+                            </Button>
+                            <StackPanel x:Name="ToolsList" Spacing="1">
+                                <Button x:Name="ResearchersRow" Style="{StaticResource ToolRow}" Tag="researchers" Click="OnToolClick">
+                                    <Grid ColumnSpacing="9"><Grid.ColumnDefinitions><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                        <FontIcon Glyph="&#xE716;" FontSize="12" /><TextBlock Grid.Column="1" Text="Chercheurs" /></Grid>
+                                </Button>
+                                <Button x:Name="CreateCourseRow" Style="{StaticResource ToolRow}" Tag="create" Click="OnToolClick">
+                                    <Grid ColumnSpacing="9"><Grid.ColumnDefinitions><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                        <FontIcon Glyph="&#xE8A5;" FontSize="12" /><TextBlock Grid.Column="1" Text="Créer un cours" /></Grid>
+                                </Button>
+                            </StackPanel>
+
+                            <Button Style="{StaticResource SectionToggle}" Click="OnSectionToggle" Tag="discussions" Margin="0,6,0,0">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <TextBlock Text="DISCUSSIONS" />
-                                    <FontIcon x:Name="DiscussionsChevron" Glyph="&#xE70D;" FontSize="9" />
+                                    <FontIcon x:Name="DiscussionsChevron" Glyph="&#xE70D;" FontSize="8" />
                                 </StackPanel>
                             </Button>
                             <StackPanel x:Name="DiscussionsList" Spacing="1" />
                         </StackPanel>
                     </ScrollViewer>
 
-                    <!-- Compte, parcours et réglages -->
-                    <Grid Grid.Row="2" Padding="6,8,0,0" ColumnSpacing="8" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <PersonPicture x:Name="Avatar" Width="24" Height="24" />
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                            <TextBlock x:Name="UserName" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                            <TextBlock x:Name="UserDetail" Style="{StaticResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
-                                       Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                        </StackPanel>
-                        <Button Grid.Column="2" Style="{StaticResource IconButton}" AutomationProperties.Name="Parcours et réglages"
-                                ToolTipService.ToolTip="Parcours et réglages">
-                            <FontIcon Glyph="&#xE713;" FontSize="13" />
-                            <Button.Flyout>
-                                <MenuFlyout Placement="TopEdgeAlignedRight">
-                                    <MenuFlyoutSubItem Text="Mon parcours">
-                                        <MenuFlyoutItem x:Name="AssessmentsMenuItem" Text="Devoirs" Tag="assessments" Click="OnToolClick" />
-                                        <MenuFlyoutItem x:Name="PlanMenuItem" Text="Plan du jour" Tag="plan" Click="OnToolClick" />
-                                        <MenuFlyoutItem x:Name="ProgressMenuItem" Text="Mes progrès" Tag="progress" Click="OnToolClick" />
-                                        <MenuFlyoutItem x:Name="PinnedMenuItem" Text="Fiches épinglées" Tag="pinned" Click="OnToolClick" />
-                                        <MenuFlyoutItem x:Name="MemoryMenuItem" Text="Mémoire de l'assistant" Tag="memory" Click="OnToolClick" />
-                                    </MenuFlyoutSubItem>
-                                    <MenuFlyoutSeparator />
-                                    <MenuFlyoutSubItem Text="Thème">
-                                        <RadioMenuFlyoutItem x:Name="ThemeSystem" Text="Celui de Windows" GroupName="theme" Click="OnThemeClick" Tag="system" />
-                                        <RadioMenuFlyoutItem x:Name="ThemeLight" Text="Clair" GroupName="theme" Click="OnThemeClick" Tag="light" />
-                                        <RadioMenuFlyoutItem x:Name="ThemeDark" Text="Sombre" GroupName="theme" Click="OnThemeClick" Tag="dark" />
-                                    </MenuFlyoutSubItem>
-                                    <!-- Pour qui a du mal à lire petit : un ou deux points de plus, partout (cours compris) -->
-                                    <MenuFlyoutSubItem x:Name="TextSizeMenu" Text="Taille du texte" />
-                                    <MenuFlyoutItem Text="Réinitialiser la disposition" Click="OnResetLayout" />
-                                    <MenuFlyoutSeparator />
-                                    <MenuFlyoutItem Text="Se déconnecter" Click="OnSignOut" />
-                                </MenuFlyout>
-                            </Button.Flyout>
+                    <!-- Pied de barre : Paramètres + compte compact -->
+                    <StackPanel Grid.Row="2" Spacing="4" Padding="0,6,0,0" BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="0,1,0,0">
+                        <Button x:Name="SettingsRow" Style="{StaticResource ToolRow}" Tag="settings" Click="OnToolClick">
+                            <Grid ColumnSpacing="9"><Grid.ColumnDefinitions><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <FontIcon Glyph="&#xE713;" FontSize="12" /><TextBlock Grid.Column="1" Text="Paramètres" /></Grid>
                         </Button>
-                    </Grid>
+
+                        <Grid Padding="6,4,2,2" ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <PersonPicture x:Name="Avatar" Width="22" Height="22" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock x:Name="UserName" FontSize="11.5" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                <TextBlock x:Name="UserDetail" FontSize="10.5" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                                           Foreground="{ThemeResource AppTextMutedBrush}" />
+                            </StackPanel>
+                            <Button Grid.Column="2" Style="{StaticResource IconButton}" AutomationProperties.Name="Options du compte"
+                                    ToolTipService.ToolTip="Mon parcours et compte">
+                                <FontIcon Glyph="&#xE712;" FontSize="12" />
+                                <Button.Flyout>
+                                    <MenuFlyout Placement="TopEdgeAlignedRight">
+                                        <MenuFlyoutSubItem Text="Mon parcours">
+                                            <MenuFlyoutItem x:Name="AssessmentsMenuItem" Text="Devoirs" Tag="assessments" Click="OnToolClick" />
+                                            <MenuFlyoutItem x:Name="PlanMenuItem" Text="Plan du jour" Tag="plan" Click="OnToolClick" />
+                                            <MenuFlyoutItem x:Name="ProgressMenuItem" Text="Mes progrès" Tag="progress" Click="OnToolClick" />
+                                            <MenuFlyoutItem x:Name="PinnedMenuItem" Text="Fiches épinglées" Tag="pinned" Click="OnToolClick" />
+                                            <MenuFlyoutItem x:Name="MemoryMenuItem" Text="Mémoire de l'assistant" Tag="memory" Click="OnToolClick" />
+                                        </MenuFlyoutSubItem>
+                                        <MenuFlyoutSeparator />
+                                        <MenuFlyoutSubItem Text="Thème">
+                                            <RadioMenuFlyoutItem x:Name="ThemeDark" Text="OpenCode Sombre" GroupName="theme" Click="OnThemeClick" Tag="dark" />
+                                            <RadioMenuFlyoutItem x:Name="ThemeLight" Text="Clair QM" GroupName="theme" Click="OnThemeClick" Tag="light" />
+                                            <RadioMenuFlyoutItem x:Name="ThemeSystem" Text="Suivre Windows" GroupName="theme" Click="OnThemeClick" Tag="system" />
+                                        </MenuFlyoutSubItem>
+                                        <MenuFlyoutSubItem x:Name="TextSizeMenu" Text="Taille du texte" />
+                                        <MenuFlyoutItem Text="Réinitialiser la disposition" Click="OnResetLayout" />
+                                        <MenuFlyoutSeparator />
+                                        <MenuFlyoutItem Text="Se déconnecter" Click="OnSignOut" />
+                                    </MenuFlyout>
+                                </Button.Flyout>
+                            </Button>
+                        </Grid>
+                    </StackPanel>
                 </Grid>
 
                 <controls:PaneSplitter x:Name="MenuSplitter" Grid.Column="1" />
 
-                <!-- ── Lecture du cours : toujours au milieu ─────────────── -->
-                <Grid x:Name="ReadingPane" Grid.Column="2" Margin="0,0,0,6" CornerRadius="8"
-                      Background="{ThemeResource LayerFillColorDefaultBrush}"
-                      BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <!-- ── Lecture du cours : surface centrale ─────────────── -->
+                <Grid x:Name="ReadingPane" Grid.Column="2" Background="{ThemeResource AppSurfaceBrush}">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <!-- En-tête sur une ligne : matière › titre, puis S'exercer (lié au cours), sommaire, mode lecture et assistant -->
-                    <Grid Padding="12,4,4,4" ColumnSpacing="2" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+                    <Grid Padding="14,5,8,5" ColumnSpacing="2" BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="0,0,0,1">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
@@ -268,11 +307,11 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap">
-                            <Run x:Name="CourseMeta" Foreground="{ThemeResource TextFillColorTertiaryBrush}" /><Run x:Name="CourseTitle" Text="Choisis un cours" FontWeight="SemiBold" />
+                            <Run x:Name="CourseMeta" Foreground="{ThemeResource AppTextMutedBrush}" /><Run x:Name="CourseTitle" Text="Choisis un cours" FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" />
                         </TextBlock>
                         <Button x:Name="CoursePracticeButton" Grid.Column="1" Style="{StaticResource IconButton}"
                                 ToolTipService.ToolTip="Quiz, exercices et devoirs liés à ce cours" AutomationProperties.Name="Quiz et exercices">
-                            <FontIcon Glyph="&#xE9D5;" FontSize="13" />
+                            <FontIcon Glyph="&#xE9D5;" FontSize="12" />
                             <Button.Flyout>
                                 <MenuFlyout Placement="BottomEdgeAlignedRight">
                                     <MenuFlyoutItem Text="Quiz sur ce cours" Tag="quiz" Click="OnToolClick" />
@@ -283,18 +322,18 @@
                         </Button>
                         <Button x:Name="TocButton" Grid.Column="2" Style="{StaticResource IconButton}" IsEnabled="False"
                                 ToolTipService.ToolTip="Sommaire" AutomationProperties.Name="Sommaire">
-                            <FontIcon Glyph="&#xE8FD;" FontSize="13" />
+                            <FontIcon Glyph="&#xE8FD;" FontSize="12" />
                             <Button.Flyout>
                                 <MenuFlyout x:Name="TocFlyout" Placement="BottomEdgeAlignedRight" />
                             </Button.Flyout>
                         </Button>
                         <Button x:Name="FocusButton" Grid.Column="3" Style="{StaticResource IconButton}" Click="OnFocusToggle"
-                                ToolTipService.ToolTip="Mode lecture : le cours seul (Ctrl+Maj+F)" AutomationProperties.Name="Mode lecture">
-                            <FontIcon x:Name="FocusIcon" Glyph="&#xE740;" FontSize="13" />
+                                ToolTipService.ToolTip="Mode lecture seul (Ctrl+Maj+F)" AutomationProperties.Name="Mode lecture">
+                            <FontIcon x:Name="FocusIcon" Glyph="&#xE740;" FontSize="12" />
                         </Button>
                         <Button x:Name="AgentButton" Grid.Column="4" Style="{StaticResource IconButton}" Click="OnAgentToggle"
-                                ToolTipService.ToolTip="Assistant (Ctrl+J)" AutomationProperties.Name="Afficher ou masquer l'Assistant">
-                            <FontIcon Glyph="&#xE8BD;" FontSize="13" />
+                                ToolTipService.ToolTip="Volet Agent / Notes (Ctrl+J)" AutomationProperties.Name="Volet Agent">
+                            <FontIcon Glyph="&#xE8BD;" FontSize="12" />
                         </Button>
                     </Grid>
                     <InfoBar x:Name="ReadingNotice" Grid.Row="1" IsOpen="False" IsClosable="True" Margin="10,6,10,0" />
@@ -303,35 +342,43 @@
 
                 <controls:PaneSplitter x:Name="AgentSplitter" Grid.Column="3" TargetIsAfter="True" />
 
-                <!-- ── Assistant : analyse du texte intégral d'un article ou du cours ouvert ─────────── -->
-                <Grid x:Name="AgentPane" Grid.Column="4" Margin="0,0,6,6" CornerRadius="8"
-                      Background="{ThemeResource LayerFillColorDefaultBrush}"
-                      BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <!-- ── Volet droit dual : Agent | Notes d'étude ─────────── -->
+                <Grid x:Name="AgentPane" Grid.Column="4" Background="{ThemeResource AppSidebarBrush}"
+                      BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="1,0,0,0">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <Grid Padding="12,4,4,4" ColumnSpacing="2" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+                    <Grid Padding="10,5,6,5" ColumnSpacing="4" BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="0,0,0,1">
                         <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <Ellipse x:Name="AgentBusyDot" Width="7" Height="7" Margin="0,0,8,0" Visibility="Collapsed"
-                                 Fill="{ThemeResource AccentFillColorDefaultBrush}" VerticalAlignment="Center" />
-                        <TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap">
-                            <Run Text="Assistant" FontWeight="SemiBold" /><Run x:Name="AgentSubtitle" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                        <Ellipse x:Name="AgentBusyDot" Width="6" Height="6" Margin="0,0,4,0" Visibility="Collapsed"
+                                 Fill="{ThemeResource AppBrandBrush}" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                            <Button x:Name="AgentTabButton" Style="{StaticResource CompactSegButton}" Click="OnRightTabAgent">
+                                <TextBlock Text="✦ Agent" FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" />
+                            </Button>
+                            <Button x:Name="NotesTabButton" Style="{StaticResource CompactSegButton}" Click="OnRightTabNotes">
+                                <TextBlock Text="Notes" Foreground="{ThemeResource AppTextSecondaryBrush}" />
+                            </Button>
+                        </StackPanel>
+                        <TextBlock Grid.Column="2" VerticalAlignment="Center" Margin="6,0,0,0" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap">
+                            <Run x:Name="AgentSubtitle" Foreground="{ThemeResource AppTextMutedBrush}" FontSize="11" />
                         </TextBlock>
-                        <Button x:Name="ClearChatButton" Grid.Column="2" Style="{StaticResource IconButton}" Click="OnClearChat"
+                        <Button x:Name="ClearChatButton" Grid.Column="3" Style="{StaticResource IconButton}" Click="OnClearChat"
                                 ToolTipService.ToolTip="Effacer la discussion" AutomationProperties.Name="Effacer la discussion">
-                            <FontIcon Glyph="&#xE74D;" FontSize="12" />
+                            <FontIcon Glyph="&#xE74D;" FontSize="11" />
                         </Button>
-                        <Button Grid.Column="3" Style="{StaticResource IconButton}" Click="OnCloseAgent"
+                        <Button Grid.Column="4" Style="{StaticResource IconButton}" Click="OnCloseAgent"
                                 ToolTipService.ToolTip="Fermer le panneau (Ctrl+J)" AutomationProperties.Name="Fermer l'assistant">
-                            <FontIcon Glyph="&#xE711;" FontSize="12" />
+                            <FontIcon Glyph="&#xE711;" FontSize="11" />
                         </Button>
                     </Grid>
 
@@ -339,19 +386,19 @@
 
                     <InfoBar x:Name="AgentNotice" Grid.Row="2" IsOpen="False" IsClosable="True" Margin="10,0,10,4" />
 
-                    <!-- Zone de saisie façon alphaXiv : citation éventuelle, question, trombone, contexte, modèle, envoi -->
-                    <Border x:Name="Composer" Grid.Row="3" Margin="8,2,8,8" CornerRadius="12" Padding="10,8,8,8"
-                            Background="{ThemeResource ControlFillColorDefaultBrush}"
-                            BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
-                        <Grid RowSpacing="6">
+                    <!-- Compositeur compact façon agent de codage -->
+                    <Border x:Name="Composer" Grid.Row="3" Margin="8,4,8,8" CornerRadius="8" Padding="9,7,7,7"
+                            Background="{ThemeResource AppSurfaceBrush}"
+                            BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="1">
+                        <Grid RowSpacing="5">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
-                            <Border x:Name="QuoteChip" Visibility="Collapsed" HorizontalAlignment="Stretch" CornerRadius="6" Padding="8,4,4,4"
-                                    Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                            <Border x:Name="QuoteChip" Visibility="Collapsed" HorizontalAlignment="Stretch" CornerRadius="5" Padding="7,3,4,3"
+                                    Background="{ThemeResource AppSurfaceAltBrush}">
                                 <Grid ColumnSpacing="6">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -359,28 +406,27 @@
                                     </Grid.ColumnDefinitions>
                                     <TextBlock x:Name="QuoteText" VerticalAlignment="Center" MaxLines="2" TextTrimming="CharacterEllipsis" TextWrapping="Wrap"
                                                Style="{StaticResource CaptionTextBlockStyle}" />
-                                    <Button Grid.Column="1" Style="{StaticResource IconButton}" Padding="4" Click="OnRemoveQuote" AutomationProperties.Name="Retirer la citation">
+                                    <Button Grid.Column="1" Style="{StaticResource IconButton}" Padding="3" Click="OnRemoveQuote" AutomationProperties.Name="Retirer la citation">
                                         <FontIcon Glyph="&#xE711;" FontSize="9" />
                                     </Button>
                                 </Grid>
                             </Border>
-                            <Border x:Name="AttachmentChip" Grid.Row="1" Visibility="Collapsed" HorizontalAlignment="Left" CornerRadius="6" Padding="6,1,1,1"
-                                    Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                            <Border x:Name="AttachmentChip" Grid.Row="1" Visibility="Collapsed" HorizontalAlignment="Left" CornerRadius="5" Padding="6,1,1,1"
+                                    Background="{ThemeResource AppSurfaceAltBrush}">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <FontIcon Glyph="&#xE722;" FontSize="11" VerticalAlignment="Center" />
                                     <TextBlock x:Name="AttachmentName" VerticalAlignment="Center" MaxWidth="200" TextTrimming="CharacterEllipsis"
                                                Style="{StaticResource CaptionTextBlockStyle}" />
-                                    <Button Style="{StaticResource IconButton}" Padding="4" Click="OnRemoveAttachment" AutomationProperties.Name="Retirer la photo">
+                                    <Button Style="{StaticResource IconButton}" Padding="3" Click="OnRemoveAttachment" AutomationProperties.Name="Retirer la photo">
                                         <FontIcon Glyph="&#xE711;" FontSize="9" />
                                     </Button>
                                 </StackPanel>
                             </Border>
-                            <TextBox x:Name="QuestionBox" Grid.Row="2" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="40" MaxHeight="180"
+                            <TextBox x:Name="QuestionBox" Grid.Row="2" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="34" MaxHeight="160"
                                      BorderThickness="0" Background="Transparent" Padding="2,2"
-                                     PlaceholderText="Pose une question… « @ » pour citer un article, « / » pour les commandes"
+                                     PlaceholderText="Poser une question, noter une idée… « @ » article, « / » commande"
                                      PreviewKeyDown="OnQuestionKeyDown" TextChanged="OnQuestionTextChanged"
                                      AutomationProperties.Name="Question à l'assistant">
-                                <!-- Pas de cadre ni de fond qui change au focus : c'est la bordure arrondie autour qui sert de champ -->
                                 <TextBox.Resources>
                                     <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
                                     <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
@@ -400,81 +446,76 @@
                                 </Grid.ColumnDefinitions>
                                 <Button x:Name="AttachButton" Style="{StaticResource IconButton}" Click="OnAttachPhoto"
                                         AutomationProperties.Name="Joindre une photo">
-                                    <FontIcon Glyph="&#xE710;" FontSize="13" />
+                                    <FontIcon Glyph="&#xE710;" FontSize="12" />
                                 </Button>
                                 <TextBlock x:Name="AgentStatus" Grid.Column="1" VerticalAlignment="Center" Margin="6,0"
                                            Style="{StaticResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
-                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                                <!-- Tokens consommés et place prise dans le contexte du modèle (tourne pendant la réponse) -->
-                                <Button x:Name="UsageButton" Grid.Column="2" Style="{StaticResource IconButton}" Padding="5"
+                                           Foreground="{ThemeResource AppTextMutedBrush}" />
+                                <Button x:Name="UsageButton" Grid.Column="2" Style="{StaticResource IconButton}" Padding="4"
                                         AutomationProperties.Name="Tokens et contexte">
-                                    <ProgressRing x:Name="ContextRing" Width="16" Height="16" IsIndeterminate="False" Value="0" Minimum="0" Maximum="100"
-                                                  Background="{ThemeResource ControlStrokeColorDefaultBrush}" />
+                                    <ProgressRing x:Name="ContextRing" Width="14" Height="14" IsIndeterminate="False" Value="0" Minimum="0" Maximum="100"
+                                                  Background="{ThemeResource AppBorderBrush}" />
                                     <Button.Flyout>
                                         <Flyout Placement="TopEdgeAlignedRight" Opening="OnUsageOpening">
                                             <StackPanel x:Name="UsagePanel" Width="280" Spacing="0" />
                                         </Flyout>
                                     </Button.Flyout>
                                 </Button>
-                                <!-- Choix du modèle d'IA qui répond -->
-                                <DropDownButton x:Name="ModelButton" Grid.Column="3" Padding="6,3" Background="Transparent" BorderThickness="0"
+                                <DropDownButton x:Name="ModelButton" Grid.Column="3" Padding="6,2" Background="Transparent" BorderThickness="0"
                                                 AutomationProperties.Name="Choix du modèle">
-                                    <TextBlock x:Name="ModelLabel" Text="Intelligent" MaxWidth="150" TextTrimming="CharacterEllipsis"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock x:Name="ModelLabel" Text="Intelligent" FontSize="11.5" MaxWidth="140" TextTrimming="CharacterEllipsis"
+                                               Foreground="{ThemeResource AppTextSecondaryBrush}" />
                                     <DropDownButton.Flyout>
                                         <MenuFlyout x:Name="ModelFlyout" Placement="TopEdgeAlignedRight" />
                                     </DropDownButton.Flyout>
                                 </DropDownButton>
                                 <Button x:Name="SendButton" Grid.Column="4" Style="{StaticResource SendButton}" Click="OnSendClick"
                                         AutomationProperties.Name="Envoyer">
-                                    <FontIcon x:Name="SendIcon" Glyph="&#xE74A;" FontSize="12" />
+                                    <FontIcon x:Name="SendIcon" Glyph="&#xE74A;" FontSize="11" />
                                 </Button>
                             </Grid>
                         </Grid>
                     </Border>
                 </Grid>
 
-                <!-- ── Scène des outils : quiz et exercices en plein écran, pages au milieu, création de cours ── -->
-                <Grid x:Name="Stage" Grid.Column="2" Visibility="Collapsed" Margin="0,0,0,6" CornerRadius="8"
-                      Background="{ThemeResource LayerFillColorDefaultBrush}"
-                      BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <!-- ── Scène des vues et outils : Accueil, Explorer, Bibliothèque, Notes, Projets, Atelier, Sessions, Paramètres ── -->
+                <Grid x:Name="Stage" Grid.Column="2" Visibility="Collapsed" Background="{ThemeResource AppSurfaceBrush}">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <Grid Padding="4,4,8,4" ColumnSpacing="6" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+                    <Grid Padding="8,5,10,5" ColumnSpacing="6" BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="0,0,0,1">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <Button x:Name="StageBack" Style="{StaticResource IconButton}" Padding="8,5" Click="OnStageClose"
-                                AutomationProperties.Name="Retour au cours">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <FontIcon Glyph="&#xE72B;" FontSize="12" />
-                                <TextBlock Text="Retour au cours" />
+                        <Button x:Name="StageBack" Style="{StaticResource IconButton}" Padding="7,4" Click="OnStageClose"
+                                AutomationProperties.Name="Retour à la lecture">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <FontIcon Glyph="&#xE72B;" FontSize="11" />
+                                <TextBlock Text="Lecture" FontSize="11.5" />
                             </StackPanel>
                         </Button>
                         <TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap">
-                            <Run x:Name="StageTitle" FontWeight="SemiBold" /><Run x:Name="StageSubtitle" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                            <Run x:Name="StageTitle" FontWeight="SemiBold" Foreground="{ThemeResource AppTextPrimaryBrush}" /><Run x:Name="StageSubtitle" Foreground="{ThemeResource AppTextMutedBrush}" />
                         </TextBlock>
-                        <ToggleButton x:Name="TwoSpacesToggle" Grid.Column="2" Visibility="Collapsed" Padding="8,3" Click="OnTwoSpacesToggle"
+                        <ToggleButton x:Name="TwoSpacesToggle" Grid.Column="2" Visibility="Collapsed" Padding="8,2" Click="OnTwoSpacesToggle"
                                       AutomationProperties.Name="Deux espaces de création">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <FontIcon Glyph="&#xE89F;" FontSize="12" />
-                                <TextBlock Text="Deux espaces" />
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <FontIcon Glyph="&#xE89F;" FontSize="11" />
+                                <TextBlock Text="Deux espaces" FontSize="11.5" />
                             </StackPanel>
                         </ToggleButton>
                     </Grid>
                     <controls:ReaderView x:Name="ToolView" Grid.Row="1" />
-                    <!-- Création de cours : un ou deux espaces côte à côte, chacun avec son agent -->
                     <Grid x:Name="CreateView" Grid.Row="1" Visibility="Collapsed" ColumnSpacing="0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition x:Name="SecondSpaceColumn" Width="0" />
                         </Grid.ColumnDefinitions>
                         <Border x:Name="FirstSpaceHost" />
-                        <Border x:Name="SecondSpaceHost" Grid.Column="1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1,0,0,0" />
+                        <Border x:Name="SecondSpaceHost" Grid.Column="1" BorderBrush="{ThemeResource AppBorderBrush}" BorderThickness="1,0,0,0" />
                     </Grid>
                 </Grid>
             </Grid>

@@ -57,7 +57,13 @@ public sealed partial class MainWindow : Window
         // Pas de barre de titre à part : menu, nom et connexion tiennent dans celle de Windows
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBarDrag);
-        Root.ActualThemeChanged += (_, _) => UpdateCaptionButtons();
+        Root.ActualThemeChanged += (_, _) =>
+        {
+            UpdateCaptionButtons();
+            UpdateRightTabChrome();
+            MarkTool();
+            MarkDiscussion();
+        };
         Root.SizeChanged += (_, _) => UpdateCaptionInset();
 
         MenuSplitter.Target = MenuColumn;
@@ -83,6 +89,7 @@ public sealed partial class MainWindow : Window
 
         AddShortcut(VirtualKey.B, VirtualKeyModifiers.Control, () => SetMenuOpen(!_layout.MenuOpen));
         AddShortcut(VirtualKey.J, VirtualKeyModifiers.Control, () => SetAgentOpen(!_layout.AgentOpen));
+        AddShortcut(VirtualKey.K, VirtualKeyModifiers.Control, () => _ = ShowCommandPaletteAsync());
         AddShortcut(VirtualKey.F, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, ToggleFocus);
         AddShortcut(VirtualKey.M, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () =>
         {
@@ -100,8 +107,13 @@ public sealed partial class MainWindow : Window
     private async Task StartAsync()
     {
         UpdateCaptionInset();
-        await ApplyThemeAsync(await _store.GetSettingAsync(ThemeKey));
+        // Par défaut sur Windows : thème OpenCode Sombre (noir, marron, blanc) ; bascule 1 clic vers Clair QM dans Paramètres
+        await ApplyThemeAsync(await _store.GetSettingAsync(ThemeKey) ?? "dark");
         await ApplyTextSizeAsync(await _store.GetSettingAsync(Typography.SettingKey), refresh: false);
+        await ApplyUiFontAndDensityAsync(
+            await _store.GetSettingAsync(Typography.FontSettingKey),
+            await _store.GetSettingAsync(Typography.DensitySettingKey),
+            refresh: false);
         await _app.StartAsync();
         if (_app.IsSignedIn) await ShowWorkspaceAsync(); else await ShowLoginAsync();
     }
@@ -117,7 +129,7 @@ public sealed partial class MainWindow : Window
     {
         WorkspaceView.Visibility = Visibility.Collapsed;
         LoginView.Visibility = Visibility.Visible;
-        MenuToggle.Visibility = ConnectionButton.Visibility = Visibility.Collapsed;
+        MenuToggle.Visibility = ConnectionButton.Visibility = CommandPaletteButton.Visibility = Visibility.Collapsed;
         SignInForm.Visibility = Visibility.Visible;
         FirstPasswordForm.Visibility = Visibility.Collapsed;
         ShowLoginError(message);
@@ -218,7 +230,7 @@ public sealed partial class MainWindow : Window
     {
         LoginView.Visibility = Visibility.Collapsed;
         WorkspaceView.Visibility = Visibility.Visible;
-        MenuToggle.Visibility = ConnectionButton.Visibility = Visibility.Visible;
+        MenuToggle.Visibility = ConnectionButton.Visibility = CommandPaletteButton.Visibility = Visibility.Visible;
 
         var profile = _app.Profile!;
         Avatar.DisplayName = profile.Username;
@@ -230,6 +242,7 @@ public sealed partial class MainWindow : Window
         _model = await _store.GetSettingAsync(ModelKey);
         UpdateConnection();
         BuildModelMenu();
+        UpdateRightTabChrome();
         await CourseReader.ShowEmptyAsync("Choisis un cours dans le menu pour commencer à lire.");
         SetupTools();
         await ShowChatPlaceholderAsync();
@@ -239,6 +252,8 @@ public sealed partial class MainWindow : Window
         await RefreshCoursesAsync();
         if (await _store.GetSettingAsync(LastCourseKey) is { } last && _courses.FirstOrDefault(c => c.Id.ToString() == last) is { } course)
             CourseList.SelectedItem = course;
+        else
+            await ShowToolAsync("home");
 
         if (!_app.IsReadOnly)
         {
@@ -277,15 +292,24 @@ public sealed partial class MainWindow : Window
             await OpenCourseAsync(course);
     }
 
+    private async void OnCourseItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is CourseSummary course && course.Id == _current?.Id && _tool is not null and not ("quiz" or "problems" or "create"))
+            await CloseStageAsync();
+    }
+
     private async Task OpenCourseAsync(CourseSummary course)
     {
         _asking?.Cancel();
         _current = course;
         _conversation = null;
         await _store.SetSettingAsync(LastCourseKey, course.Id.ToString());
+        if (_tool is not null and not ("quiz" or "problems" or "create"))
+            await CloseStageAsync();
 
         CourseMeta.Text = string.IsNullOrWhiteSpace(course.Subject) ? "" : $"{course.Subject} › ";
         CourseTitle.Text = course.Title;
+        if (_tool is null) WindowBreadcrumb.Text = course.Title;
         ReadingNotice.IsOpen = false;
         TocFlyout.Items.Clear();
         TocButton.IsEnabled = false;
@@ -347,6 +371,16 @@ public sealed partial class MainWindow : Window
     private async Task RenderConversationAsync(ChatLine? pending = null)
     {
         UpdateUsage();
+        if (pending is null && _rightTab == "notes")
+        {
+            await SwitchRightTabAsync("notes");
+            return;
+        }
+        if (pending is not null && _rightTab != "agent")
+        {
+            _rightTab = "agent";
+            UpdateRightTabChrome();
+        }
         if (_conversation is null || (_conversation.Messages.Count == 0 && pending is null))
         {
             await ShowChatPlaceholderAsync();
@@ -694,7 +728,7 @@ public sealed partial class MainWindow : Window
     /// <summary>Largeurs et panneaux ouverts, gardés pour toutes les sessions (comme gpoe26.workspace sur le site).</summary>
     private sealed record Layout(double MenuWidth, double AgentWidth, bool MenuOpen, bool AgentOpen)
     {
-        public static readonly Layout Default = new(248, 380, true, true);
+        public static readonly Layout Default = new(224, 360, true, true);
     }
 
     private async Task LoadLayoutAsync()
@@ -711,11 +745,11 @@ public sealed partial class MainWindow : Window
 
     private void ApplyLayout()
     {
-        MenuColumn.Width = new GridLength(_layout.MenuOpen ? Math.Clamp(_layout.MenuWidth, 200, 420) : 0);
-        AgentColumn.Width = new GridLength(_layout.AgentOpen ? Math.Clamp(_layout.AgentWidth, 300, 720) : 0);
+        MenuColumn.Width = new GridLength(_layout.MenuOpen ? Math.Clamp(_layout.MenuWidth, 196, 360) : 0);
+        AgentColumn.Width = new GridLength(_layout.AgentOpen ? Math.Clamp(_layout.AgentWidth, 300, 680) : 0);
         MenuPane.Visibility = MenuSplitter.Visibility = _layout.MenuOpen ? Visibility.Visible : Visibility.Collapsed;
         AgentPane.Visibility = AgentSplitter.Visibility = _layout.AgentOpen ? Visibility.Visible : Visibility.Collapsed;
-        ReadingPane.Margin = new Thickness(_layout.MenuOpen ? 0 : 6, 0, _layout.AgentOpen ? 0 : 6, 6);
+        ReadingPane.Margin = new Thickness(0);
         FocusIcon.Glyph = !_layout.MenuOpen && !_layout.AgentOpen ? "\uE73F" : "\uE740";   // quitter / entrer en mode lecture
         ApplyStage();   // un outil ouvert garde sa place (plein écran, ou au milieu)
     }
@@ -784,6 +818,9 @@ public sealed partial class MainWindow : Window
         ThemeLight.IsChecked = theme == "light";
         ThemeDark.IsChecked = theme == "dark";
         UpdateCaptionButtons();
+        UpdateRightTabChrome();
+        MarkTool();
+        MarkDiscussion();
         return Task.CompletedTask;
     }
 
@@ -810,11 +847,11 @@ public sealed partial class MainWindow : Window
         foreach (var item in TextSizeMenu.Items.OfType<RadioMenuFlyoutItem>())
             item.IsChecked = Typography.Step((string)item.Tag) == step;
 
-        Shell.FontSize = Typography.Body(step);
+        Shell.FontSize = Typography.Body(step, _uiDensity);
         if (refresh)
         {
             // Les contrôles lisent leurs tailles en ressources de thème : un aller-retour de thème les fait relire
-            Typography.Apply(Application.Current.Resources, step);
+            Typography.Apply(Application.Current.Resources, step, _uiFont, _uiDensity);
             var requested = Root.RequestedTheme;
             Root.RequestedTheme = Root.ActualTheme == ElementTheme.Dark ? ElementTheme.Light : ElementTheme.Dark;
             Root.RequestedTheme = requested;
@@ -828,7 +865,7 @@ public sealed partial class MainWindow : Window
     private void UpdateCaptionButtons()
     {
         var bar = AppWindow.TitleBar;
-        var dark = Root.ActualTheme == ElementTheme.Dark;
+        var dark = IsDarkActive;
         var fg = dark ? Microsoft.UI.Colors.White : Microsoft.UI.Colors.Black;
         bar.ButtonBackgroundColor = bar.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
         bar.ButtonForegroundColor = bar.ButtonHoverForegroundColor = bar.ButtonPressedForegroundColor = fg;

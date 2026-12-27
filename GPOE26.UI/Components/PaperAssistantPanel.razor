@@ -6,13 +6,23 @@
 @implements IAsyncDisposable
 @inject PaperAssistantApi AssistantApi
 @inject ExplorerApi ExplorerApi
+@inject IStudyStudioStore Studio
 @inject SessionState Session
 @inject IJSRuntime JS
 
 <section class="ax-asst @(Standalone ? "standalone" : "docked")" aria-label="Assistant scientifique">
     <header class="ax-asst-head">
         <div class="ax-asst-head-left">
-            <strong>Assistant</strong>
+            <div class="st-seg" role="tablist" aria-label="Volet droit">
+                <button type="button" role="tab" class="st-seg-btn @(_panelTab == "agent" ? "on" : "")"
+                        aria-selected="@Aria.State(_panelTab == "agent")" @onclick='() => _panelTab = "agent"'>
+                    <Icon Name="spark" Size="13" /> Assistant
+                </button>
+                <button type="button" role="tab" class="st-seg-btn @(_panelTab == "notes" ? "on" : "")"
+                        aria-selected="@Aria.State(_panelTab == "notes")" @onclick="OpenNotesTabAsync">
+                    <Icon Name="notebook" Size="13" /> Notes@(_paperNotes.Count > 0 ? $" ({_paperNotes.Count})" : "")
+                </button>
+            </div>
             @if (!string.IsNullOrWhiteSpace(PaperId))
             {
                 <span class="ax-asst-context-pill" title="@PaperTitle">arXiv:@PaperId</span>
@@ -41,6 +51,9 @@
                                 <Icon Name="plus" Size="14" /> Importer dans Mes cours
                             </button>
                         }
+                        <a role="menuitem" href="/app/notes" @onclick="() => _menuOpen = false">
+                            <Icon Name="notebook" Size="14" /> Ouvrir tous mes carnets
+                        </a>
                         <a role="menuitem" href="/app/assistant" @onclick="() => _menuOpen = false">
                             <Icon Name="expand" Size="14" /> Ouvrir en pleine page
                         </a>
@@ -57,6 +70,75 @@
         </div>
     </header>
 
+    @if (_noteNotice is not null)
+    {
+        <div class="st-panel-toast" role="status">
+            <span>@_noteNotice</span>
+            <a href="/app/notes">Voir le carnet →</a>
+        </div>
+    }
+
+    @if (_panelTab == "notes")
+    {
+        <div class="ax-asst-body st-side-notes">
+            <div class="st-side-notes-head">
+                <div>
+                    <span class="st-kicker">CARNET D'ÉTUDE</span>
+                    <strong>@(string.IsNullOrWhiteSpace(PaperTitle) ? "Mes notes rapides" : PaperTitle)</strong>
+                </div>
+                <div class="st-side-notes-actions">
+                    <button type="button" class="st-btn primary" @onclick="() => _quickNoteOpen = !_quickNoteOpen">
+                        <Icon Name="plus" Size="13" /> Nouvelle note
+                    </button>
+                    <button type="button" class="st-btn ghost" @onclick="AskAgentForNoteAsync" disabled="@_busy">
+                        <Icon Name="spark" Size="13" /> Demander à l'agent
+                    </button>
+                </div>
+            </div>
+
+            @if (_quickNoteOpen)
+            {
+                <form class="st-inline-card" @onsubmit="SaveQuickNoteAsync" @onsubmit:preventDefault>
+                    <input class="st-input compact" placeholder="Titre de la note…" @bind="_quickNoteTitle" required />
+                    <textarea class="st-textarea" rows="3" style="margin-top:6px" placeholder="Synthèse, passage clé ou idée à tester…" @bind="_quickNoteBody" required></textarea>
+                    <div class="st-inline-actions">
+                        <button type="button" class="st-btn ghost" @onclick="() => _quickNoteOpen = false">Annuler</button>
+                        <button type="submit" class="st-btn primary">Ajouter au carnet</button>
+                    </div>
+                </form>
+            }
+
+            @if (_paperNotes.Count == 0)
+            {
+                <div class="st-empty compact">
+                    <strong>Aucune note sur ce document</strong>
+                    <span>Écrivez une note ci-dessus ou cliquez sur « + Ajouter aux notes » sous une réponse de l'assistant.</span>
+                </div>
+            }
+            else
+            {
+                @foreach (var note in _paperNotes)
+                {
+                    <article class="st-side-note-card">
+                        <div class="st-side-note-top">
+                            <span class="st-kicker">@note.Status.ToUpperInvariant()@(note.CreatedByAgent ? " · AGENT" : "")</span>
+                        </div>
+                        <strong>@note.Title</strong>
+                        <p>@note.Content</p>
+                        <div class="st-side-note-foot">
+                            @if (!string.IsNullOrWhiteSpace(note.SourceRef))
+                            {
+                                <span class="st-source-chip">↗ @note.SourceRef</span>
+                            }
+                            <a class="st-link-inline" href="/app/projets">Lier au projet →</a>
+                        </div>
+                    </article>
+                }
+            }
+        </div>
+    }
+    else
+    {
     <div class="ax-asst-body" @ref="_scroll" aria-live="polite">
         @if (_messages.Count == 0 && !_busy)
         {
@@ -98,9 +180,9 @@
                     else
                     {
                         <div class="tu-md">@((MarkupString)msg.Html)</div>
-                        @if (msg.CitedPages.Count > 0 && OnJumpToPage.HasDelegate)
-                        {
-                            <div class="ax-cite-bar" aria-label="Pages citées">
+                        <div class="ax-cite-bar" aria-label="Actions sur la réponse">
+                            @if (msg.CitedPages.Count > 0 && OnJumpToPage.HasDelegate)
+                            {
                                 <span class="ga-small ga-muted">Pages :</span>
                                 @foreach (var pageNum in msg.CitedPages.Take(10))
                                 {
@@ -108,8 +190,11 @@
                                         p.@pageNum
                                     </button>
                                 }
-                            </div>
-                        }
+                            }
+                            <button type="button" class="st-note-action-btn" @onclick="() => SaveMessageToNotesAsync(msg)">
+                                <Icon Name="plus" Size="12" /> Ajouter aux notes
+                            </button>
+                        </div>
                     }
                 </article>
             }
@@ -132,6 +217,7 @@
             }
         }
     </div>
+    }
 
     <Alert Message="@_error" />
 
@@ -494,6 +580,91 @@
             _needsRender = true;
             StateHasChanged();
         }
+    }
+
+    private string _panelTab = "agent";
+    private bool _quickNoteOpen;
+    private string _quickNoteTitle = "", _quickNoteBody = "";
+    private string? _noteNotice;
+    private List<StudyNote> _paperNotes = [];
+
+    private async Task OpenNotesTabAsync()
+    {
+        _panelTab = "notes";
+        await LoadPaperNotesAsync();
+    }
+
+    private async Task LoadPaperNotesAsync()
+    {
+        var snap = await Studio.LoadAsync(Session.Profile?.Id);
+        if (string.IsNullOrWhiteSpace(PaperId))
+        {
+            _paperNotes = snap.Notes.OrderByDescending(n => n.UpdatedAt).Take(10).ToList();
+        }
+        else
+        {
+            var matching = snap.Notes
+                .Where(n => (n.SourceRef?.Contains(PaperId, StringComparison.OrdinalIgnoreCase) ?? false)
+                         || (!string.IsNullOrWhiteSpace(PaperTitle) && (n.SourceTitle?.Contains(PaperTitle, StringComparison.OrdinalIgnoreCase) ?? false)))
+                .OrderByDescending(n => n.UpdatedAt)
+                .ToList();
+            _paperNotes = matching.Count > 0 ? matching : snap.Notes.OrderByDescending(n => n.UpdatedAt).Take(6).ToList();
+        }
+    }
+
+    private async Task SaveQuickNoteAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_quickNoteTitle) || string.IsNullOrWhiteSpace(_quickNoteBody)) return;
+        var snap = await Studio.LoadAsync(Session.Profile?.Id);
+        await Studio.UpsertNoteAsync(new StudyNote(
+            Id: "",
+            NotebookId: snap.Notebooks.FirstOrDefault()?.Id ?? "nb-vision-3d",
+            Title: _quickNoteTitle.Trim(),
+            Content: _quickNoteBody.Trim(),
+            Status: "Enregistrée",
+            SourceTitle: PaperTitle,
+            SourceRef: string.IsNullOrWhiteSpace(PaperId) ? "Session Assistant" : $"arXiv:{PaperId}",
+            SourceHref: string.IsNullOrWhiteSpace(PaperId) ? null : $"/app/explorer/abs/{Uri.EscapeDataString(PaperId)}",
+            LinkedProjectId: snap.Projects.FirstOrDefault()?.Id,
+            CreatedByAgent: false,
+            UpdatedAt: DateTime.UtcNow), Session.Profile?.Id);
+        _quickNoteTitle = _quickNoteBody = "";
+        _quickNoteOpen = false;
+        _noteNotice = "Note enregistrée dans le carnet.";
+        await LoadPaperNotesAsync();
+    }
+
+    private async Task SaveMessageToNotesAsync(ChatMsg msg)
+    {
+        var snap = await Studio.LoadAsync(Session.Profile?.Id);
+        var title = !string.IsNullOrWhiteSpace(PaperTitle)
+            ? $"Synthèse · {(PaperTitle.Length > 48 ? PaperTitle[..48].Trim() + "…" : PaperTitle)}"
+            : "Synthèse de l'assistant";
+        var sourceRef = string.IsNullOrWhiteSpace(PaperId)
+            ? "Assistant GPOE26"
+            : msg.CitedPages.Count > 0
+                ? $"arXiv:{PaperId} · p.{string.Join(", p.", msg.CitedPages.Take(3))}"
+                : $"arXiv:{PaperId}";
+        await Studio.UpsertNoteAsync(new StudyNote(
+            Id: "",
+            NotebookId: snap.Notebooks.FirstOrDefault()?.Id ?? "nb-vision-3d",
+            Title: title,
+            Content: msg.Content.Trim(),
+            Status: "Synthèse",
+            SourceTitle: PaperTitle,
+            SourceRef: sourceRef,
+            SourceHref: string.IsNullOrWhiteSpace(PaperId) ? null : $"/app/explorer/abs/{Uri.EscapeDataString(PaperId)}",
+            LinkedProjectId: snap.Projects.FirstOrDefault()?.Id,
+            CreatedByAgent: true,
+            UpdatedAt: DateTime.UtcNow), Session.Profile?.Id);
+        _noteNotice = "Réponse ajoutée aux notes d'étude.";
+        await LoadPaperNotesAsync();
+    }
+
+    private async Task AskAgentForNoteAsync()
+    {
+        _panelTab = "agent";
+        await SendPromptAsync("Rédige une note d'étude concise (titre + 4 points clés + 1 piste de mise en pratique) résumant l'essentiel de ce document.");
     }
 
     public async ValueTask DisposeAsync()

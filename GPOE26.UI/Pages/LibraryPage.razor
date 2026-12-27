@@ -5,22 +5,85 @@
 @inject ISpaceApi Spaces
 @inject ICourseApi CourseApi
 @inject IAssessmentApi AssessmentApi
+@inject IStudyStudioStore Studio
 
 <PageTitle>Bibliothèque — GPOE26</PageTitle>
 
-<div class="ga-page">
+<div class="ga-page st-page">
     @if (!Ready || _loading)
     {
         <Loading />
     }
     else if (_space is null)
     {
-        <div class="ga-head"><div><h1>Bibliothèque</h1></div></div>
-        <div class="ga-card">
-            <div class="ga-empty">
-                <span>La bibliothèque est celle d'un établissement : ses enseignants y déposent des cours, des devoirs et des épreuves
-                que leurs collègues copient pour leurs classes. Vous n'enseignez encore dans aucun établissement.</span>
+        <header class="st-head">
+            <div>
+                <h1 class="st-title">Bibliothèque</h1>
+                <p class="st-sub">Retrouvez vos documents importés, articles enregistrés et collections d'étude.</p>
             </div>
+            <div class="st-head-actions">
+                <a class="st-btn ghost" href="/app/explorer"><Icon Name="search" Size="14" /> Découvrir</a>
+                <a class="st-btn primary" href="/app/cours/nouveau"><Icon Name="plus" Size="14" /> Importer</a>
+            </div>
+        </header>
+
+        <div class="st-toolbar">
+            <div class="st-search">
+                <Icon Name="search" Size="15" />
+                <input type="search" placeholder="Filtrer les documents…" @bind="_libQuery" @bind:event="oninput" />
+            </div>
+            <div class="st-pills" role="tablist" aria-label="Statut de lecture">
+                @foreach (var tab in PersonalTabs)
+                {
+                    <button type="button" role="tab" class="st-pill @(_personalTab == tab ? "on" : "")"
+                            aria-selected="@Aria.State(_personalTab == tab)" @onclick="() => _personalTab = tab">@tab</button>
+                }
+            </div>
+        </div>
+
+        <div class="st-projects-split">
+            <section class="st-projects-list-col" aria-label="Documents personnels">
+                <div class="st-col-head">
+                    <div class="st-col-title"><strong>Documents</strong><span class="st-count">@FilteredLibraryItems.Count</span></div>
+                </div>
+                <div class="st-list-card">
+                    @foreach (var item in FilteredLibraryItems)
+                    {
+                        <a class="st-list-row" href="@(item.Href ?? "/app/explorer")">
+                            <span class="st-kind-badge">@item.Kind</span>
+                            <div class="st-list-row-main">
+                                <strong>@item.Title</strong>
+                                <span class="st-list-row-meta">@(item.Meta ?? $"{item.Collection} · {item.Status}")</span>
+                            </div>
+                            <span class="st-row-link">@(item.Status == "En cours" ? "Reprendre" : "Ouvrir") <Icon Name="chevron-right" Size="13" /></span>
+                        </a>
+                    }
+                </div>
+            </section>
+
+            <aside class="st-proj-preview-card" aria-label="Collections">
+                <div class="st-col-head"><strong>Collections</strong><span class="st-count">@LibraryCollections.Count</span></div>
+                <div class="st-list-card">
+                    @foreach (var col in LibraryCollections)
+                    {
+                        <button type="button" class="st-list-row @(_selectedCollection == col.Key ? "on" : "")"
+                                @onclick="() => _selectedCollection = _selectedCollection == col.Key ? string.Empty : col.Key">
+                            <div class="st-list-row-main">
+                                <strong>@col.Key</strong>
+                                <span class="st-list-row-meta">@col.Count document@(col.Count > 1 ? "s" : "")</span>
+                            </div>
+                            <Icon Name="chevron-right" Size="13" />
+                        </button>
+                    }
+                </div>
+                <div class="st-source-box" style="margin-top:12px">
+                    <div class="st-source-box-col">
+                        <strong>Ajouter une source</strong>
+                        <span class="st-small-muted">Importez un PDF ou collez une URL d'article pour l'annoter et en discuter avec l'agent.</span>
+                        <a class="st-btn primary" style="margin-top:6px; align-self:flex-start" href="/app/cours/nouveau"><Icon Name="plus" Size="13" /> Importer un document</a>
+                    </div>
+                </div>
+            </aside>
         </div>
     }
     else
@@ -207,8 +270,27 @@
     private Guid? _courseToDeposit, _assessmentToDeposit;
     private Assessment? _preview;
 
-    // Les élèves et les parents n'ont pas de bibliothèque d'établissement
-    protected override string[]? RequiredHats => [UserHats.Teacher];
+    private static readonly string[] PersonalTabs = ["Tous", "En cours", "À lire", "Terminés"];
+    private StudyStudioSnapshot _studio = StudyStudioSnapshot.CreateDefault();
+    private string _libQuery = "", _personalTab = "Tous", _selectedCollection = "";
+
+    private List<StudyLibraryItem> FilteredLibraryItems =>
+        _studio.LibraryItems
+            .Where(i => _personalTab == "Tous" || string.Equals(i.Status, _personalTab, StringComparison.OrdinalIgnoreCase))
+            .Where(i => string.IsNullOrWhiteSpace(_selectedCollection) || string.Equals(i.Collection, _selectedCollection, StringComparison.OrdinalIgnoreCase))
+            .Where(i => string.IsNullOrWhiteSpace(_libQuery)
+                || i.Title.Contains(_libQuery, StringComparison.OrdinalIgnoreCase)
+                || i.Collection.Contains(_libQuery, StringComparison.OrdinalIgnoreCase)
+                || (i.Meta?.Contains(_libQuery, StringComparison.OrdinalIgnoreCase) ?? false))
+            .OrderByDescending(i => i.UpdatedAt)
+            .ToList();
+
+    private List<(string Key, int Count)> LibraryCollections =>
+        _studio.LibraryItems
+            .GroupBy(i => string.IsNullOrWhiteSpace(i.Collection) ? "Général" : i.Collection)
+            .Select(g => (g.Key, g.Count()))
+            .OrderByDescending(x => x.Item2)
+            .ToList();
 
     private bool IsTeacherHere => _space?.Roles.Contains(OrganizationRole.Teacher) == true;
     private bool CanCopy => Session.Role == UserRole.Teacher;
@@ -223,15 +305,18 @@
 
     protected override async Task LoadAsync()
     {
-        // Établissements seulement : l'espace d'un enseignant indépendant n'a pas de collègues avec qui partager
-        _spaces = ((await Spaces.MineAsync()).Value ?? []).Where(s => s.Type != OrganizationType.Independent).ToList();
-        _space = _spaces.FirstOrDefault(s => s.Id == Id) ?? _spaces.FirstOrDefault();
-        if (CanCopy)
+        _studio = await Studio.LoadAsync(Session.Profile?.Id);
+        if (Session.HasHat(UserHats.Teacher))
         {
-            _myCourses = (await CourseApi.MineAsync()).Value ?? [];
-            _myAssessments = (await AssessmentApi.MineAsTeacherAsync()).Value ?? [];
+            _spaces = ((await Spaces.MineAsync()).Value ?? []).Where(s => s.Type != OrganizationType.Independent).ToList();
+            _space = _spaces.FirstOrDefault(s => s.Id == Id) ?? _spaces.FirstOrDefault();
+            if (CanCopy)
+            {
+                _myCourses = (await CourseApi.MineAsync()).Value ?? [];
+                _myAssessments = (await AssessmentApi.MineAsTeacherAsync()).Value ?? [];
+            }
+            await RefreshAsync();
         }
-        await RefreshAsync();
         _loading = false;
     }
 

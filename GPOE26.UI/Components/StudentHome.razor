@@ -7,6 +7,7 @@
 @inject IAgentApi Agent
 @inject ISpaceApi Spaces
 @inject IAccountApi Account
+@inject IStudyStudioStore Studio
 
 <div class="ga-page">
     <div class="ga-head">
@@ -18,14 +19,79 @@
     </div>
 
     <nav class="ax-dash-shortcuts" aria-label="Outils de votre parcours">
+        <a class="ax-act-btn" href="/app/notes"><Icon Name="notebook" Size="14" /> Notes d'étude</a>
+        <a class="ax-act-btn" href="/app/projets"><Icon Name="folder" Size="14" /> Projets</a>
+        <a class="ax-act-btn" href="/app/bibliotheque"><Icon Name="library" Size="14" /> Bibliothèque</a>
         <a class="ax-act-btn" href="/app/evaluations"><Icon Name="check" Size="14" /> Évaluations &amp; devoirs</a>
         <a class="ax-act-btn" href="/app/emploi-du-temps"><Icon Name="calendar" Size="14" /> Emploi du temps</a>
         <a class="ax-act-btn" href="/app/tuteur"><Icon Name="chat" Size="14" /> Discussions cours</a>
-        <a class="ax-act-btn" href="/app/historique"><Icon Name="history" Size="14" /> Historique</a>
-        <a class="ax-act-btn" href="/app/espaces"><Icon Name="layers" Size="14" /> Mes espaces</a>
-        <a class="ax-act-btn" href="/app/mcp"><Icon Name="key" Size="14" /> MCP</a>
-        <a class="ax-act-btn" href="/app/abonnement"><Icon Name="card" Size="14" /> Abonnement</a>
+        <a class="ax-act-btn" href="/app/parametres"><Icon Name="settings" Size="14" /> Paramètres</a>
     </nav>
+
+    @if (_studio is not null)
+    {
+        <section class="st-dash-deck" aria-label="Reprendre l'étude et démarrer">
+            <div class="st-dash-resume">
+                <div class="st-col-head">
+                    <strong>Reprendre</strong>
+                    <a class="st-link-inline" href="/app/projets">Tous les projets <Icon Name="chevron-right" Size="13" /></a>
+                </div>
+                <div class="st-list-card">
+                    @if (_studio.LibraryItems.FirstOrDefault() is { } doc)
+                    {
+                        <a class="st-list-row" href="@(doc.Href ?? "/app/explorer")">
+                            <span class="st-kind-badge">@doc.Kind</span>
+                            <div class="st-list-row-main">
+                                <strong>@doc.Title</strong>
+                                <span class="st-list-row-meta">@(doc.Meta ?? doc.Collection)</span>
+                            </div>
+                            <span class="st-row-link">Reprendre <Icon Name="chevron-right" Size="13" /></span>
+                        </a>
+                    }
+                    @if (_studio.Notes.FirstOrDefault() is { } note)
+                    {
+                        <a class="st-list-row" href="/app/notes">
+                            <span class="st-kind-badge">NOTE</span>
+                            <div class="st-list-row-main">
+                                <strong>@note.Title</strong>
+                                <span class="st-list-row-meta">@(note.SourceRef ?? note.Status)</span>
+                            </div>
+                            <span class="st-row-link">Ouvrir <Icon Name="chevron-right" Size="13" /></span>
+                        </a>
+                    }
+                    @if (_studio.Projects.FirstOrDefault() is { } proj)
+                    {
+                        <a class="st-list-row" href="/app/projets/@proj.Id">
+                            <span class="st-kind-badge">PROJET</span>
+                            <div class="st-list-row-main">
+                                <strong>@(proj.NextStep?.Title ?? proj.Title)</strong>
+                                <span class="st-list-row-meta">@proj.Title · @proj.CompletedSteps / @proj.TotalSteps étapes</span>
+                            </div>
+                            <span class="st-row-link">Voir le plan <Icon Name="chevron-right" Size="13" /></span>
+                        </a>
+                    }
+                </div>
+            </div>
+
+            <div class="st-dash-start">
+                <div class="st-col-head"><strong>Démarrer</strong></div>
+                <div class="st-list-card">
+                    <a class="st-list-row" href="/app/assistant">
+                        <div class="st-list-row-main"><strong>Nouvelle session</strong><span class="st-list-row-meta">Questionner un document ou un sujet</span></div>
+                        <Icon Name="plus" Size="14" />
+                    </a>
+                    <a class="st-list-row" href="/app/cours/nouveau">
+                        <div class="st-list-row-main"><strong>Importer un document</strong><span class="st-list-row-meta">PDF, cours ou lien vers un article</span></div>
+                        <Icon Name="plus" Size="14" />
+                    </a>
+                    <a class="st-list-row" href="/app/projets">
+                        <div class="st-list-row-main"><strong>Nouveau projet</strong><span class="st-list-row-meta">Prototype, article scientifique ou site web</span></div>
+                        <Icon Name="plus" Size="14" />
+                    </a>
+                </div>
+            </div>
+        </section>
+    }
 
     <Alert Message="@_loadError" />
 
@@ -258,6 +324,7 @@
     private string? _loadError;
     private DayPlan? _plan;
     private bool _planLoading = true, _planError;
+    private StudyStudioSnapshot? _studio;
 
     private static string BlockTime(int minutes) => $"{minutes / 60:00}h{minutes % 60:00}";
 
@@ -265,6 +332,7 @@
     {
         try
         {
+            _studio = await Studio.LoadAsync(Session.Profile?.Id);
             var assessments = Assessments.MineAsStudentAsync();
             var courses = Courses.SharedWithMeAsync();
             var progress = Progress.MineAsync();

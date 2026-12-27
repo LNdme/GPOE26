@@ -304,10 +304,10 @@ public sealed partial class MainWindow
 
         var entry = await _offline.OpenOrSaveArticleAsync(userId, paper, reason, downloadPdf: true);
 
-        // Basculer le panneau Assistant à droite sur cet article (cartes 2×2 alphaXiv)
+        // Basculer le panneau droit sur cet article (Agent ou Notes selon l'onglet actif)
         AgentSubtitle.Text = $"  ·  arXiv:{paper.Id}";
         if (!_layout.AgentOpen) SetAgentOpen(true);
-        await RenderPaperChatAsync();
+        await SwitchRightTabAsync(_rightTab);
         UpdateComposer();
 
         if (IsOnlineNow)
@@ -425,6 +425,8 @@ public sealed partial class MainWindow
             ? question
             : $"« {quote} »\n\n{(string.IsNullOrWhiteSpace(question) ? "Explique cet extrait dans son contexte." : question)}";
 
+        if (_rightTab != "agent")
+            await SwitchRightTabAsync("agent");
         SetQuote(null);
         AgentNotice.IsOpen = false;
         _asking = new CancellationTokenSource();
@@ -660,6 +662,7 @@ public sealed partial class MainWindow
                 if (!string.IsNullOrWhiteSpace(action.Value))
                     SetQuote(action.Value);
                 if (!_layout.AgentOpen) SetAgentOpen(true);
+                if (_rightTab != "agent") await SwitchRightTabAsync("agent");
                 QuestionBox.Focus(Microsoft.UI.Xaml.FocusState.Programmatic);
                 return true;
 

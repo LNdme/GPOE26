@@ -1,0 +1,268 @@
+@page "/app/projets"
+@layout AppLayout
+@inherits AppPage
+@inject IStudyStudioStore Studio
+
+<PageTitle>Projets — GPOE26</PageTitle>
+
+<div class="ga-page st-page">
+    @if (!Ready || _loading)
+    {
+        <Loading Text="Chargement de vos projets…" />
+    }
+    else
+    {
+        <header class="st-head">
+            <div>
+                <h1 class="st-title">Projets</h1>
+                <p class="st-sub">Transformez vos lectures et vos notes en livrables concrets : prototypes, articles scientifiques, sites web ou circuits documentés.</p>
+            </div>
+            <div class="st-head-actions">
+                <button type="button" class="st-btn primary" @onclick="() => _creating = !_creating">
+                    <Icon Name="plus" Size="14" /> Nouveau projet
+                </button>
+            </div>
+        </header>
+
+        @if (_creating)
+        {
+            <form class="st-inline-card" @onsubmit="CreateProjectAsync" @onsubmit:preventDefault>
+                <div class="st-form-grid">
+                    <label class="st-field">
+                        <span>Nom du projet</span>
+                        <input class="st-input" placeholder="Ex. Bras robotique 3 axes, Article sur les transformers…" @bind="_newTitle" required maxlength="100" />
+                    </label>
+                    <label class="st-field">
+                        <span>Type de livrable</span>
+                        <select class="st-select-compact full" @bind="_newKind">
+                            <option value="Prototype">Prototype / Robot / Circuit</option>
+                            <option value="Article">Article scientifique</option>
+                            <option value="Web">Site web / Application</option>
+                            <option value="Documentation">Documentation technique</option>
+                        </select>
+                    </label>
+                    <label class="st-field">
+                        <span>Domaine</span>
+                        <input class="st-input" placeholder="Ex. Vision 3D, Électronique, IA…" @bind="_newDomain" maxlength="60" />
+                    </label>
+                </div>
+                <label class="st-field" style="margin-top:8px">
+                    <span>Objectif concret</span>
+                    <textarea class="st-textarea" rows="2" placeholder="Quel résultat vérifiable souhaitez-vous construire et documenter ?" @bind="_newGoal"></textarea>
+                </label>
+                <div class="st-inline-actions">
+                    <button type="button" class="st-btn ghost" @onclick="() => _creating = false">Annuler</button>
+                    <button type="submit" class="st-btn primary">Créer et ouvrir l'atelier</button>
+                </div>
+            </form>
+        }
+
+        <div class="st-toolbar">
+            <div class="st-search">
+                <Icon Name="search" Size="15" />
+                <input type="search" placeholder="Filtrer les projets…" @bind="_query" @bind:event="oninput" />
+            </div>
+
+            <div class="st-pills" role="tablist" aria-label="Filtrer les projets">
+                @foreach (var tab in StatusTabs)
+                {
+                    <button type="button" role="tab" class="st-pill @(_status == tab ? "on" : "")"
+                            aria-selected="@Aria.State(_status == tab)"
+                            @onclick="() => _status = tab">
+                        @tab
+                    </button>
+                }
+            </div>
+        </div>
+
+        <div class="st-projects-split">
+            <section class="st-projects-list-col" aria-label="Vos projets">
+                <div class="st-col-head">
+                    <div class="st-col-title">
+                        <strong>Vos projets</strong>
+                        <span class="st-count">@FilteredProjects.Count</span>
+                    </div>
+                </div>
+
+                @if (FilteredProjects.Count == 0)
+                {
+                    <div class="st-empty">
+                        <strong>Aucun projet dans cette vue</strong>
+                        <span>Démarrez un nouveau projet pour relier vos lectures, notes et étapes de réalisation.</span>
+                        <button type="button" class="st-btn primary" @onclick="() => _creating = true">
+                            <Icon Name="plus" Size="14" /> Nouveau projet
+                        </button>
+                    </div>
+                }
+                else
+                {
+                    <div class="st-list-card">
+                        @foreach (var proj in FilteredProjects)
+                        {
+                            var selected = string.Equals(_selectedId, proj.Id, StringComparison.OrdinalIgnoreCase);
+                            <div class="st-proj-row @(selected ? "on" : "")" @onclick="() => _selectedId = proj.Id">
+                                <span class="st-kind-badge">@KindBadge(proj.Kind)</span>
+                                <div class="st-list-row-main">
+                                    <strong>@proj.Title</strong>
+                                    <span class="st-list-row-meta">
+                                        @proj.Kind · @proj.Status · @proj.CompletedSteps étape@(proj.CompletedSteps > 1 ? "s" : "") sur @proj.TotalSteps
+                                    </span>
+                                </div>
+                                <a class="st-row-link" href="/app/projets/@proj.Id" @onclick:stopPropagation="true">
+                                    Ouvrir l'atelier <Icon Name="chevron-right" Size="14" />
+                                </a>
+                            </div>
+                        }
+                    </div>
+                }
+            </section>
+
+            <aside class="st-proj-preview-card" aria-label="Aperçu du projet">
+                @if (SelectedProject is { } p)
+                {
+                    <div class="st-preview-head">
+                        <span class="st-kicker">@p.Kind · @p.Domain</span>
+                        <h2>@p.Title</h2>
+                        <p class="st-preview-goal">@p.Goal</p>
+                    </div>
+
+                    <div class="st-progress-block">
+                        <div class="st-progress-head">
+                            <span>@p.CurrentMilestone</span>
+                            <strong>@p.CompletedSteps / @p.TotalSteps étapes</strong>
+                        </div>
+                        <div class="st-progress-track">
+                            <div class="st-progress-fill" style="width:@(p.ProgressPercent)%"></div>
+                        </div>
+                    </div>
+
+                    @if (p.NextStep is { } next)
+                    {
+                        <div class="st-preview-section">
+                            <span class="st-kicker">Prochaine étape</span>
+                            <strong>@next.Title</strong>
+                            <p class="st-small-muted" style="margin:2px 0 0">@next.Description</p>
+                        </div>
+                    }
+
+                    <div class="st-preview-section">
+                        <span class="st-kicker">Sources &amp; notes liées</span>
+                        @if (p.Sources.Count == 0)
+                        {
+                            <span class="st-small-muted">Aucune source liée pour l'instant.</span>
+                        }
+                        else
+                        {
+                            <div class="st-source-chips">
+                                @foreach (var src in p.Sources.Take(4))
+                                {
+                                    <span class="st-source-chip">@src.Title</span>
+                                }
+                            </div>
+                        }
+                    </div>
+
+                    <div class="st-preview-foot">
+                        <a class="st-btn primary full" href="/app/projets/@p.Id">
+                            Ouvrir l'atelier projet <Icon Name="right" Size="14" />
+                        </a>
+                    </div>
+                }
+                else
+                {
+                    <div class="st-empty">
+                        <strong>Aperçu</strong>
+                        <span>Sélectionnez un projet pour voir sa prochaine étape et ses sources.</span>
+                    </div>
+                }
+            </aside>
+        </div>
+    }
+</div>
+
+@code {
+    private static readonly string[] StatusTabs = ["Tous", "En cours", "Brouillon", "Terminé", "Archivé"];
+
+    private StudyStudioSnapshot _snap = StudyStudioSnapshot.CreateDefault();
+    private bool _loading = true, _creating;
+    private string _query = "", _status = "Tous";
+    private string? _selectedId;
+    private string _newTitle = "", _newKind = "Prototype", _newDomain = "", _newGoal = "";
+
+    private List<StudyProject> FilteredProjects =>
+        _snap.Projects
+            .Where(p => _status == "Tous" || string.Equals(p.Status, _status, StringComparison.OrdinalIgnoreCase))
+            .Where(p => string.IsNullOrWhiteSpace(_query)
+                || p.Title.Contains(_query, StringComparison.OrdinalIgnoreCase)
+                || p.Goal.Contains(_query, StringComparison.OrdinalIgnoreCase)
+                || p.Domain.Contains(_query, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(p => p.UpdatedAt)
+            .ToList();
+
+    private StudyProject? SelectedProject =>
+        FilteredProjects.FirstOrDefault(p => string.Equals(p.Id, _selectedId, StringComparison.OrdinalIgnoreCase))
+        ?? FilteredProjects.FirstOrDefault();
+
+    protected override async Task LoadAsync()
+    {
+        _loading = true;
+        _snap = await Studio.LoadAsync(Session.Profile?.Id);
+        _selectedId = _snap.Projects.FirstOrDefault()?.Id;
+        _loading = false;
+    }
+
+    private static string KindBadge(string kind) => kind.ToUpperInvariant() switch
+    {
+        "PROTOTYPE" => "PROTO",
+        "ARTICLE" => "ARTICLE",
+        "WEB" => "WEB",
+        _ => "DOC"
+    };
+
+    private async Task CreateProjectAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_newTitle)) return;
+
+        var steps = DefaultStepsFor(_newKind);
+        var project = new StudyProject(
+            Id: "",
+            Title: _newTitle.Trim(),
+            Domain: string.IsNullOrWhiteSpace(_newDomain) ? _newKind : _newDomain.Trim(),
+            Kind: _newKind,
+            Goal: string.IsNullOrWhiteSpace(_newGoal) ? "Construire et documenter le livrable étape par étape." : _newGoal.Trim(),
+            Status: "En cours",
+            CurrentMilestone: steps[0].Title,
+            Steps: steps,
+            Sources: [],
+            Journal: [],
+            Deliverables: [],
+            UpdatedAt: DateTime.UtcNow);
+
+        var created = await Studio.UpsertProjectAsync(project, Session.Profile?.Id);
+        _creating = false;
+        Nav.NavigateTo($"/app/projets/{created.Id}");
+    }
+
+    private static List<ProjectStep> DefaultStepsFor(string kind) => kind switch
+    {
+        "Article" =>
+        [
+            new("s-1", 1, "Définir la question et l'état de l'art", "Rassembler 3 à 5 articles fondateurs et extraire leurs hypothèses.", "En cours", []),
+            new("s-2", 2, "Formaliser la méthode et les expériences", "Décrire le protocole, les métriques et les équations clés.", "À faire", []),
+            new("s-3", 3, "Rédiger et relire le manuscrit", "Consolider les figures, citations et limites dans les livrables.", "À faire", [])
+        ],
+        "Web" =>
+        [
+            new("s-1", 1, "Spécifier l'architecture et les écrans", "Lister les parcours utilisateur et le modèle de données.", "En cours", []),
+            new("s-2", 2, "Construire le prototype fonctionnel", "Implémenter les pages principales et les interactions.", "À faire", []),
+            new("s-3", 3, "Tester et documenter le déploiement", "Vérifier les performances, l'accessibilité et le guide d'installation.", "À faire", [])
+        ],
+        _ =>
+        [
+            new("s-1", 1, "Cadrer le besoin et la nomenclature", "Lister les composants, contraintes physiques et critères de réussite.", "En cours", []),
+            new("s-2", 2, "Réaliser le premier montage / essai", "Construire la version minimale vérifiable et relever les mesures.", "À faire", []),
+            new("s-3", 3, "Analyser les écarts et itérer", "Comparer avec la théorie issue des articles et corriger les défauts.", "À faire", []),
+            new("s-4", 4, "Documenter le prototype", "Produire schémas, protocole reproductible et limites observées.", "À faire", [])
+        ]
+    };
+}

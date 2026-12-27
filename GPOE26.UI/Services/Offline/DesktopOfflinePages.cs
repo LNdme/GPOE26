@@ -230,6 +230,7 @@ public static class DesktopOfflinePages
         // Barre d'action principale
         sb.Append("""<div class="actions" style="margin:6px 0 12px">""");
         sb.Append($"""<button class="btn primary" data-action="article-tab" data-value="{E($"{paper.Id}|paper")}">Lire le papier (PDF)</button>""");
+        sb.Append($"""<button class="btn" data-action="article-add-note" data-value="{E(paper.Id)}">+ Ajouter aux notes</button>""");
         sb.Append($"""<button class="btn" data-action="article-ask-agent" data-value="{E($"{paper.Id}|Transforme cet article en liste de contrôle complète pour la reproduction avec citations de pages.")}">Checklist reproduction</button>""");
         sb.Append($"""<button class="btn" data-action="article-ask-agent" data-value="{E($"{paper.Id}|Explique la méthode principale, les équations clés et les résultats expérimentaux de cet article avec citations de pages.")}">Expliquer la méthode</button>""");
         sb.Append($"""<button class="btn" data-action="article-ask-agent" data-value="{E($"{paper.Id}|Quelles hypothèses pourraient ne plus tenir hors de ces benchmarks et quelles sont les limites ?")}">Hypothèses &amp; limites</button>""");

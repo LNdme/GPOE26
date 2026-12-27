@@ -98,14 +98,20 @@ export function downloadDataUrl(dataUrl, fileName) {
 }
 
 const THEME_KEY = 'gpoe26.theme.v1';
+const FONT_KEY = 'gpoe26.font.v1';
+const DENSITY_KEY = 'gpoe26.density.v1';
+const SCALE_KEY = 'gpoe26.readingScale.v1';
+
+function resolveTheme(theme) {
+    if (theme === 'dark' || theme === 'light') return theme;
+    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
 
 /** Lit le thème actif ("light" ou "dark") et l'applique sur <html>. */
 export function getTheme() {
     try {
         const saved = localStorage.getItem(THEME_KEY);
-        const theme = saved === 'dark' || saved === 'light'
-            ? saved
-            : (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
+        const theme = resolveTheme(saved || document.documentElement.dataset.theme || 'light');
         document.documentElement.dataset.theme = theme;
         return theme;
     } catch {
@@ -113,17 +119,55 @@ export function getTheme() {
     }
 }
 
-/** Applique et mémorise le thème ("light" ou "dark"). */
+/** Applique et mémorise le thème ("light", "dark" ou "system"). */
 export function setTheme(theme) {
-    const normalized = theme === 'dark' ? 'dark' : 'light';
-    document.documentElement.dataset.theme = normalized;
-    try { localStorage.setItem(THEME_KEY, normalized); } catch { }
-    return normalized;
+    const raw = theme === 'dark' || theme === 'light' || theme === 'system' ? theme : 'light';
+    const resolved = resolveTheme(raw);
+    document.documentElement.dataset.theme = resolved;
+    try { localStorage.setItem(THEME_KEY, raw); } catch { }
+    return resolved;
 }
 
 /** Bascule entre mode clair et mode sombre. */
 export function toggleTheme() {
     return setTheme(getTheme() === 'dark' ? 'light' : 'dark');
+}
+
+/** Applique et mémorise les préférences d'apparence (thème, police, densité, échelle de lecture). */
+export function applyUiPreferences(theme, font, density, readingScale) {
+    const resolvedTheme = setTheme(theme || 'light');
+    const cleanFont = ['default', 'geist', 'inter', 'mono', 'system'].includes(font) ? font : 'default';
+    const cleanDensity = density === 'comfortable' ? 'comfortable' : 'compact';
+    const cleanScale = Math.max(85, Math.min(130, Number(readingScale) || 100));
+
+    document.documentElement.dataset.font = cleanFont;
+    document.documentElement.dataset.density = cleanDensity;
+    document.documentElement.style.setProperty('--ga-reading-scale', String(cleanScale / 100));
+    try {
+        localStorage.setItem(FONT_KEY, cleanFont);
+        localStorage.setItem(DENSITY_KEY, cleanDensity);
+        localStorage.setItem(SCALE_KEY, String(cleanScale));
+    } catch { }
+    return resolvedTheme;
+}
+
+/** Déclenche le téléchargement d'un fichier texte (ex. export Markdown des carnets d'étude). */
+export function downloadTextFile(fileName, text, mimeType = 'text/markdown;charset=utf-8') {
+    try {
+        const blob = new Blob([text || ''], { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = fileName || 'notes-gpoe26.md';
+        link.style.display = 'none';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        return true;
+    } catch {
+        return false;
+    }
 }
 
 /** Renvoie le passage sélectionné par l'utilisateur dans la page (pour citer au tuteur). */

@@ -5,6 +5,7 @@
 @inject ExplorerApi Api
 @inject RecommendationApi RecommendationApi
 @inject ICourseApi Courses
+@inject IStudyStudioStore Studio
 @inject IJSRuntime JS
 
 <PageTitle>@(_paper?.Title ?? $"arXiv:{PaperId}") — GPOE26</PageTitle>
@@ -110,6 +111,9 @@ else
                     </button>
                     <button type="button" class="ax-act-btn @(_saved ? "on" : "")" @onclick="SaveAsync">
                         <Icon Name="@(_saved ? "bookmark-fill" : "bookmark")" Size="15" /> @(_saved ? "Enregistré" : "Enregistrer")
+                    </button>
+                    <button type="button" class="ax-act-btn" title="Ajouter une note d'étude sur cet article" @onclick="AddToStudyNotesAsync">
+                        <Icon Name="notebook" Size="15" /> Ajouter aux notes
                     </button>
                     <button type="button" class="ax-act-btn" title="Copier le lien" @onclick="ShareAsync">
                         <Icon Name="share" Size="15" />
@@ -426,6 +430,30 @@ else
             return;
         }
         Nav.NavigateTo($"/app/cours/{created.Value.Id}");
+    }
+
+    private async Task AddToStudyNotesAsync()
+    {
+        if (_paper is null) return;
+        var snap = await Studio.LoadAsync(Session.Profile?.Id);
+        var notebookId = snap.Notebooks.FirstOrDefault()?.Id ?? "nb-vision-3d";
+        var excerpt = !string.IsNullOrWhiteSpace(_overview?.Markdown)
+            ? _overview.Markdown[..Math.Min(650, _overview.Markdown.Length)].Trim()
+            : _paper.Abstract.Trim();
+
+        await Studio.UpsertNoteAsync(new StudyNote(
+            Id: "",
+            NotebookId: notebookId,
+            Title: _paper.Title.Length > 72 ? _paper.Title[..72].Trim() + "…" : _paper.Title,
+            Content: excerpt,
+            Status: "Enregistrée",
+            SourceTitle: _paper.Title,
+            SourceRef: $"arXiv:{_paper.Id} · Résumé",
+            SourceHref: $"/app/explorer/abs/{Uri.EscapeDataString(_paper.Id)}",
+            LinkedProjectId: snap.Projects.FirstOrDefault()?.Id,
+            CreatedByAgent: false,
+            UpdatedAt: DateTime.UtcNow), Session.Profile?.Id);
+        _notice = "Article ajouté à vos Notes d'étude.";
     }
 
     private static string RenderOverviewWithPageLinks(string markdown, string paperId)
