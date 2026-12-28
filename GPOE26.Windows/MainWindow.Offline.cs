@@ -682,8 +682,7 @@ public sealed partial class MainWindow
                 await ImportArticleAsCourseAsync(paperId);
                 return true;
 
-            case "article-ask-agent" when action.Value is { Length: > 0 } payload:
-            case "assistant-starter" when action.Value is { Length: > 0 } payload:
+            case "article-ask-agent" or "assistant-starter" when action.Value is { Length: > 0 } payload:
                 var sep = payload.IndexOf('|');
                 var prompt = sep > 0 ? payload[(sep + 1)..] : payload;
                 if (sep > 0 && string.IsNullOrWhiteSpace(_openArticleId))
