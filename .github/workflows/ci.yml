@@ -47,3 +47,45 @@ jobs:
 
       - name: Test
         run: dotnet test --solution GPOE26.slnx --no-build --no-restore --filter "Category!=Integration"
+
+  windows-build:
+    name: Build Windows (WinUI 3)
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore GPOE26.Windows (win-x64)
+        run: dotnet restore GPOE26.Windows/GPOE26.Windows.csproj -r win-x64
+
+      - name: Build GPOE26.Windows (Release x64)
+        run: dotnet build GPOE26.Windows/GPOE26.Windows.csproj -c Release -p:Platform=x64 -r win-x64 --no-restore
+
+      - name: Verify executable and offline assets
+        shell: pwsh
+        run: |
+          $out = "GPOE26.Windows/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64"
+          $required = @(
+            "GPOE26.exe",
+            "appsettings.json",
+            "Assets/reader/reader.html",
+            "Assets/reader/reader.css",
+            "Assets/reader/reader.js",
+            "Assets/katex/katex.min.js",
+            "Assets/fonts/source-serif-4-latin-wght-normal.woff2",
+            "Assets/fonts/fraunces-latin-wght-normal.woff2"
+          )
+          foreach ($rel in $required) {
+            $full = Join-Path $out $rel
+            if (-not (Test-Path $full)) {
+              throw "Missing expected Windows build output: $full"
+            }
+          }
+          Write-Host "All expected Windows outputs verified in $out"
