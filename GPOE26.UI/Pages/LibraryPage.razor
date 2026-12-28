@@ -9,8 +9,18 @@
 @inject StudyStudioApi StudioApi
 @inject StudyAgentApi StudyAgent
 
-<PageTitle>Bibliothèque — GPOE26</PageTitle>
+<PageTitle>@(_activeDoc is { } ad ? $"{ad.Title} — Bibliothèque — GPOE26" : "Bibliothèque — GPOE26")</PageTitle>
 
+@if (Ready && !_loading && (_space is null || _viewPersonal) && _activeDoc is { } openDoc)
+{
+    <StudyDocumentWorkspace Document="@openDoc"
+                            Studio="@_studio"
+                            OnStudioUpdated="s => _studio = s"
+                            OnClose="CloseActiveDocument"
+                            OnDeleteDocument="DeleteUploadedDocumentAsync" />
+}
+else
+{
 <div class="ga-page st-page">
     @if (!Ready || _loading)
     {
@@ -351,6 +361,7 @@
         }
     }
 </div>
+}
 
 @code {
     [Parameter] public Guid? Id { get; set; }
@@ -470,6 +481,15 @@
             return;
         }
         _activeDoc = r.Value;
+        _lastOpenedQueryDoc = docId;
+    }
+
+    private void CloseActiveDocument()
+    {
+        _activeDoc = null;
+        _lastOpenedQueryDoc = null;
+        if (DocQueryId is not null)
+            Nav.NavigateTo("/app/bibliotheque", replace: true);
     }
 
     private async Task OnUploadFileSelectedAsync(InputFileChangeEventArgs e)

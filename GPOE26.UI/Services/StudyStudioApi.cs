@@ -42,6 +42,9 @@ public sealed class StudyStudioApi(IHttpClientFactory factory, SessionState sess
     public Task<ApiResult<bool>> DeleteDocumentAsync(Guid docId) =>
         DeleteAsync<bool>($"/api/studio/documents/{docId:D}");
 
+    public Task<string?> GetDocumentFileDataUrlAsync(Guid docId) =>
+        DataUrlAsync($"/api/studio/documents/{docId:D}/file");
+
     public Task<ApiResult<StudyDocumentDetail>> UploadDocumentAsync(
         string fileName,
         string contentType,
@@ -65,7 +68,7 @@ public sealed class StudyStudioApi(IHttpClientFactory factory, SessionState sess
 }
 
 /// <summary>
-/// Client HTTP des assistants structurés de l'espace d'étude (Atelier projet &amp; synthèse de notes) vers le service Chat.
+/// Client HTTP des assistants structurés de l'espace d'étude (Atelier projet, lecture documentaire &amp; synthèse de notes) vers le service Chat.
 /// </summary>
 public sealed class StudyAgentApi(IHttpClientFactory factory, SessionState session)
     : ApiBase(factory, session, ApiClients.Chat)
@@ -125,5 +128,31 @@ public sealed class StudyAgentApi(IHttpClientFactory factory, SessionState sessi
             model
         };
         return PostAsync<ProposeNoteResult>("/tutor/studio/propose-note", body);
+    }
+
+    public Task<ApiResult<AskDocumentResult>> AskDocumentAsync(
+        StudyDocumentDetail doc,
+        string question,
+        int? activePage = null,
+        string? quotedExcerpt = null,
+        string? linkedProjectTitle = null,
+        IReadOnlyList<DocumentAskTurn>? history = null,
+        string? model = null)
+    {
+        var body = new
+        {
+            documentTitle = doc.Title,
+            fileName = doc.FileName,
+            collection = doc.Collection,
+            pageCount = doc.PageCount,
+            extractedText = doc.ExtractedText,
+            question,
+            activePage,
+            quotedExcerpt,
+            linkedProjectTitle,
+            history = history?.TakeLast(6).Select(h => new { role = h.Role, content = h.Content }).ToList(),
+            model
+        };
+        return PostAsync<AskDocumentResult>("/tutor/studio/ask-document", body);
     }
 }

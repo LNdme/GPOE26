@@ -1,0 +1,766 @@
+@using GPOE26.UI.Components.Workspace
+@using GPOE26.UI.Models
+@using GPOE26.UI.Services
+@implements IAsyncDisposable
+@inject StudyStudioApi StudioApi
+@inject StudyAgentApi StudyAgent
+@inject IStudyStudioStore StudioStore
+@inject SessionState Session
+@inject IJSRuntime JS
+
+<div class="doc-ws" data-mobile-pane="@_mobilePane">
+    <header class="doc-topbar">
+        <div class="doc-topbar-left">
+            <button type="button" class="st-btn ghost" @onclick="OnClose">
+                <Icon Name="left" Size="14" /> Bibliothèque
+            </button>
+            <div class="doc-topbar-meta">
+                <span class="st-kicker">@Document.Kind · @TotalPages PAGE@(TotalPages > 1 ? "S" : "")</span>
+                <strong class="doc-topbar-title" title="@Document.Title">@Document.Title</strong>
+            </div>
+        </div>
+
+        <div class="doc-topbar-actions">
+            @if (IsPdf)
+            {
+                <div class="st-seg" role="tablist" aria-label="Mode de lecture">
+                    <button type="button" role="tab" class="st-seg-btn @(_viewMode == "pages" ? "on" : "")"
+                            aria-selected="@Aria.State(_viewMode == "pages")"
+                            @onclick='() => _viewMode = "pages"'>Texte paginé</button>
+                    <button type="button" role="tab" class="st-seg-btn @(_viewMode == "pdf" ? "on" : "")"
+                            aria-selected="@Aria.State(_viewMode == "pdf")"
+                            @onclick="SwitchToPdfViewAsync">PDF original</button>
+                </div>
+            }
+
+            @if (LinkedProject is { } proj)
+            {
+                <a class="st-btn ghost" href="/app/projets/@proj.Id" title="Ouvrir le projet lié">
+                    <Icon Name="link" Size="13" /> @proj.Title
+                </a>
+            }
+
+            <button type="button" class="st-btn ghost" title="Supprimer ce document" @onclick="() => OnDeleteDocument.InvokeAsync(Document.Id)">
+                <Icon Name="trash" Size="13" />
+            </button>
+        </div>
+    </header>
+
+    <div class="doc-mobile-tabs" role="tablist" aria-label="Panneaux du lecteur mobile">
+        <button type="button" role="tab" class="doc-mobile-tab @(_mobilePane == "document" ? "on" : "")"
+                aria-selected="@Aria.State(_mobilePane == "document")"
+                @onclick='() => _mobilePane = "document"'>
+            <Icon Name="book" Size="14" /> Document
+        </button>
+        <button type="button" role="tab" class="doc-mobile-tab @(_mobilePane == "agent" ? "on" : "")"
+                aria-selected="@Aria.State(_mobilePane == "agent")"
+                @onclick='() => SwitchMobileTab("agent")'>
+            <Icon Name="spark" Size="14" /> Agent
+        </button>
+        <button type="button" role="tab" class="doc-mobile-tab @(_mobilePane == "notes" ? "on" : "")"
+                aria-selected="@Aria.State(_mobilePane == "notes")"
+                @onclick='() => SwitchMobileTab("notes")'>
+            <Icon Name="file" Size="14" /> Notes (@DocNotes.Count)
+        </button>
+    </div>
+
+    @if (_toast is not null)
+    {
+        <div class="doc-toast-bar" role="status">
+            <span>@_toast</span>
+            <button type="button" class="st-btn ghost" @onclick="() => _toast = null">Fermer</button>
+        </div>
+    }
+
+    <div class="doc-ws-stage">
+        <Workspace LayoutKey="studio-doc-reader" ShowReopenBar="true">
+            <WorkspacePanel Id="doc-reader" Title="Document" Icon="book" ShortcutKey="l">
+                <div class="doc-pane-inner">
+                    <div class="doc-reader-bar">
+                        <div class="doc-page-nav">
+                            <button type="button" class="st-btn ghost" disabled="@(_activePage <= 1)"
+                                    aria-label="Page précédente" @onclick="() => JumpToPageAsync(_activePage - 1)">
+                                <Icon Name="left" Size="13" />
+                            </button>
+                            <span class="doc-page-counter">p. @_activePage / @TotalPages</span>
+                            <button type="button" class="st-btn ghost" disabled="@(_activePage >= TotalPages)"
+                                    aria-label="Page suivante" @onclick="() => JumpToPageAsync(_activePage + 1)">
+                                <Icon Name="right" Size="13" />
+                            </button>
+                        </div>
+
+                        <div class="doc-search-inline">
+                            <input type="search" class="st-input compact" placeholder="Chercher dans le document…"
+                                   @bind="_searchQuery" @bind:event="oninput" />
+                        </div>
+
+                        <button type="button" class="st-btn ghost" title="Citer le texte sélectionné dans l'Agent"
+                                @onclick="QuoteSelectionAsync">
+                            <Icon Name="chat" Size="13" /> Citer sélection
+                        </button>
+                    </div>
+
+                    @if (_pages.Count > 1 && _viewMode == "pages")
+                    {
+                        <div class="doc-page-pills" aria-label="Accès rapide par page">
+                            @foreach (var p in _pages)
+                            {
+                                var hasMatch = !string.IsNullOrWhiteSpace(_searchQuery)
+                                    && p.Text.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase);
+                                <button type="button"
+                                        class="doc-cite-pill @(p.Number == _activePage ? "on" : "") @(hasMatch ? "match" : "")"
+                                        @onclick="() => JumpToPageAsync(p.Number)">
+                                    [p. @p.Number]
+                                </button>
+                            }
+                        </div>
+                    }
+
+                    @if (_viewMode == "pdf" && IsPdf)
+                    {
+                        <div class="doc-pdf-wrap">
+                            @if (_loadingPdf)
+                            {
+                                <div class="st-empty compact"><strong>Chargement du PDF original…</strong></div>
+                            }
+                            else if (!string.IsNullOrWhiteSpace(_pdfBlobUrl))
+                            {
+                                <iframe @key="_pdfReloadKey"
+                                        class="doc-pdf-frame"
+                                        src="@($"{_pdfBlobUrl}#page={_activePage}")"
+                                        title="@Document.Title"></iframe>
+                            }
+                            else
+                            {
+                                <div class="st-empty compact">
+                                    <strong>PDF binaire indisponible</strong>
+                                    <span>Utilisez la vue « Texte paginé » pour lire, citer et questionner les pages [p. N].</span>
+                                </div>
+                            }
+                        </div>
+                    }
+                    else if (_pages.Count == 0)
+                    {
+                        <div class="st-empty">
+                            <strong>Aucun texte extractible</strong>
+                            <span>Ce fichier ne contient pas de couche texte (PDF scanné). Basculez sur « PDF original » ou rédigez vos notes à droite.</span>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="doc-pages-list">
+                            @foreach (var p in FilteredPages)
+                            {
+                                var isCurrent = p.Number == _activePage;
+                                <article id="@($"doc-page-{p.Number}")"
+                                         class="doc-page-card @(isCurrent ? "active" : "")"
+                                         @onclick="() => _activePage = p.Number">
+                                    <header class="doc-page-head">
+                                        <span class="doc-page-badge">p. @p.Number</span>
+                                        <span class="st-small-muted">@p.WordCount mot@(p.WordCount > 1 ? "s" : "") · @Document.FileName</span>
+                                        <div class="doc-page-actions">
+                                            <button type="button" class="st-btn ghost"
+                                                    @onclick="() => QuotePage(p)" @onclick:stopPropagation="true">
+                                                Citer p. @p.Number
+                                            </button>
+                                            <button type="button" class="st-btn ghost"
+                                                    @onclick="() => PrefillNoteFromPage(p)" @onclick:stopPropagation="true">
+                                                Noter p. @p.Number
+                                            </button>
+                                        </div>
+                                    </header>
+                                    <div class="doc-page-body">@p.Text</div>
+                                </article>
+                            }
+                            @if (FilteredPages.Count == 0)
+                            {
+                                <div class="st-empty compact">
+                                    <strong>Aucun passage trouvé pour « @_searchQuery »</strong>
+                                    <button type="button" class="st-btn ghost" @onclick='() => _searchQuery = ""'>Effacer le filtre</button>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </WorkspacePanel>
+
+            <WorkspacePanel Id="doc-studio" Title="Agent & Notes" Icon="spark" ShortcutKey="a"
+                            StatusText="@(_asking ? "L'agent analyse le document…" : _synthesizing ? "Synthèse en cours…" : null)">
+                <div class="doc-right-shell">
+                    <div class="doc-right-tabs" role="tablist" aria-label="Mode du panneau d'étude">
+                        <button type="button" role="tab" class="doc-right-tab @(_rightTab == "agent" ? "on" : "")"
+                                aria-selected="@Aria.State(_rightTab == "agent")"
+                                @onclick='() => SwitchRightTab("agent")'>
+                            <Icon Name="spark" Size="13" /> Agent sourcé
+                        </button>
+                        <button type="button" role="tab" class="doc-right-tab @(_rightTab == "notes" ? "on" : "")"
+                                aria-selected="@Aria.State(_rightTab == "notes")"
+                                @onclick='() => SwitchRightTab("notes")'>
+                            <Icon Name="file" Size="13" /> Notes (@DocNotes.Count)
+                        </button>
+                    </div>
+
+                    @if (_rightTab == "agent")
+                    {
+                        <div class="doc-agent-feed">
+                            @if (_messages.Count == 0)
+                            {
+                                <div class="doc-agent-intro">
+                                    <span class="st-kicker"><Icon Name="spark" Size="12" /> LECTURE ASSISTÉE</span>
+                                    <strong>Questionnez « @Document.Title »</strong>
+                                    <p class="st-small-muted">Les réponses s'appuient sur le texte extrait et incluent des citations <code>[p. N]</code> cliquables pour revenir au passage exact.</p>
+                                </div>
+
+                                <div class="ws-agent-quick">
+                                    <button type="button" class="ws-quick-btn" disabled="@_asking" @onclick="AskSummarizeAsync">
+                                        Résumer les idées clés avec citations [p. N]
+                                    </button>
+                                    <button type="button" class="ws-quick-btn" disabled="@_asking" @onclick="AskExplainActivePageAsync">
+                                        Expliquer la page active [p. @_activePage]
+                                    </button>
+                                    <button type="button" class="ws-quick-btn" disabled="@_asking" @onclick="AskChecklistAsync">
+                                        Transformer en checklist pratique
+                                    </button>
+                                </div>
+                            }
+
+                            @foreach (var msg in _messages)
+                            {
+                                @if (msg.IsUser)
+                                {
+                                    <div class="ws-msg-user">
+                                        <span class="st-kicker">VOUS</span>
+                                        @if (!string.IsNullOrWhiteSpace(msg.Quote))
+                                        {
+                                            <blockquote class="doc-msg-quote">@msg.Quote</blockquote>
+                                        }
+                                        <p>@msg.Text</p>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <article class="doc-msg-agent">
+                                        <div class="doc-msg-agent-head">
+                                            <span class="st-kicker">
+                                                @(msg.UsedFallback ? "AGENT · MODE LOCAL" : $"AGENT{(string.IsNullOrWhiteSpace(msg.Model) ? "" : $" · {msg.Model}")}")
+                                            </span>
+                                        </div>
+                                        <div class="st-editor-preview compact">
+                                            @((MarkupString)MarkdownRenderer.Render(msg.Text).Html)
+                                        </div>
+
+                                        @if (msg.CitedPages.Count > 0)
+                                        {
+                                            <div class="doc-cites-row" aria-label="Pages citées">
+                                                <span class="st-small-muted">Sources :</span>
+                                                @foreach (var cp in msg.CitedPages)
+                                                {
+                                                    <button type="button" class="doc-cite-pill on" @onclick="() => JumpToPageAsync(cp)">
+                                                        [p. @cp]
+                                                    </button>
+                                                }
+                                            </div>
+                                        }
+
+                                        <div class="doc-msg-actions">
+                                            @if (msg.NoteSaved)
+                                            {
+                                                <span class="st-status-chip agent">Enregistrée dans les notes</span>
+                                            }
+                                            else
+                                            {
+                                                <button type="button" class="st-btn ghost" @onclick="() => SaveAgentMessageAsNoteAsync(msg)">
+                                                    <Icon Name="plus" Size="12" /> Enregistrer dans mes notes
+                                                </button>
+                                            }
+                                        </div>
+                                    </article>
+                                }
+                            }
+                        </div>
+
+                        <form class="ws-agent-composer" @onsubmit="SendQuestionAsync" @onsubmit:preventDefault>
+                            @if (!string.IsNullOrWhiteSpace(_quote))
+                            {
+                                <div class="doc-quote-chip">
+                                    <span>@(_quotePage is > 0 ? $"[p. {_quotePage}] " : "")@_quote</span>
+                                    <button type="button" class="st-btn ghost" aria-label="Retirer la citation" @onclick="ClearQuote">
+                                        <Icon Name="x" Size="12" />
+                                    </button>
+                                </div>
+                            }
+                            <textarea rows="2" placeholder="Poser une question sur le document (ex. valeurs, formules, méthode…)"
+                                      @bind="_question" @bind:event="oninput" disabled="@_asking"></textarea>
+                            <div class="ws-composer-foot">
+                                <span class="st-small-muted">Page active : [p. @_activePage]</span>
+                                <button type="submit" class="st-btn primary" disabled="@(_asking || string.IsNullOrWhiteSpace(_question))">
+                                    <Icon Name="send" Size="13" /> @(_asking ? "Analyse…" : "Envoyer")
+                                </button>
+                            </div>
+                        </form>
+                    }
+                    else
+                    {
+                        <div class="doc-notes-pane">
+                            <div class="doc-notes-toolbar">
+                                <button type="button" class="st-btn primary" disabled="@_synthesizing" @onclick="SynthesizeDocumentNoteAsync">
+                                    <Icon Name="spark" Size="13" /> @(_synthesizing ? "Synthèse…" : "Synthèse IA en 1 clic")
+                                </button>
+                                <a class="st-btn ghost" href="/app/notes">
+                                    <Icon Name="external" Size="13" /> Carnets
+                                </a>
+                            </div>
+
+                            <form class="st-inline-card doc-note-form" @onsubmit="SaveQuickNoteAsync" @onsubmit:preventDefault>
+                                <input class="st-input" placeholder="Titre de la note (ex. Points clés p. @_activePage)…"
+                                       @bind="_noteTitle" maxlength="120" required />
+                                <textarea class="st-textarea" rows="3" style="margin-top:8px"
+                                          placeholder="Écrivez votre note en Markdown (définitions, formules, questions à vérifier…)"
+                                          @bind="_noteBody" required></textarea>
+                                <div class="st-inline-row" style="margin-top:8px">
+                                    <input class="st-input compact" placeholder="Référence (ex. p. @_activePage)" @bind="_noteRef" maxlength="90" />
+                                    <select class="st-select-compact" aria-label="Lier à un projet" @bind="_noteProjectId">
+                                        <option value="">Aucun projet</option>
+                                        @foreach (var p in Studio.Projects)
+                                        {
+                                            <option value="@p.Id">@p.Title</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="st-inline-actions">
+                                    <button type="submit" class="st-btn primary">Enregistrer la note</button>
+                                </div>
+                            </form>
+
+                            <div class="doc-notes-list">
+                                @if (DocNotes.Count == 0)
+                                {
+                                    <div class="st-empty compact">
+                                        <strong>Aucune note pour ce document</strong>
+                                        <span>Prenez une note ci-dessus, cliquez sur « Noter p. @_activePage » dans le texte ou demandez une synthèse à l'agent.</span>
+                                    </div>
+                                }
+                                else
+                                {
+                                    @foreach (var note in DocNotes)
+                                    {
+                                        var notePages = StudyDocumentPages.ExtractCitedPages($"{note.SourceRef} {note.Title} {note.Content}", TotalPages);
+                                        <article class="ws-journal-card">
+                                            <div class="ws-journal-head" style="flex-wrap:wrap">
+                                                <strong>@note.Title</strong>
+                                                <div class="st-head-actions">
+                                                    @if (note.CreatedByAgent)
+                                                    {
+                                                        <span class="st-status-chip agent">Agent</span>
+                                                    }
+                                                    <button type="button" class="st-btn ghost" aria-label="Supprimer cette note"
+                                                            @onclick="() => DeleteNoteAsync(note.Id)">
+                                                        <Icon Name="trash" Size="12" />
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            @if (!string.IsNullOrWhiteSpace(note.SourceRef))
+                                            {
+                                                <p class="st-small-muted" style="margin-bottom:6px">@note.SourceRef</p>
+                                            }
+                                            <div class="st-editor-preview compact">
+                                                @((MarkupString)MarkdownRenderer.Render(note.Content).Html)
+                                            </div>
+                                            @if (notePages.Count > 0)
+                                            {
+                                                <div class="doc-cites-row" style="margin-top:8px">
+                                                    @foreach (var np in notePages)
+                                                    {
+                                                        <button type="button" class="doc-cite-pill" @onclick="() => JumpToPageAsync(np)">
+                                                            [p. @np]
+                                                        </button>
+                                                    }
+                                                </div>
+                                            }
+                                        </article>
+                                    }
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            </WorkspacePanel>
+        </Workspace>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public StudyDocumentDetail Document { get; set; } = default!;
+    [Parameter, EditorRequired] public StudyStudioSnapshot Studio { get; set; } = default!;
+    [Parameter] public EventCallback<StudyStudioSnapshot> OnStudioUpdated { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<Guid> OnDeleteDocument { get; set; }
+
+    private sealed class DocChatMessage
+    {
+        public bool IsUser { get; init; }
+        public string Text { get; init; } = "";
+        public string? Quote { get; init; }
+        public List<int> CitedPages { get; init; } = [];
+        public ProposedNoteResult? ProposedNote { get; init; }
+        public string? Model { get; init; }
+        public bool UsedFallback { get; init; }
+        public bool NoteSaved { get; set; }
+    }
+
+    private Guid _loadedDocId;
+    private List<StudyDocumentPage> _pages = [];
+    private int _activePage = 1;
+    private string _viewMode = "pages";          // "pages" | "pdf"
+    private string _rightTab = "agent";          // "agent" | "notes"
+    private string _mobilePane = "document";     // "document" | "agent" | "notes"
+    private string _searchQuery = "";
+    private string _question = "";
+    private string? _quote;
+    private int? _quotePage;
+    private bool _asking, _synthesizing, _loadingPdf;
+    private string? _pdfBlobUrl;
+    private int _pdfReloadKey;
+    private string? _toast;
+    private readonly List<DocChatMessage> _messages = [];
+
+    private string _noteTitle = "", _noteBody = "", _noteRef = "", _noteProjectId = "";
+    private IJSObjectReference? _jsMod;
+
+    private int TotalPages => Math.Max(1, Math.Max(Document.PageCount, _pages.Count));
+    private bool IsPdf => string.Equals(Document.MimeType, "application/pdf", StringComparison.OrdinalIgnoreCase)
+        || Document.FileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase);
+
+    private string DocHref => $"/app/bibliotheque?doc={Document.Id:D}";
+
+    private StudyProject? LinkedProject => string.IsNullOrWhiteSpace(Document.LinkedProjectId)
+        ? null
+        : Studio.Projects.FirstOrDefault(p => string.Equals(p.Id, Document.LinkedProjectId, StringComparison.OrdinalIgnoreCase));
+
+    private List<StudyDocumentPage> FilteredPages => string.IsNullOrWhiteSpace(_searchQuery)
+        ? _pages
+        : _pages.Where(p => p.Text.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase)).ToList();
+
+    private List<StudyNote> DocNotes => Studio.Notes
+        .Where(n => string.Equals(n.SourceHref, DocHref, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(n.SourceTitle, Document.Title, StringComparison.OrdinalIgnoreCase)
+            || (!string.IsNullOrWhiteSpace(n.SourceRef) && n.SourceRef.Contains(Document.FileName, StringComparison.OrdinalIgnoreCase)))
+        .OrderByDescending(n => n.UpdatedAt)
+        .ToList();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedDocId != Document.Id)
+        {
+            await RevokePdfBlobAsync();
+            _loadedDocId = Document.Id;
+            _pages = StudyDocumentPages.ParsePages(Document.ExtractedText);
+            _activePage = _pages.FirstOrDefault()?.Number ?? 1;
+            _viewMode = "pages";
+            _searchQuery = "";
+            _question = "";
+            _quote = null;
+            _quotePage = null;
+            _messages.Clear();
+            _toast = null;
+            _noteRef = $"{Document.FileName} · p. {_activePage}";
+            _noteProjectId = Document.LinkedProjectId ?? "";
+        }
+    }
+
+    private void SwitchRightTab(string tab)
+    {
+        _rightTab = tab == "notes" ? "notes" : "agent";
+        _mobilePane = _rightTab;
+    }
+
+    private void SwitchMobileTab(string pane)
+    {
+        _mobilePane = pane;
+        if (pane is "agent" or "notes")
+            _rightTab = pane;
+    }
+
+    private async Task SwitchToPdfViewAsync()
+    {
+        _viewMode = "pdf";
+        if (_pdfBlobUrl is not null || _loadingPdf) return;
+        _loadingPdf = true;
+        try
+        {
+            var dataUrl = await StudioApi.GetDocumentFileDataUrlAsync(Document.Id);
+            if (!string.IsNullOrWhiteSpace(dataUrl))
+            {
+                _jsMod ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/GPOE26.UI/gpoe-app.js");
+                _pdfBlobUrl = await _jsMod.InvokeAsync<string>("dataUrlToBlobUrl", dataUrl);
+                _pdfReloadKey++;
+            }
+        }
+        catch { }
+        finally { _loadingPdf = false; }
+    }
+
+    private async Task JumpToPageAsync(int pageNumber)
+    {
+        var clamped = Math.Clamp(pageNumber, 1, TotalPages);
+        _activePage = clamped;
+        _noteRef = $"{Document.FileName} · p. {clamped}";
+        _mobilePane = "document";
+
+        if (_viewMode == "pdf")
+        {
+            _pdfReloadKey++;
+            return;
+        }
+
+        StateHasChanged();
+        try
+        {
+            _jsMod ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/GPOE26.UI/gpoe-app.js");
+            await _jsMod.InvokeVoidAsync("reveal", $"doc-page-{clamped}");
+        }
+        catch { }
+    }
+
+    private void QuotePage(StudyDocumentPage page)
+    {
+        var snippet = page.Text.Length > 220 ? page.Text[..220].TrimEnd() + "…" : page.Text;
+        _quote = snippet;
+        _quotePage = page.Number;
+        _activePage = page.Number;
+        _rightTab = "agent";
+        _mobilePane = "agent";
+    }
+
+    private async Task QuoteSelectionAsync()
+    {
+        try
+        {
+            _jsMod ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/GPOE26.UI/gpoe-app.js");
+            var selected = await _jsMod.InvokeAsync<string>("selectedPageText", 450);
+            if (!string.IsNullOrWhiteSpace(selected))
+            {
+                _quote = selected;
+                _quotePage = _activePage;
+                _rightTab = "agent";
+                _mobilePane = "agent";
+                return;
+            }
+        }
+        catch { }
+
+        if (_pages.FirstOrDefault(p => p.Number == _activePage) is { } current)
+            QuotePage(current);
+    }
+
+    private void ClearQuote()
+    {
+        _quote = null;
+        _quotePage = null;
+    }
+
+    private void PrefillNoteFromPage(StudyDocumentPage page)
+    {
+        _activePage = page.Number;
+        _noteTitle = $"Note [p. {page.Number}] — {Document.Title}";
+        if (_noteTitle.Length > 100) _noteTitle = _noteTitle[..99] + "…";
+        var snippet = page.Text.Length > 320 ? page.Text[..320].TrimEnd() + "…" : page.Text;
+        _noteBody = $"## Passage [p. {page.Number}]\n> {snippet}\n\n## Mes observations\n- ";
+        _noteRef = $"{Document.FileName} · p. {page.Number}";
+        _rightTab = "notes";
+        _mobilePane = "notes";
+    }
+
+    private Task AskSummarizeAsync() =>
+        AskQuickAsync("Résume les idées clés et les valeurs importantes du document en citant les pages.");
+
+    private Task AskExplainActivePageAsync() =>
+        AskQuickAsync($"Explique simplement le contenu de la page [p. {_activePage}] et donne un exemple concret.");
+
+    private Task AskChecklistAsync() =>
+        AskQuickAsync("Transforme ce document en checklist pratique de mise en application ou d'expérimentation.");
+
+    private Task AskQuickAsync(string prompt)
+    {
+        _question = prompt;
+        return SendQuestionAsync();
+    }
+
+    private async Task SendQuestionAsync()
+    {
+        var q = _question.Trim();
+        if (string.IsNullOrWhiteSpace(q) || _asking) return;
+
+        var usedQuote = _quote;
+        _messages.Add(new DocChatMessage { IsUser = true, Text = q, Quote = usedQuote });
+        _question = "";
+        _quote = null;
+        _quotePage = null;
+        _asking = true;
+        StateHasChanged();
+
+        try
+        {
+            var history = _messages
+                .Take(_messages.Count - 1)
+                .TakeLast(6)
+                .Select(m => new DocumentAskTurn(m.IsUser ? "user" : "assistant", m.Text))
+                .ToList();
+
+            var res = await StudyAgent.AskDocumentAsync(
+                Document, q, _activePage, usedQuote, LinkedProject?.Title, history);
+
+            if (res.Ok && res.Value is { } answer)
+            {
+                var cited = answer.CitedPages.Count > 0
+                    ? answer.CitedPages
+                    : StudyDocumentPages.ExtractCitedPages(answer.Reply, TotalPages);
+                _messages.Add(new DocChatMessage
+                {
+                    IsUser = false,
+                    Text = answer.Reply,
+                    CitedPages = cited,
+                    ProposedNote = answer.ProposedNote,
+                    Model = answer.Model,
+                    UsedFallback = answer.UsedFallback
+                });
+            }
+            else
+            {
+                // Repli local si le service Chat est temporairement injoignable
+                var matches = StudyDocumentPages.FindRelevantPages(_pages, $"{q} {usedQuote}", _activePage, maxResults: 2);
+                var cited = matches.Select(p => p.Number).ToList();
+                var text = matches.Count == 0
+                    ? res.Error ?? "Impossible de joindre l'agent pour le moment."
+                    : string.Join("\n\n", matches.Select(p => $"**[p. {p.Number}]** {(p.Text.Length > 300 ? p.Text[..300] + "…" : p.Text)}"));
+                _messages.Add(new DocChatMessage
+                {
+                    IsUser = false,
+                    Text = text,
+                    CitedPages = cited,
+                    UsedFallback = true
+                });
+            }
+        }
+        finally
+        {
+            _asking = false;
+        }
+    }
+
+    private async Task SaveAgentMessageAsNoteAsync(DocChatMessage msg)
+    {
+        var refPages = msg.CitedPages.Count > 0
+            ? $"{Document.FileName} · {string.Join(", ", msg.CitedPages.Select(p => $"p. {p}"))}"
+            : $"{Document.FileName} · p. {_activePage}";
+
+        var title = msg.ProposedNote?.Title;
+        if (string.IsNullOrWhiteSpace(title))
+            title = $"Note — {Document.Title}";
+        var content = msg.ProposedNote?.Content;
+        if (string.IsNullOrWhiteSpace(content))
+            content = msg.Text;
+        var status = string.IsNullOrWhiteSpace(msg.ProposedNote?.Status) ? "Synthèse" : msg.ProposedNote.Status;
+        var sourceRef = string.IsNullOrWhiteSpace(msg.ProposedNote?.SourceRef) ? refPages : msg.ProposedNote.SourceRef;
+
+        await PersistNewNoteAsync(title, content, status, sourceRef, createdByAgent: true);
+        msg.NoteSaved = true;
+        _toast = $"Note « {title} » enregistrée dans vos carnets.";
+    }
+
+    private async Task SaveQuickNoteAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_noteTitle) || string.IsNullOrWhiteSpace(_noteBody)) return;
+        var title = _noteTitle.Trim();
+        var body = _noteBody.Trim();
+        var sourceRef = string.IsNullOrWhiteSpace(_noteRef) ? $"{Document.FileName} · p. {_activePage}" : _noteRef.Trim();
+        await PersistNewNoteAsync(title, body, "Enregistrée", sourceRef, createdByAgent: false,
+            linkedProjectId: string.IsNullOrWhiteSpace(_noteProjectId) ? null : _noteProjectId);
+        _noteTitle = "";
+        _noteBody = "";
+        _toast = $"Note « {title} » enregistrée.";
+    }
+
+    private async Task SynthesizeDocumentNoteAsync()
+    {
+        if (_synthesizing) return;
+        _synthesizing = true;
+        try
+        {
+            var excerpt = string.IsNullOrWhiteSpace(Document.ExtractedText)
+                ? Document.Title
+                : (Document.ExtractedText.Length > 7500 ? Document.ExtractedText[..7500] : Document.ExtractedText);
+            var res = await StudyAgent.ProposeStudyNoteAsync(
+                Document.Title,
+                $"{Document.FileName} · {TotalPages} p.",
+                excerpt,
+                "Produis une fiche d'étude synthétique en citant les pages clés [p. N].");
+
+            var title = res.Ok && res.Value?.Note is { } pn ? pn.Title : $"Synthèse — {Document.Title}";
+            var content = res.Ok && res.Value?.Note is { } pn2 ? pn2.Content : excerpt[..Math.Min(500, excerpt.Length)];
+            var sourceRef = res.Ok && res.Value?.Note is { } pn3 && !string.IsNullOrWhiteSpace(pn3.SourceRef)
+                ? pn3.SourceRef
+                : $"{Document.FileName} · {TotalPages} p.";
+
+            await PersistNewNoteAsync(title, content, "Synthèse", sourceRef, createdByAgent: true);
+            _toast = $"Note d'étude « {title} » enregistrée dans vos carnets.";
+        }
+        finally
+        {
+            _synthesizing = false;
+        }
+    }
+
+    private async Task PersistNewNoteAsync(
+        string title,
+        string content,
+        string status,
+        string? sourceRef,
+        bool createdByAgent,
+        string? linkedProjectId = null)
+    {
+        var nbId = Studio.Notebooks.FirstOrDefault()?.Id ?? "nb-vision-3d";
+        var note = new StudyNote(
+            "",
+            nbId,
+            title,
+            content,
+            status,
+            Document.Title,
+            sourceRef,
+            DocHref,
+            linkedProjectId ?? Document.LinkedProjectId,
+            createdByAgent,
+            DateTime.UtcNow);
+        await StudioStore.UpsertNoteAsync(note, Session.Profile?.Id);
+        var updated = await StudioStore.LoadAsync(Session.Profile?.Id);
+        await OnStudioUpdated.InvokeAsync(updated);
+    }
+
+    private async Task DeleteNoteAsync(string noteId)
+    {
+        await StudioStore.DeleteNoteAsync(noteId, Session.Profile?.Id);
+        var updated = await StudioStore.LoadAsync(Session.Profile?.Id);
+        await OnStudioUpdated.InvokeAsync(updated);
+        _toast = "Note supprimée.";
+    }
+
+    private async Task RevokePdfBlobAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_pdfBlobUrl)) return;
+        try
+        {
+            _jsMod ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/GPOE26.UI/gpoe-app.js");
+            await _jsMod.InvokeVoidAsync("revokeObjectUrl", _pdfBlobUrl);
+        }
+        catch { }
+        _pdfBlobUrl = null;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await RevokePdfBlobAsync();
+        try { if (_jsMod is not null) await _jsMod.DisposeAsync(); }
+        catch (JSDisconnectedException) { }
+    }
+}

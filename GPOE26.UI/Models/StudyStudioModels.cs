@@ -554,3 +554,13 @@ public sealed record ProposeNoteResult(
     string? Model,
     bool UsedFallback);
 
+public sealed record DocumentAskTurn(string Role, string Content);
+
+public sealed record AskDocumentResult(
+    string Reply,
+    List<int> CitedPages,
+    ProposedNoteResult? ProposedNote,
+    string? Model,
+    bool UsedFallback);
+
+
