@@ -236,7 +236,12 @@ function text(ctx, value, x, y, color = COLORS.navy, align = 'center', size = 12
 function circuitLab(config, lab) {
     const series = config.topology === 'series';
     const count = Math.min(Math.max(config.branches ?? 2, 1), 3);
-    const state = { U: config.voltage ?? 12, R: [config.R1 ?? 100, config.R2 ?? 220, config.R3 ?? 470].slice(0, count), open: Array(count).fill(false), phase: Array(count).fill(0) };
+    const state = {
+        U: config.voltage ?? 12,
+        R: [config.R1 ?? config.r1 ?? 100, config.R2 ?? config.r2 ?? 220, config.R3 ?? config.r3 ?? 470].slice(0, count),
+        open: Array(count).fill(false),
+        phase: Array(count).fill(0)
+    };
     const palette = [COLORS.blue, COLORS.green, COLORS.amber];
     const view = lab.canvas(270, series ? 'Circuit en série' : 'Circuit à résistances en parallèle');
 

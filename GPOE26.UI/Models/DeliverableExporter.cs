@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using GPOE26.UI.Services;
 
@@ -126,9 +127,9 @@ public static partial class DeliverableExporter
                 | Contrôleur | MCU / SoC | Acquisition & commande | Fréquence d'échantillonnage stable |
                 | Capteur principal | À préciser | Mesure physique | Calibration préalable |
 
-                ## 3. Vérification de circuit / modèle (compatible simulation GPOE26)
+                ## 3. Vérification de circuit / modèle (simulation interactive GPOE26)
                 ```simulation
-                {"type":"dc-circuit","title":"Vérification pont / charge","voltage":5,"r1":220,"r2":330,"caption":"Ajustez la tension et les résistances pour vérifier courant et chute de tension."}
+                {"type":"dc-circuit","topology":"series","branches":2,"title":"Vérification pont diviseur 5 V","voltage":5,"R1":220,"R2":330,"caption":"Ajustez la tension U et les résistances R1 / R2 pour vérifier le courant I et les chutes de tension."}
                 ```
 
                 ## Sources techniques
@@ -289,11 +290,15 @@ public static partial class DeliverableExporter
         return sb.ToString();
     }
 
+    private static readonly Regex HtmlSimulationBlockRegex = new(
+        @"<pre><code class=""language-simulation"">(.*?)</code></pre>",
+        RegexOptions.Singleline | RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
     /// <summary>Exporte un livrable en page HTML autonome prête à partager ou imprimer en PDF.</summary>
     public static string ToStandaloneHtml(StudyProject project, ProjectDeliverable deliverable)
     {
         static string E(string? s) => WebUtility.HtmlEncode(s ?? "");
-        var renderedBody = MarkdownRenderer.Render(deliverable.Content).Html;
+        var renderedBody = FormatSimulationsForStandaloneHtml(MarkdownRenderer.Render(deliverable.Content).Html);
         var sourcesHtml = new StringBuilder();
         if (project.Sources.Count > 0)
         {
@@ -322,6 +327,11 @@ public static partial class DeliverableExporter
                 table { border-collapse: collapse; width: 100%; margin: 16px 0; }
                 th, td { border: 1px solid #d9dce4; padding: 7px 10px; text-align: left; }
                 th { background: #f6f5f1; }
+                .sim-card { border: 1px solid #c9cfdd; border-radius: 10px; background: #f8faff; padding: 14px 16px; margin: 16px 0; }
+                .sim-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+                .sim-params { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+                .sim-param { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #ffffff; border: 1px solid #d9dce4; font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: #0e2350; }
+                .sim-caption { margin: 6px 0 0; font-size: 13px; color: #4a5068; }
                 .sources { margin-top: 32px; padding-top: 16px; border-top: 1px solid #e6e5e2; font-size: 14px; }
                 @media print { body { padding: 0; } }
               </style>
@@ -339,6 +349,39 @@ public static partial class DeliverableExporter
             </body>
             </html>
             """;
+    }
+
+    private static string FormatSimulationsForStandaloneHtml(string html)
+    {
+        static string E(string? s) => WebUtility.HtmlEncode(s ?? "");
+        return HtmlSimulationBlockRegex.Replace(html, match =>
+        {
+            var rawJson = WebUtility.HtmlDecode(match.Groups[1].Value).Trim();
+            try
+            {
+                using var doc = JsonDocument.Parse(rawJson);
+                var root = doc.RootElement;
+                var type = root.TryGetProperty("type", out var tEl) && tEl.ValueKind == JsonValueKind.String ? tEl.GetString() ?? "simulation" : "simulation";
+                var title = root.TryGetProperty("title", out var tiEl) && tiEl.ValueKind == JsonValueKind.String ? tiEl.GetString() ?? "Simulation GPOE26" : "Simulation GPOE26";
+                var caption = root.TryGetProperty("caption", out var cEl) && cEl.ValueKind == JsonValueKind.String ? cEl.GetString() : null;
+                var typeLabel = SimulationCatalog.Types.FirstOrDefault(x => string.Equals(x.Id, type, StringComparison.OrdinalIgnoreCase))?.Name ?? type;
+
+                var paramsSb = new StringBuilder();
+                foreach (var prop in root.EnumerateObject())
+                {
+                    if (prop.Name is "type" or "title" or "caption" or "predict" or "check") continue;
+                    if (prop.Value.ValueKind is JsonValueKind.String or JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False)
+                        paramsSb.Append($"<span class=\"sim-param\">{E(prop.Name)} = {E(prop.Value.ToString())}</span>");
+                }
+
+                var captionHtml = string.IsNullOrWhiteSpace(caption) ? "" : $"<p class=\"sim-caption\">{E(caption)}</p>";
+                return $"<figure class=\"sim-card\"><div class=\"sim-head\"><span class=\"badge\">SIMULATION · {E(typeLabel.ToUpperInvariant())}</span><strong>{E(title)}</strong></div><div class=\"sim-params\">{paramsSb}</div>{captionHtml}</figure>";
+            }
+            catch (JsonException)
+            {
+                return match.Value;
+            }
+        });
     }
 
     /// <summary>Exporte l'intégralité du dossier projet (plan, checklists, sources, notes liées, journal et livrables).</summary>
