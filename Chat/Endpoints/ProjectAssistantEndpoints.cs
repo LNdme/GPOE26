@@ -63,6 +63,28 @@ public sealed record ProposeStudyNoteResponse(
     string? Model,
     bool UsedFallback);
 
+public sealed record AskStudyDocumentTurnDto(string Role, string Content);
+
+public sealed record AskStudyDocumentRequest(
+    string DocumentTitle,
+    string? FileName = null,
+    string? Collection = null,
+    int PageCount = 1,
+    string? ExtractedText = null,
+    string Question = "",
+    int? ActivePage = null,
+    string? QuotedExcerpt = null,
+    string? LinkedProjectTitle = null,
+    IReadOnlyList<AskStudyDocumentTurnDto>? History = null,
+    string? Model = null);
+
+public sealed record AskStudyDocumentResponse(
+    string Reply,
+    List<int> CitedPages,
+    ProposedStudyNoteDto? ProposedNote,
+    string? Model,
+    bool UsedFallback);
+
 /// <summary>
 /// Endpoints dédiés à l'Atelier Projet (planification, checklists vérifiables, ébauches de documentation/livrables)
 /// et à la synthèse structurée de notes d'étude par l'agent IA.
@@ -221,6 +243,96 @@ public static class ProjectAssistantEndpoints
                 return Results.Ok(ProjectAssistantParser.BuildFallbackStudyNote(req));
             }
         }).WithSummary("Proposer une note d'étude structurée à partir d'un document ou d'une discussion");
+
+        group.MapPost("/studio/ask-document", async Task<IResult> (
+            AskStudyDocumentRequest req,
+            ClaimsPrincipal principal,
+            LlmClient llm,
+            AiQuota quota,
+            CancellationToken ct) =>
+        {
+            var question = req.Question?.Trim() ?? "";
+            if (question.Length == 0)
+                return Results.BadRequest(new { message = "Saisissez une question sur le document." });
+            if (question.Length > 4000)
+                return Results.BadRequest(new { message = "La question est trop longue (4 000 caractères max)." });
+
+            var userId = TryUserId(principal);
+            if (userId is not null)
+            {
+                var check = await quota.CheckAsync(userId.Value, AiFeatures.Tutor, ct);
+                if (check.Refusal is { } refusal)
+                    return Results.Json(new { message = refusal }, statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            var systemPrompt = """
+                Tu es l'agent de lecture et d'étude de GPOE26. Tu réponds aux questions de l'apprenant en t'appuyant
+                strictement sur le texte extrait du document (balisé par [p. 1], [p. 2], etc.).
+                Réponds UNIQUEMENT avec un objet JSON valide (sans texte hors JSON) respectant exactement ce schéma :
+                {
+                  "reply": "Réponse claire en Markdown français citant les pages exactes avec [p. N] (ex. [p. 2]).",
+                  "citedPages": [1, 2],
+                  "proposedNote": {
+                    "title": "Titre court d'une fiche d'étude réutilisable (<= 75 caractères)",
+                    "content": "Synthèse Markdown concise (points clés, valeurs/formules exactes et 1 vérification pratique).",
+                    "status": "Synthèse",
+                    "sourceRef": "Nom du fichier · p. N"
+                  }
+                }
+                Règles :
+                - Cite uniquement des pages présentes dans le texte fourni.
+                - N'invente jamais une valeur ou une formule absente du document ; si l'information manque, indique-le clairement.
+                - Réponds dans la langue de la question (français par défaut).
+                """;
+
+            var sb = new StringBuilder();
+            sb.AppendLine($"Document : {req.DocumentTitle?.Trim()}");
+            if (!string.IsNullOrWhiteSpace(req.FileName))
+                sb.AppendLine($"Fichier : {req.FileName.Trim()} ({Math.Max(1, req.PageCount)} pages)");
+            if (!string.IsNullOrWhiteSpace(req.Collection))
+                sb.AppendLine($"Collection : {req.Collection.Trim()}");
+            if (!string.IsNullOrWhiteSpace(req.LinkedProjectTitle))
+                sb.AppendLine($"Projet lié : {req.LinkedProjectTitle.Trim()}");
+            if (req.ActivePage is > 0)
+                sb.AppendLine($"Page actuellement lue : [p. {req.ActivePage}]");
+            if (!string.IsNullOrWhiteSpace(req.QuotedExcerpt))
+                sb.AppendLine($"Passage cité par l'utilisateur : « {req.QuotedExcerpt.Trim()} »");
+
+            var text = req.ExtractedText?.Trim() ?? "";
+            if (text.Length > 14000)
+                text = ProjectAssistantParser.SelectRelevantWindow(text, question, req.ActivePage, 14000);
+            sb.AppendLine("\nContenu extrait du document :");
+            sb.AppendLine(string.IsNullOrWhiteSpace(text) ? "(Aucun texte extractible)" : text);
+
+            var messages = new List<LlmMessage> { new("system", systemPrompt) };
+            if (req.History is { Count: > 0 })
+            {
+                foreach (var turn in req.History.TakeLast(6))
+                {
+                    var role = string.Equals(turn.Role, "assistant", StringComparison.OrdinalIgnoreCase) ? "assistant" : "user";
+                    if (!string.IsNullOrWhiteSpace(turn.Content))
+                        messages.Add(new(role, turn.Content.Trim()));
+                }
+            }
+            messages.Add(new("user", $"{sb}\nQuestion de l'apprenant : {question}"));
+
+            var info = new LlmCallInfo { Preferred = string.IsNullOrWhiteSpace(req.Model) ? null : req.Model };
+            try
+            {
+                var raw = await llm.CompleteAsync(messages, maxTokens: 1600, temperature: 0.25, ct: ct, reasoning: false, info: info);
+                var cleaned = LlmClient.StripThinking(raw) ?? raw;
+                var parsed = ProjectAssistantParser.ParseDocumentAnswer(cleaned, req, info.Model);
+
+                if (userId is not null)
+                    await quota.RecordAsync(userId.Value, AiFeatures.Tutor, ct);
+
+                return Results.Ok(parsed);
+            }
+            catch (Exception ex) when (ex is LlmNotConfiguredException or LlmUnavailableException)
+            {
+                return Results.Ok(ProjectAssistantParser.BuildFallbackDocumentAnswer(req));
+            }
+        }).WithSummary("Questionner un document personnel paginé [p. N] avec citations cliquables et proposition de note");
     }
 
     private static string BuildProjectContextPrompt(ProjectAssistRequest req)
@@ -506,6 +618,245 @@ public static class ProjectAssistantParser
                 SourceRef: req.DocumentRef),
             Model: null,
             UsedFallback: true);
+    }
+
+    private static readonly Regex PageHeaderRegex =
+        new(@"(?:^|\n)\s*\[p\.\s*(\d+)\]\s*(?:\r?\n|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex PageCiteRegex =
+        new(@"\[p\.?\s*(\d+)\]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex QueryTokenRegex =
+        new(@"[\p{L}\p{N}]{2,}", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly HashSet<string> DocStopWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "le", "la", "les", "un", "une", "des", "du", "de", "et", "ou", "en", "au", "aux", "ce", "cette", "ces",
+        "dans", "sur", "avec", "sans", "pour", "par", "pas", "plus", "est", "sont", "que", "qui", "quoi",
+        "comment", "pourquoi", "quel", "quelle", "quels", "quelles", "explique", "expliquer", "resume", "résume",
+        "page", "document", "the", "and", "for", "with", "what", "how", "why"
+    };
+
+    public static AskStudyDocumentResponse ParseDocumentAnswer(string? raw, AskStudyDocumentRequest req, string? model)
+    {
+        var maxPage = Math.Max(1, req.PageCount);
+        var json = ExtractJsonObject(raw);
+        if (json is not null)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                var root = doc.RootElement;
+                var reply = ReadString(root, "reply");
+                if (!string.IsNullOrWhiteSpace(reply))
+                {
+                    var cited = new SortedSet<int>();
+                    if (root.TryGetProperty("citedPages", out var cp) && cp.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var el in cp.EnumerateArray())
+                        {
+                            if (el.TryGetInt32(out var p) && p >= 1 && p <= maxPage)
+                                cited.Add(p);
+                        }
+                    }
+                    foreach (Match m in PageCiteRegex.Matches(reply))
+                    {
+                        if (int.TryParse(m.Groups[1].Value, out var p) && p >= 1 && p <= maxPage)
+                            cited.Add(p);
+                    }
+
+                    ProposedStudyNoteDto? note = null;
+                    if (root.TryGetProperty("proposedNote", out var nEl) && nEl.ValueKind == JsonValueKind.Object)
+                    {
+                        var nTitle = ReadString(nEl, "title");
+                        var nContent = ReadString(nEl, "content");
+                        if (!string.IsNullOrWhiteSpace(nTitle) && !string.IsNullOrWhiteSpace(nContent))
+                        {
+                            var nStatus = ReadOptionalString(nEl, "status") ?? "Synthèse";
+                            var nRef = ReadOptionalString(nEl, "sourceRef") ?? BuildDocRef(req, [.. cited]);
+                            note = new ProposedStudyNoteDto(nTitle, nContent, nStatus, nRef);
+                        }
+                    }
+
+                    return new AskStudyDocumentResponse(reply, [.. cited], note, model, UsedFallback: false);
+                }
+            }
+            catch (JsonException) { }
+        }
+
+        if (!string.IsNullOrWhiteSpace(raw))
+        {
+            var trimmed = raw.Trim();
+            var cited = new SortedSet<int>();
+            foreach (Match m in PageCiteRegex.Matches(trimmed))
+            {
+                if (int.TryParse(m.Groups[1].Value, out var p) && p >= 1 && p <= maxPage)
+                    cited.Add(p);
+            }
+            return new AskStudyDocumentResponse(trimmed, [.. cited], null, model, UsedFallback: false);
+        }
+
+        return BuildFallbackDocumentAnswer(req);
+    }
+
+    public static AskStudyDocumentResponse BuildFallbackDocumentAnswer(AskStudyDocumentRequest req)
+    {
+        var pages = SplitExtractedPages(req.ExtractedText);
+        var matches = RankPages(pages, $"{req.Question} {req.QuotedExcerpt}", req.ActivePage, maxResults: 2);
+        var cited = matches.Select(p => p.Number).Distinct().Order().ToList();
+        var docTitle = string.IsNullOrWhiteSpace(req.DocumentTitle) ? "Document en cours" : req.DocumentTitle.Trim();
+
+        if (matches.Count == 0)
+        {
+            return new AskStudyDocumentResponse(
+                Reply: $"Aucun texte extractible n'est disponible dans « {docTitle} ». Essayez d'ouvrir la vue **PDF original** ou de rédiger directement vos observations dans l'onglet **Notes**.",
+                CitedPages: [],
+                ProposedNote: null,
+                Model: null,
+                UsedFallback: true);
+        }
+
+        var sb = new StringBuilder();
+        sb.AppendLine($"Voici les passages les plus pertinents repérés localement dans **« {docTitle} »** pour votre question :");
+        sb.AppendLine();
+        foreach (var page in matches)
+        {
+            var snippet = page.Text.Length > 340 ? page.Text[..340].TrimEnd() + "…" : page.Text;
+            sb.AppendLine($"- **[p. {page.Number}]** {snippet}");
+        }
+        sb.AppendLine();
+        sb.Append("Cliquez sur une pastille `[p. N]` ci-dessous pour sauter directement à la page correspondante ou enregistrez la synthèse dans vos notes.");
+
+        var refLabel = BuildDocRef(req, cited);
+        var first = matches[0];
+        var firstSnippet = first.Text.Length > 280 ? first.Text[..280].TrimEnd() + "…" : first.Text;
+        var noteTitle = $"Note [p. {first.Number}] — {docTitle}";
+        if (noteTitle.Length > 75) noteTitle = noteTitle[..74] + "…";
+        var noteContent = $"""
+            ## Question étudiée
+            {req.Question.Trim()}
+
+            ## Passage clé ([p. {first.Number}])
+            {firstSnippet}
+
+            ## Point à vérifier
+            - Reformuler l'idée principale avec vos propres mots et tester l'application sur le projet lié.
+            """;
+
+        return new AskStudyDocumentResponse(
+            Reply: sb.ToString(),
+            CitedPages: cited,
+            ProposedNote: new ProposedStudyNoteDto(noteTitle, noteContent, "Synthèse", refLabel),
+            Model: null,
+            UsedFallback: true);
+    }
+
+    public static string SelectRelevantWindow(string extractedText, string question, int? activePage, int maxChars)
+    {
+        if (extractedText.Length <= maxChars) return extractedText;
+        var pages = SplitExtractedPages(extractedText);
+        if (pages.Count <= 1) return extractedText[..maxChars] + "\n…";
+
+        var ranked = RankPages(pages, question, activePage, maxResults: 8)
+            .OrderBy(p => p.Number)
+            .ToList();
+
+        var sb = new StringBuilder();
+        foreach (var p in ranked)
+        {
+            var block = $"[p. {p.Number}]\n{p.Text}\n\n";
+            if (sb.Length + block.Length > maxChars)
+            {
+                var remaining = maxChars - sb.Length;
+                if (remaining > 80) sb.Append(block[..remaining]).Append("…");
+                break;
+            }
+            sb.Append(block);
+        }
+        return sb.ToString().Trim();
+    }
+
+    private sealed record ExtractedPage(int Number, string Text);
+
+    private static List<ExtractedPage> SplitExtractedPages(string? extractedText)
+    {
+        if (string.IsNullOrWhiteSpace(extractedText)) return [];
+        var normalized = extractedText.Replace("\r\n", "\n").Trim();
+        var matches = PageHeaderRegex.Matches(normalized);
+        if (matches.Count == 0) return [new ExtractedPage(1, normalized)];
+
+        var list = new List<ExtractedPage>(matches.Count);
+        for (var i = 0; i < matches.Count; i++)
+        {
+            var m = matches[i];
+            if (!int.TryParse(m.Groups[1].Value, out var pageNum) || pageNum <= 0)
+                pageNum = i + 1;
+            var start = m.Index + m.Length;
+            var end = i + 1 < matches.Count ? matches[i + 1].Index : normalized.Length;
+            var body = end > start ? normalized[start..end].Trim() : "";
+            list.Add(new ExtractedPage(pageNum, body));
+        }
+        return list;
+    }
+
+    private static List<ExtractedPage> RankPages(List<ExtractedPage> pages, string? query, int? activePage, int maxResults)
+    {
+        if (pages.Count == 0) return [];
+        var tokens = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            foreach (Match m in QueryTokenRegex.Matches(query))
+            {
+                if (!DocStopWords.Contains(m.Value))
+                    tokens.Add(m.Value);
+            }
+        }
+
+        if (tokens.Count == 0)
+        {
+            var res = new List<ExtractedPage>();
+            if (activePage is { } ap && pages.FirstOrDefault(p => p.Number == ap) is { } active)
+                res.Add(active);
+            foreach (var p in pages)
+            {
+                if (res.Count >= maxResults) break;
+                if (res.All(x => x.Number != p.Number)) res.Add(p);
+            }
+            return res;
+        }
+
+        var scored = pages
+            .Select(p =>
+            {
+                var score = 0;
+                foreach (var t in tokens)
+                {
+                    if (p.Text.Contains(t, StringComparison.OrdinalIgnoreCase))
+                        score += t.Length >= 5 ? 3 : 2;
+                }
+                if (activePage is { } ap && p.Number == ap) score += 1;
+                return (Page: p, Score: score);
+            })
+            .Where(x => x.Score > 0)
+            .OrderByDescending(x => x.Score)
+            .ThenBy(x => x.Page.Number)
+            .Take(maxResults)
+            .Select(x => x.Page)
+            .ToList();
+
+        if (scored.Count > 0) return scored;
+        if (activePage is { } fallback && pages.FirstOrDefault(p => p.Number == fallback) is { } current)
+            return [current];
+        return pages.Take(maxResults).ToList();
+    }
+
+    private static string BuildDocRef(AskStudyDocumentRequest req, List<int> citedPages)
+    {
+        var baseName = !string.IsNullOrWhiteSpace(req.FileName) ? req.FileName.Trim() : req.DocumentTitle.Trim();
+        if (citedPages.Count == 0)
+            return req.ActivePage is > 0 ? $"{baseName} · p. {req.ActivePage}" : baseName;
+        var pagesText = string.Join(", ", citedPages.Take(3).Select(p => $"p. {p}"));
+        return $"{baseName} · {pagesText}";
     }
 
     private static string DefaultStepLabel(ProjectAssistRequest req)
