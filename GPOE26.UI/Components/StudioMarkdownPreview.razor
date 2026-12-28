@@ -1,0 +1,59 @@
+@using GPOE26.UI.Services
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<div @key="_renderVersion"
+     @ref="_host"
+     class="st-editor-preview @(Compact ? "compact" : null)"
+     style="@Style">
+    @((MarkupString)_html)
+</div>
+
+@code {
+    [Parameter] public string? Content { get; set; }
+    [Parameter] public bool Compact { get; set; }
+    [Parameter] public string? Style { get; set; }
+
+    private ElementReference _host;
+    private IJSObjectReference? _module;
+    private string? _lastContent;
+    private string _html = "";
+    private int _renderVersion;
+    private bool _needsEnhance;
+
+    protected override void OnParametersSet()
+    {
+        var current = Content ?? "";
+        if (!string.Equals(current, _lastContent, StringComparison.Ordinal))
+        {
+            _lastContent = current;
+            _html = MarkdownRenderer.Render(current).Html;
+            _renderVersion++;
+            _needsEnhance = true;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender && !_needsEnhance) return;
+        _needsEnhance = false;
+        try
+        {
+            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/GPOE26.UI/gpoe-app.js");
+            await _module.InvokeVoidAsync("renderMath", _host);
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+        catch (ObjectDisposedException) { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (_module is not null)
+                await _module.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+    }
+}

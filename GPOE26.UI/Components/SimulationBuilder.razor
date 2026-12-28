@@ -96,11 +96,12 @@
             </div>
         </details>
 
-        <button type="button" class="ga-btn small" style="align-self:flex-start" disabled="@(!IsComplete)" @onclick="InsertAsync"><Icon Name="plus" /> Insérer dans le cours</button>
+        <button type="button" class="ga-btn small" style="align-self:flex-start" disabled="@(!IsComplete)" @onclick="InsertAsync"><Icon Name="plus" /> @ButtonLabel</button>
     }
 </div>
 
 @code {
+    [Parameter] public string ButtonLabel { get; set; } = "Insérer dans le cours";
     [Parameter] public EventCallback<string> OnInsert { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
 

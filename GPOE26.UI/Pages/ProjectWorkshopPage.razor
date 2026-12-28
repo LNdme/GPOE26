@@ -361,15 +361,24 @@ else
                                                 <option value="Validé">Validé</option>
                                             </select>
                                         </div>
-                                        <div class="st-head-actions" style="margin-bottom:8px">
+                                        <div class="st-head-actions" style="margin-bottom:8px; flex-wrap:wrap">
                                             <button type="button" class="st-pill @(!_editDelPreview ? "on" : "")" @onclick="() => _editDelPreview = false">Éditer Markdown</button>
-                                            <button type="button" class="st-pill @(_editDelPreview ? "on" : "")" @onclick="() => _editDelPreview = true">Aperçu</button>
+                                            <button type="button" class="st-pill @(_editDelPreview ? "on" : "")" @onclick="() => { _editDelPreview = true; _simBuilderOpen = false; }">Aperçu</button>
+                                            <button type="button" class="st-pill @(_simBuilderOpen ? "on" : "")" @onclick="() => _simBuilderOpen = !_simBuilderOpen">
+                                                <Icon Name="lab" Size="12" /> + Simulation interactive
+                                            </button>
                                         </div>
+                                        @if (_simBuilderOpen)
+                                        {
+                                            <div style="margin-bottom:10px">
+                                                <SimulationBuilder ButtonLabel="Insérer dans le livrable"
+                                                                   OnInsert="InsertDeliverableSimulation"
+                                                                   OnClose="() => _simBuilderOpen = false" />
+                                            </div>
+                                        }
                                         @if (_editDelPreview)
                                         {
-                                            <div class="st-editor-preview compact" style="min-height:180px">
-                                                @((MarkupString)MarkdownRenderer.Render(_editDelContent).Html)
-                                            </div>
+                                            <StudioMarkdownPreview Content="@_editDelContent" Compact="true" Style="min-height:180px" />
                                         }
                                         else
                                         {
@@ -404,9 +413,7 @@ else
                                                 <button type="button" class="st-btn ghost" title="Exporter en page HTML autonome" @onclick='() => ExportDeliverableAsync(del, "html")'>.html</button>
                                             </div>
                                         </div>
-                                        <div class="st-editor-preview compact">
-                                            @((MarkupString)MarkdownRenderer.Render(del.Content).Html)
-                                        </div>
+                                        <StudioMarkdownPreview Content="@del.Content" Compact="true" />
                                     }
                                 </article>
                             }
@@ -572,7 +579,7 @@ else
     private List<ProjectAgentTurn> _agentTurns = [];
     private IJSObjectReference? _js;
     private bool _loading = true, _agentBusy, _addingStep, _addingSource, _addingDeliverable;
-    private bool _uploadSourceOpen, _uploadingSource, _editDelPreview;
+    private bool _uploadSourceOpen, _uploadingSource, _editDelPreview, _simBuilderOpen;
     private string _tab = "Plan", _agentPrompt = "";
     private string? _wsToast, _wsError, _editingDelId;
     private string _newStepTitle = "", _newStepDesc = "";
@@ -800,12 +807,24 @@ else
         _editDelStatus = del.Status;
         _editDelContent = del.Content;
         _editDelPreview = false;
+        _simBuilderOpen = false;
     }
 
     private void CancelEditDeliverable()
     {
         _editingDelId = null;
         _editDelPreview = false;
+        _simBuilderOpen = false;
+    }
+
+    private void InsertDeliverableSimulation(string markdownBlock)
+    {
+        _editDelContent = string.IsNullOrWhiteSpace(_editDelContent)
+            ? markdownBlock.Trim()
+            : $"{_editDelContent.TrimEnd()}{markdownBlock}";
+        _simBuilderOpen = false;
+        _editDelPreview = true;
+        _wsToast = "Simulation interactive insérée dans le livrable — testez-la dans l'aperçu puis enregistrez.";
     }
 
     private async Task SaveDeliverableEditAsync()
@@ -826,6 +845,7 @@ else
             .ToList();
         _editingDelId = null;
         _editDelPreview = false;
+        _simBuilderOpen = false;
         await PersistProjectAsync(_project with { Deliverables = updatedList });
         _wsToast = $"Livrable « {title} » enregistré.";
     }

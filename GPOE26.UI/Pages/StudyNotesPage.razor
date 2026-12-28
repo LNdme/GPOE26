@@ -165,9 +165,7 @@
 
                     @if (_previewMd)
                     {
-                        <div class="st-editor-preview">
-                            @((MarkupString)MarkdownRenderer.Render(_draft.Content).Html)
-                        </div>
+                        <StudioMarkdownPreview Content="@_draft.Content" />
                     }
                     else
                     {
