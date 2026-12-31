@@ -1,9 +1,10 @@
+using GPOE26.ActivityEvents;
 using Microsoft.EntityFrameworkCore;
 using User.Model;
 
 namespace User.Data
 {
-    public class UserContext : DbContext
+    public class UserContext : DbContext, IActivityOutboxDbContext
     {
         public UserContext(DbContextOptions<UserContext> op) : base(op) { }
 
@@ -30,6 +31,9 @@ namespace User.Data
         public DbSet<WorkspaceRoleGrant> WorkspaceRoleGrants { get; set; }
         public DbSet<McpPermissionGrantRecord> McpPermissionGrants { get; set; }
         public DbSet<McpProcessConfiguration> McpProcessConfigurations { get; set; }
+        public DbSet<OutboxMessage> OutboxMessages { get; set; }
+        public DbSet<ProcessedActivityEvent> ProcessedActivityEvents { get; set; }
+        public DbSet<ActivityEventRecord> ActivityEvents { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -298,6 +302,8 @@ namespace User.Data
                     .HasForeignKey(configuration => configuration.UserId)
                     .OnDelete(DeleteBehavior.Cascade);
             });
+
+            modelBuilder.ConfigureActivityOutbox();
         }
     }
 }

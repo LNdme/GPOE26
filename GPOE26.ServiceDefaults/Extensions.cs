@@ -26,7 +26,9 @@ public static class Extensions
         // Limites de débit (connexion, codes, IA) placées en tête de chaque service : voir RateLimits/RateLimits.cs
         builder.Services.TryAddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<GPOE26.ServiceDefaults.RateLimits.RateLimitStore>();
+        builder.Services.AddTransient<Microsoft.AspNetCore.Hosting.IStartupFilter, GPOE26.ServiceDefaults.Observability.CorrelationIdStartupFilter>();
         builder.Services.AddTransient<Microsoft.AspNetCore.Hosting.IStartupFilter, GPOE26.ServiceDefaults.RateLimits.RateLimitStartupFilter>();
+        GPOE26.ServiceDefaults.Features.V2FeatureFlagsExtensions.AddV2FeatureFlags(builder.Services, builder.Configuration);
         GPOE26.ServiceDefaults.Branding.PlatformBrandingExtensions.AddPlatformBranding(builder.Services, builder.Configuration);
 
         builder.Services.ConfigureHttpClientDefaults(http =>
@@ -51,11 +53,13 @@ public static class Extensions
 
         builder.Services.AddOpenTelemetry()
             .WithMetrics(metrics => metrics
+                .AddMeter("GPOE26.Activity")
                 .AddAspNetCoreInstrumentation()
                 .AddHttpClientInstrumentation()
                 .AddRuntimeInstrumentation())
             .WithTracing(tracing => tracing
                 .AddSource(builder.Environment.ApplicationName)
+                .AddSource("GPOE26.Activity")
                 // Les sondes de santé, appelées toutes les quelques secondes, noieraient les vraies requêtes
                 .AddAspNetCoreInstrumentation(options => options.Filter = context =>
                     !context.Request.Path.StartsWithSegments(HealthEndpointPath) && !context.Request.Path.StartsWithSegments(AlivenessEndpointPath))

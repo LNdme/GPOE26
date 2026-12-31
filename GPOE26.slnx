@@ -1,4 +1,5 @@
 <Solution>
+  <Project Path="GPOE26.Activity/GPOE26.Activity.csproj" />
   <Project Path="GPOE26.Agent.Abstractions/GPOE26.Agent.Abstractions.csproj" />
   <Project Path="GPOE26.Agent.Runtime.Maf/GPOE26.Agent.Runtime.Maf.csproj" />
   <Project Path="GPOE26.Workspaces.Abstractions/GPOE26.Workspaces.Abstractions.csproj" />
@@ -7,6 +8,7 @@
   <Project Path="GPOE26.Agent.Runtime.Mcp/GPOE26.Agent.Runtime.Mcp.csproj" />
   <Project Path="GPOE26.ApiService/GPOE26.ApiService.csproj" />
   <Project Path="GPOE26.AppHost/GPOE26.AppHost.csproj" />
+  <Project Path="GPOE26.Architecture.Tests/GPOE26.Architecture.Tests.csproj" />
   <Project Path="GPOE26.Evals/GPOE26.Evals.csproj" />
   <Project Path="GPOE26.Logic.Tests/GPOE26.Logic.Tests.csproj" />
   <Project Path="GPOE26.ServiceDefaults/GPOE26.ServiceDefaults.csproj" />

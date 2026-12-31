@@ -518,6 +518,8 @@ public static class UserSchema
     {
         foreach (var sql in Statements)
             await db.Database.ExecuteSqlRawAsync(sql);
+
+        await GPOE26.ActivityEvents.ActivitySchemaSql.EnsureSchemaAsync(db);
     }
 
     /// <summary>
