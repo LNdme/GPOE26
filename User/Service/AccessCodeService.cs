@@ -240,7 +240,7 @@ public class AccessCodeService(UserContext db, SpaceService spaces)
                 MarkUsed(code, user);
                 user.MustChangePassword = true;
             }
-            else if (!BCrypt.Net.BCrypt.Verify(password, user.PasswordHash))
+            else if (string.IsNullOrEmpty(user.PasswordHash) || !BCrypt.Net.BCrypt.Verify(password, user.PasswordHash))
                 return (null, CodeError.None);
             user.LastLoginAt = now;
             await db.SaveChangesAsync();

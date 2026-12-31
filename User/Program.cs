@@ -1,4 +1,5 @@
 using GPOE26.ActivityEvents;
+using GPOE26.Identity;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -80,6 +81,7 @@ builder.Services.AddScoped<GPOE26.Agent.Abstractions.IMcpPermissionGrantStore>(
 builder.Services.AddScoped<GPOE26.Agent.Abstractions.IMcpServerProcessOptionsStore>(
     services => services.GetRequiredService<McpAuthorizationService>());
 builder.Services.AddActivityOutbox<UserContext>(builder.Configuration, producerName: "user-service");
+builder.Services.AddIdentityV2<UserContext>(builder.Configuration);
 
 // Applique les [Required], [MinLength]… des DTOs aux Minimal APIs (sinon ils sont ignorés)
 builder.Services.AddValidation();
@@ -291,7 +293,7 @@ auth.MapPost("/login", async (
 
     // Message identique que l'email soit inconnu ou que le mdp soit faux
     // → ne pas indiquer à un attaquant lequel des deux est incorrect
-    if (user is null || !BCrypt.Net.BCrypt.Verify(req.Password, user.PasswordHash))
+    if (user is null || string.IsNullOrEmpty(user.PasswordHash) || !BCrypt.Net.BCrypt.Verify(req.Password, user.PasswordHash))
         return Results.Unauthorized();
 
     user.LastLoginAt = DateTime.UtcNow;
@@ -355,6 +357,7 @@ auth.MapGet("/me", async (ClaimsPrincipal principal, UserContext db, ProfileServ
 .Produces(401);
 
 // ─── Classes, parents, abonnements, administration ────────────────────────────
+app.MapIdentityV2Endpoints();
 app.MapAccountRecoveryEndpoints();
 app.MapClassroomEndpoints();
 app.MapParentEndpoints();

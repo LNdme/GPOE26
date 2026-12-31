@@ -10,6 +10,7 @@
   <Project Path="GPOE26.AppHost/GPOE26.AppHost.csproj" />
   <Project Path="GPOE26.Architecture.Tests/GPOE26.Architecture.Tests.csproj" />
   <Project Path="GPOE26.Evals/GPOE26.Evals.csproj" />
+  <Project Path="GPOE26.Identity/GPOE26.Identity.csproj" />
   <Project Path="GPOE26.Logic.Tests/GPOE26.Logic.Tests.csproj" />
   <Project Path="GPOE26.ServiceDefaults/GPOE26.ServiceDefaults.csproj" />
   <Project Path="GPOE26.Tests/GPOE26.Tests.csproj" />

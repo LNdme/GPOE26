@@ -110,6 +110,7 @@ app.Use(async (context, next) =>
     var isPage = HttpMethods.IsGet(context.Request.Method)
                  && !Path.HasExtension(path.Value)
                  && !path.StartsWithSegments("/uploads")
+                 && !path.StartsWithSegments("/bff")
                  && !path.StartsWithSegments("/_framework")
                  && !path.StartsWithSegments("/_content")
                  && !path.StartsWithSegments("/_blazor");
@@ -125,6 +126,7 @@ app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode()
     .AddAdditionalAssemblies(typeof(GPOE26.UI.Components.AppPage).Assembly);   // pages de l'espace d'apprentissage
 app.MapDefaultEndpoints();
+app.MapBffAuthEndpoints();
 
 app.MapGet("/uploads/images/{*path}", async (string path, IHttpClientFactory factory) =>
 {
