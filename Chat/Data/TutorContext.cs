@@ -1,9 +1,12 @@
 using Chat.Model;
+using GPOE26.ActivityEvents;
+using GPOE26.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace Chat.Data;
 
-public class TutorContext(DbContextOptions<TutorContext> options) : DbContext(options)
+public class TutorContext(DbContextOptions<TutorContext> options)
+    : DbContext(options), IActivityOutboxDbContext, IModelsDbContext
 {
     public DbSet<TutorConversation> Conversations => Set<TutorConversation>();
     public DbSet<TutorMessage> Messages => Set<TutorMessage>();
@@ -16,6 +19,16 @@ public class TutorContext(DbContextOptions<TutorContext> options) : DbContext(op
     public DbSet<AiUsage> AiUsage => Set<AiUsage>();
     public DbSet<AssistantMessage> AssistantMessages => Set<AssistantMessage>();
     public DbSet<CourseChunk> CourseChunks => Set<CourseChunk>();
+    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+    public DbSet<ProcessedActivityEvent> ProcessedActivityEvents => Set<ProcessedActivityEvent>();
+    public DbSet<ActivityEventRecord> ActivityEvents => Set<ActivityEventRecord>();
+    public DbSet<ModelProviderRecord> ModelProviders => Set<ModelProviderRecord>();
+    public DbSet<ModelDefinitionRecord> ModelDefinitions => Set<ModelDefinitionRecord>();
+    public DbSet<UserProviderCredential> UserProviderCredentials => Set<UserProviderCredential>();
+    public DbSet<WorkspaceModelPolicy> WorkspaceModelPolicies => Set<WorkspaceModelPolicy>();
+    public DbSet<ModelRequestRecord> ModelRequests => Set<ModelRequestRecord>();
+    public DbSet<ModelUsageRecord> ModelUsageRecords => Set<ModelUsageRecord>();
+    public DbSet<ProviderPricingRecord> ProviderPricings => Set<ProviderPricingRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -78,6 +91,9 @@ public class TutorContext(DbContextOptions<TutorContext> options) : DbContext(op
             e.ToTable("AiUsage");
             e.HasKey(u => new { u.UserId, u.Feature, u.Day });
         });
+
+        modelBuilder.ConfigureActivityOutbox();
+        modelBuilder.ConfigureModelsGateway();
     }
 }
 
@@ -245,6 +261,9 @@ public static partial class AgentSchema
         {
             VectorAvailable = false;
         }
+
+        await ActivitySchemaSql.EnsureSchemaAsync(db);
+        await ModelsSchemaSql.EnsureSchemaAsync(db);
     }
 }
 

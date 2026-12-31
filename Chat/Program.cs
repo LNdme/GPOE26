@@ -2,7 +2,9 @@ using System.Text;
 using Chat.Data;
 using Chat.Endpoints;
 using Chat.Service;
+using GPOE26.ActivityEvents;
 using GPOE26.Agent.Abstractions;
+using GPOE26.Models;
 using GPOE26.Agent.Runtime.Maf;
 using GPOE26.Agent.Runtime.Mcp;
 using GPOE26.ServiceDefaults.Llm;
@@ -120,9 +122,12 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     });
 builder.Services.AddAuthorization();
 
-// Brouillon de cours (/chat/draft) : même client LLM que le tuteur. Les anciens services (Claude, GPT, DeepSeek,
-// Gemini, Foundry, Ollama…) et le réglage LlmProvider ont été retirés : plus aucun écran ne les utilisait.
-builder.Services.AddScoped<ILlmService, CompatibleLlmService>();
+// Brouillon de cours (/chat/draft) : passe par GatewayLlmService (derrière FeatureFlags:ModelsGateway)
+// avec repli transparent sur CompatibleLlmService pendant la coexistence.
+builder.Services.AddActivityOutbox<TutorContext>(builder.Configuration, producerName: "chat-service");
+builder.Services.AddModelsGateway<TutorContext>(builder.Configuration);
+builder.Services.AddScoped<CompatibleLlmService>();
+builder.Services.AddScoped<ILlmService, GatewayLlmService>();
 
 var app = builder.Build();
 // Version de chaque consigne (Chat/Agents/Prompts) : relie un comportement observé à un texte précis
@@ -169,5 +174,6 @@ app.MapProjectAssistantEndpoints();
 app.MapAgentEndpoints();
 app.MapInsightEndpoints();
 app.MapSiteAgentEndpoints();
+app.MapModelsGatewayEndpoints();
 
 app.Run();
