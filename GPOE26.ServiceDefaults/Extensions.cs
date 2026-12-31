@@ -27,6 +27,7 @@ public static class Extensions
         builder.Services.TryAddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<GPOE26.ServiceDefaults.RateLimits.RateLimitStore>();
         builder.Services.AddTransient<Microsoft.AspNetCore.Hosting.IStartupFilter, GPOE26.ServiceDefaults.Observability.CorrelationIdStartupFilter>();
+        builder.Services.AddTransient<Microsoft.AspNetCore.Hosting.IStartupFilter, GPOE26.ServiceDefaults.Observability.LegacyRouteUsageStartupFilter>();
         builder.Services.AddTransient<Microsoft.AspNetCore.Hosting.IStartupFilter, GPOE26.ServiceDefaults.RateLimits.RateLimitStartupFilter>();
         GPOE26.ServiceDefaults.Features.V2FeatureFlagsExtensions.AddV2FeatureFlags(builder.Services, builder.Configuration);
         GPOE26.ServiceDefaults.Branding.PlatformBrandingExtensions.AddPlatformBranding(builder.Services, builder.Configuration);
@@ -54,6 +55,7 @@ public static class Extensions
         builder.Services.AddOpenTelemetry()
             .WithMetrics(metrics => metrics
                 .AddMeter("GPOE26.Activity")
+                .AddMeter("GPOE26.Migration")
                 .AddAspNetCoreInstrumentation()
                 .AddHttpClientInstrumentation()
                 .AddRuntimeInstrumentation())

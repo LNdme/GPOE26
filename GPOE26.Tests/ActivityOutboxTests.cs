@@ -293,4 +293,17 @@ public sealed class ActivityOutboxTests
         Assert.False(flags.AgentsCloudExecution);
         Assert.False(flags.Analytics);
     }
+
+    [Theory]
+    [InlineData("/auth/login", "legacy.auth.login")]
+    [InlineData("/auth/register", "legacy.auth.register")]
+    [InlineData("/auth/refresh", "legacy.auth.refresh")]
+    [InlineData("/chat/draft", "legacy.chat.draft")]
+    [InlineData("/api/v1/auth/login", null)]
+    [InlineData("/api/v1/models", null)]
+    public void LegacyRouteClassifierTracksOnlyLegacyPathsForDecommissionMetrics(string path, string? expected)
+    {
+        var classified = GPOE26.ServiceDefaults.Observability.LegacyRouteUsageStartupFilter.ClassifyLegacyRoute(path);
+        Assert.Equal(expected, classified);
+    }
 }

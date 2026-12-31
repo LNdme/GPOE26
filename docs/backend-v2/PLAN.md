@@ -141,13 +141,13 @@ Les exigences de la v1.1 (NFR §5, STRIDE / enveloppe AES-256-GCM / sandbox / co
 
 | Phase | Objectif | Dépend de | État |
 |---|---|---|---|
-| **0** | Audit réel, baseline `v2-baseline`, matrice de migration, registre de risques, ADR fondateurs | — | **En cours / Livré en PR 0** |
-| **1** | Socle technique : conventions, `GPOE26.Architecture.Tests`, `GPOE26.Activity` (Outbox + enveloppe v1), feature flags, tranche verticale (`user.logged_in.v1` / `user.registered.v1`), CI durcie | 0 | **Démarré immédiatement après Phase 0** |
-| **2** | Identity V2 (dans `User` + BFF dans `GPOE26.Web`) : Google OIDC, GitHub OAuth, liaison, sessions/refresh tournants, coexistence `/auth/*`, réutilisation `AccountTokens` | 1 | À venir |
-| **3** | Model Gateway hybride (`GPOE26.Models`) : OpenAI-compatible + Anthropic, BYOK chiffré, quotas/pricing, branchement derrière `LlmClient` partagé + migration Chat/évals | 1, 2 | À venir |
-| **4** | Agent Execution cloud (`Agent.Execution` + `Agent.Worker`) : file PG `SKIP LOCKED`, leases/heartbeats, approbations, SSE, `IObjectStorage`, sandbox durcie, MAF + spike Pi | 1, 3 | À venir |
-| **5** | Activity & Analytics : projections `ActivityEvents`, agrégats quotidiens, rapprochement coûts `PlatformFunded` vs `UserFunded`, endpoints `/api/v1/analytics/*`, rétention | 1, 3, 4 | À venir |
-| **6** | Migration continue des flux restants (Quiz, Cours/PDF, Studio, Explorer) et retrait planifié du legacy après 2 releases sans trafic résiduel | 2–5 | Continu |
+| **0** | Audit réel, baseline `v2-baseline`, matrice de migration, registre de risques, ADR fondateurs | — | **Livré** |
+| **1** | Socle technique : conventions, `GPOE26.Architecture.Tests`, `GPOE26.Activity` (Outbox + enveloppe v1), feature flags, tranche verticale (`user.logged_in.v1` / `user.registered.v1`), CI durcie | 0 | **Livré** |
+| **2** | Identity V2 (dans `User` + BFF dans `GPOE26.Web`) : Google OIDC, GitHub OAuth, liaison, sessions/refresh tournants, coexistence `/auth/*`, réutilisation `AccountTokens` | 1 | **Livré** |
+| **3** | Model Gateway hybride (`GPOE26.Models`) : OpenAI-compatible + Anthropic, BYOK chiffré, quotas/pricing, branchement derrière `GatewayLlmService` + endpoints `/api/v1/models/*` | 1, 2 | **Livré** |
+| **4** | Agent Execution cloud (`Agent.Execution` + `Agent.Worker`) : file PG `SKIP LOCKED`, leases/heartbeats, approbations, SSE, `IObjectStorage`, Aspire | 1, 3 | **Livré** |
+| **5** | Activity & Analytics : projections `ActivityEvents`, agrégats quotidiens, rapprochement coûts `PlatformFunded` vs `UserFunded`, endpoints `/api/v1/analytics/*`, rétention | 1, 3, 4 | **Livré** |
+| **6** | Coexistence instrumentée (`LegacyRouteUsageStartupFilter`), runbooks d'exploitation (`06-runbooks-and-decommission.md`) et retrait planifié après 2 releases sans trafic résiduel | 2–5 | **Coexistence active (prêt pour retrait conditionnel)** |
 
 ---
 
