@@ -126,6 +126,7 @@ builder.Services.AddAuthorization();
 // Brouillon de cours (/chat/draft) : passe par GatewayLlmService (derrière FeatureFlags:ModelsGateway)
 // avec repli transparent sur CompatibleLlmService pendant la coexistence.
 builder.Services.AddActivityOutbox<TutorContext>(builder.Configuration, producerName: "chat-service");
+builder.Services.AddActivityAnalytics<TutorContext>();
 builder.Services.AddModelsGateway<TutorContext>(builder.Configuration);
 builder.Services.AddAgentExecution<TutorContext>(builder.Configuration);
 builder.Services.AddScoped<CompatibleLlmService>();
@@ -178,5 +179,6 @@ app.MapInsightEndpoints();
 app.MapSiteAgentEndpoints();
 app.MapModelsGatewayEndpoints();
 app.MapAgentExecutionEndpoints();
+app.MapAnalyticsEndpoints();
 
 app.Run();

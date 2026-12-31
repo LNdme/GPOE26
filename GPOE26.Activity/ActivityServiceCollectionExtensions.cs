@@ -57,4 +57,13 @@ public static class ActivityServiceCollectionExtensions
 
         return services;
     }
+
+    public static IServiceCollection AddActivityAnalytics<TDbContext>(this IServiceCollection services)
+        where TDbContext : class, IAnalyticsDbContext
+    {
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<AnalyticsAggregationService<TDbContext>>();
+        services.AddScoped<ActivityRetentionService<TDbContext>>();
+        return services;
+    }
 }

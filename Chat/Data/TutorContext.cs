@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Chat.Data;
 
 public class TutorContext(DbContextOptions<TutorContext> options)
-    : DbContext(options), IActivityOutboxDbContext, IModelsDbContext, IAgentExecutionDbContext
+    : DbContext(options), IAnalyticsDbContext, IModelsDbContext, IAgentExecutionDbContext
 {
     public DbSet<TutorConversation> Conversations => Set<TutorConversation>();
     public DbSet<TutorMessage> Messages => Set<TutorMessage>();
@@ -23,6 +23,8 @@ public class TutorContext(DbContextOptions<TutorContext> options)
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<ProcessedActivityEvent> ProcessedActivityEvents => Set<ProcessedActivityEvent>();
     public DbSet<ActivityEventRecord> ActivityEvents => Set<ActivityEventRecord>();
+    public DbSet<AnalyticsDailyAggregate> AnalyticsDailyAggregates => Set<AnalyticsDailyAggregate>();
+    public DbSet<LlmUsageDailyAggregate> LlmUsageDailyAggregates => Set<LlmUsageDailyAggregate>();
     public DbSet<ModelProviderRecord> ModelProviders => Set<ModelProviderRecord>();
     public DbSet<ModelDefinitionRecord> ModelDefinitions => Set<ModelDefinitionRecord>();
     public DbSet<UserProviderCredential> UserProviderCredentials => Set<UserProviderCredential>();
@@ -99,6 +101,7 @@ public class TutorContext(DbContextOptions<TutorContext> options)
         });
 
         modelBuilder.ConfigureActivityOutbox();
+        modelBuilder.ConfigureActivityAnalytics();
         modelBuilder.ConfigureModelsGateway();
         modelBuilder.ConfigureAgentExecution();
     }
@@ -270,6 +273,7 @@ public static partial class AgentSchema
         }
 
         await ActivitySchemaSql.EnsureSchemaAsync(db);
+        await AnalyticsSchemaSql.EnsureSchemaAsync(db);
         await ModelsSchemaSql.EnsureSchemaAsync(db);
         await AgentExecutionSchemaSql.EnsureSchemaAsync(db);
     }
