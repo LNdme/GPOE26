@@ -1,7 +1,9 @@
 <Solution>
   <Project Path="GPOE26.Activity/GPOE26.Activity.csproj" />
   <Project Path="GPOE26.Agent.Abstractions/GPOE26.Agent.Abstractions.csproj" />
+  <Project Path="GPOE26.Agent.Execution/GPOE26.Agent.Execution.csproj" />
   <Project Path="GPOE26.Agent.Runtime.Maf/GPOE26.Agent.Runtime.Maf.csproj" />
+  <Project Path="GPOE26.Agent.Worker/GPOE26.Agent.Worker.csproj" />
   <Project Path="GPOE26.Workspaces.Abstractions/GPOE26.Workspaces.Abstractions.csproj" />
   <Project Path="Chat/Chat.csproj" />
   <Project Path="Cours/Cours.csproj" />

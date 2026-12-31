@@ -35,6 +35,7 @@
     <ProjectReference Include="..\GPOE26.Identity\GPOE26.Identity.csproj" />
     <ProjectReference Include="..\GPOE26.Models.Contracts\GPOE26.Models.Contracts.csproj" />
     <ProjectReference Include="..\GPOE26.Models\GPOE26.Models.csproj" />
+    <ProjectReference Include="..\GPOE26.Agent.Execution\GPOE26.Agent.Execution.csproj" />
     <ProjectReference Include="..\GPOE26.Workspaces.Abstractions\GPOE26.Workspaces.Abstractions.csproj" />
   </ItemGroup>
 

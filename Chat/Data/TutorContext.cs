@@ -1,12 +1,13 @@
 using Chat.Model;
 using GPOE26.ActivityEvents;
+using GPOE26.Agent.Execution;
 using GPOE26.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace Chat.Data;
 
 public class TutorContext(DbContextOptions<TutorContext> options)
-    : DbContext(options), IActivityOutboxDbContext, IModelsDbContext
+    : DbContext(options), IActivityOutboxDbContext, IModelsDbContext, IAgentExecutionDbContext
 {
     public DbSet<TutorConversation> Conversations => Set<TutorConversation>();
     public DbSet<TutorMessage> Messages => Set<TutorMessage>();
@@ -29,6 +30,11 @@ public class TutorContext(DbContextOptions<TutorContext> options)
     public DbSet<ModelRequestRecord> ModelRequests => Set<ModelRequestRecord>();
     public DbSet<ModelUsageRecord> ModelUsageRecords => Set<ModelUsageRecord>();
     public DbSet<ProviderPricingRecord> ProviderPricings => Set<ProviderPricingRecord>();
+    public DbSet<AgentRunRecord> AgentRuns => Set<AgentRunRecord>();
+    public DbSet<AgentRunEventRecord> AgentRunEvents => Set<AgentRunEventRecord>();
+    public DbSet<AgentRunApprovalRecord> AgentRunApprovals => Set<AgentRunApprovalRecord>();
+    public DbSet<AgentRunArtifactRecord> AgentRunArtifacts => Set<AgentRunArtifactRecord>();
+    public DbSet<AgentRuntimeProfileRecord> AgentRuntimeProfiles => Set<AgentRuntimeProfileRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -94,6 +100,7 @@ public class TutorContext(DbContextOptions<TutorContext> options)
 
         modelBuilder.ConfigureActivityOutbox();
         modelBuilder.ConfigureModelsGateway();
+        modelBuilder.ConfigureAgentExecution();
     }
 }
 
@@ -264,6 +271,7 @@ public static partial class AgentSchema
 
         await ActivitySchemaSql.EnsureSchemaAsync(db);
         await ModelsSchemaSql.EnsureSchemaAsync(db);
+        await AgentExecutionSchemaSql.EnsureSchemaAsync(db);
     }
 }
 

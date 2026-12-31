@@ -86,6 +86,11 @@ var chatService = builder.AddProject<Projects.Chat>("chat")
     .WithReference(chatDb)
     .WaitFor(chatDb);
 
+builder.AddProject<Projects.GPOE26_Agent_Worker>("agent-worker")
+    .WithEnvironment("LLM__ApiKey", llmApiKey)
+    .WithReference(chatDb)
+    .WaitFor(chatDb);
+
 var quizService = builder.AddProject<Projects.Quiz>("quiz")
     .WithEnvironment("LLM__ApiKey", llmApiKey)
     .WithEnvironment("Jwt__Key", jwtKeyValue)

@@ -4,6 +4,7 @@ using Chat.Endpoints;
 using Chat.Service;
 using GPOE26.ActivityEvents;
 using GPOE26.Agent.Abstractions;
+using GPOE26.Agent.Execution;
 using GPOE26.Models;
 using GPOE26.Agent.Runtime.Maf;
 using GPOE26.Agent.Runtime.Mcp;
@@ -126,6 +127,7 @@ builder.Services.AddAuthorization();
 // avec repli transparent sur CompatibleLlmService pendant la coexistence.
 builder.Services.AddActivityOutbox<TutorContext>(builder.Configuration, producerName: "chat-service");
 builder.Services.AddModelsGateway<TutorContext>(builder.Configuration);
+builder.Services.AddAgentExecution<TutorContext>(builder.Configuration);
 builder.Services.AddScoped<CompatibleLlmService>();
 builder.Services.AddScoped<ILlmService, GatewayLlmService>();
 
@@ -175,5 +177,6 @@ app.MapAgentEndpoints();
 app.MapInsightEndpoints();
 app.MapSiteAgentEndpoints();
 app.MapModelsGatewayEndpoints();
+app.MapAgentExecutionEndpoints();
 
 app.Run();

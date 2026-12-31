@@ -44,6 +44,7 @@
     <ProjectReference Include="..\GPOE26.Models.Contracts\GPOE26.Models.Contracts.csproj" />
     <ProjectReference Include="..\GPOE26.Models\GPOE26.Models.csproj" />
     <ProjectReference Include="..\GPOE26.Agent.Abstractions\GPOE26.Agent.Abstractions.csproj" />
+    <ProjectReference Include="..\GPOE26.Agent.Execution\GPOE26.Agent.Execution.csproj" />
     <ProjectReference Include="..\GPOE26.Agent.Runtime.Maf\GPOE26.Agent.Runtime.Maf.csproj" />
     <ProjectReference Include="..\GPOE26.Agent.Runtime.Mcp\GPOE26.Agent.Runtime.Mcp.csproj" />
     <ProjectReference Include="..\GPOE26.Workspaces.Abstractions\GPOE26.Workspaces.Abstractions.csproj" />
