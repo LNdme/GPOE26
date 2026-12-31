@@ -1,0 +1,98 @@
+./Chat/Endpoints/AgentEndpoints.cs:164:        var teacher = app.MapGroup("/teacher-agent").WithTags("Assistant enseignant").RequireAuthorization()
+./Chat/Endpoints/AgentEndpoints.cs:42:        var agent = app.MapGroup("/agent").WithTags("Agent élève").RequireAuthorization();
+./Chat/Endpoints/InsightEndpoints.cs:48:        var group = app.MapGroup("/insights").WithTags("Données partagées").RequireAuthorization();
+./Chat/Endpoints/PaperAssistantEndpoints.cs:61:            .RequireAuthorization();
+./Chat/Endpoints/ProjectAssistantEndpoints.cs:98:            .RequireAuthorization();
+./Chat/Endpoints/SiteAgentEndpoints.cs:28:        var group = app.MapGroup("/site-agent").WithTags("Agent du site").RequireAuthorization()
+./Chat/Endpoints/TutorEndpoints.cs:82:            .RequireAuthorization()
+./Chat/Endpoints/TutorEndpoints.cs:83:            .RequireWorkspaceContext();
+./Chat/Program.cs:103:builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+./Cours/Endpoints/CourseSourceEndpoints.cs:21:            .RequireAuthorization()
+./Cours/Endpoints/CourseSourceEndpoints.cs:22:            .RequireWorkspaceContext();
+./Cours/Endpoints/LivingContentEndpoints.cs:64:            .RequireAuthorization()
+./Cours/Endpoints/LivingContentEndpoints.cs:65:            .RequireWorkspaceContext();
+./Cours/Helper/ClaimsHelper.cs:9:/// quand l'endpoint est protégé avec RequireAuthorization().
+./Cours/Program.cs:263:    .RequireAuthorization()
+./Cours/Program.cs:264:    .RequireWorkspaceContext();
+./Cours/Program.cs:66:builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+./GPOE26.ApiService/Program.cs:107:builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+./GPOE26.ApiService/Program.cs:127:    .AddPolicy(ContentPolicy.Admin, p => p.RequireClaim("admin", "true"))
+./GPOE26.ApiService/Program.cs:129:    .AddPolicy(ContentPolicy.Editor, p => p.RequireAssertion(ctx => ContentPolicy.CanEdit(ctx.User)));
+./GPOE26.ApiService/Program.cs:227:.RequireAuthorization(ContentPolicy.Editor)
+./GPOE26.ApiService/Program.cs:235:    .RequireAuthorization(ContentPolicy.Admin)
+./GPOE26.ApiService/Program.cs:247:var explorer = app.MapGroup("/api/explore").RequireAuthorization();
+./GPOE26.ApiService/Program.cs:302:news.MapPost("", NewsCreate).RequireAuthorization(ContentPolicy.Editor);
+./GPOE26.ApiService/Program.cs:303:news.MapPut("/{id:guid}", NewsUpdate).RequireAuthorization(ContentPolicy.Editor);
+./GPOE26.ApiService/Program.cs:304:news.MapDelete("/{id:guid}", NewsDelete).RequireAuthorization(ContentPolicy.Editor);
+./GPOE26.ApiService/Program.cs:305:news.MapPatch("/{id:guid}/publish", NewsPublish).RequireAuthorization(ContentPolicy.Editor);
+./GPOE26.ApiService/Program.cs:311:events.MapPost("", EventsCreate).RequireAuthorization(ContentPolicy.Editor);
+./GPOE26.ApiService/Program.cs:312:events.MapPut("/{id:guid}", EventsUpdate).RequireAuthorization(ContentPolicy.Editor);
+./GPOE26.ApiService/Program.cs:313:events.MapDelete("/{id:guid}", EventsDelete).RequireAuthorization(ContentPolicy.Editor);
+./GPOE26.ApiService/Program.cs:319:speeches.MapPost("", SpeechesCreate).RequireAuthorization(ContentPolicy.Editor);
+./GPOE26.ApiService/Program.cs:320:speeches.MapPut("/{id:guid}", SpeechesUpdate).RequireAuthorization(ContentPolicy.Editor);
+./GPOE26.ApiService/Program.cs:321:speeches.MapDelete("/{id:guid}", SpeechesDelete).RequireAuthorization(ContentPolicy.Editor);
+./GPOE26.ApiService/Program.cs:326:activities.MapPost("", ActivitiesCreate).RequireAuthorization(ContentPolicy.Editor);
+./GPOE26.ApiService/Program.cs:327:activities.MapPut("/{id:guid}", ActivitiesUpdate).RequireAuthorization(ContentPolicy.Editor);
+./GPOE26.ApiService/Program.cs:328:activities.MapDelete("/{id:guid}", ActivitiesDelete).RequireAuthorization(ContentPolicy.Editor);
+./GPOE26.ApiService/Program.cs:334:hierarchy.MapPost("", HierarchyCreate).RequireAuthorization(ContentPolicy.Editor);
+./GPOE26.ApiService/Program.cs:335:hierarchy.MapPut("/{id:int}", HierarchyUpdate).RequireAuthorization(ContentPolicy.Editor);
+./GPOE26.ApiService/Program.cs:336:hierarchy.MapDelete("/{id:int}", HierarchyDelete).RequireAuthorization(ContentPolicy.Editor);
+./GPOE26.ApiService/Program.cs:358:}).RequireAuthorization(ContentPolicy.Admin);
+./GPOE26.ApiService/Program.cs:359:contacts.MapPut("/{id:int}", UpdateContact).RequireAuthorization(ContentPolicy.Admin);
+./GPOE26.ApiService/Program.cs:361:contacts.MapDelete("/{id:int}", DeleteContact).RequireAuthorization(ContentPolicy.Admin);
+./GPOE26.ApiService/Program.cs:75:    options.AddPolicy("AllowAll", policy =>
+./GPOE26.ApiService/Studio/StudyStudioEndpoints.cs:18:            .RequireAuthorization();
+./GPOE26.Workspaces.Abstractions/WorkspaceContext.cs:108:    public static RouteHandlerBuilder RequireWorkspaceRoles(
+./GPOE26.Workspaces.Abstractions/WorkspaceContext.cs:120:    public static RouteHandlerBuilder RequireWorkspaceKindAndRoles(
+./GPOE26.Workspaces.Abstractions/WorkspaceContext.cs:91:    public static RouteGroupBuilder RequireWorkspaceContext(this RouteGroupBuilder group) =>
+./Quiz/Endpoints/AssessmentEndpoints.cs:147:        .RequireWorkspaceRoles(WorkspaceRoles.Instructor, WorkspaceRoles.Admin)
+./Quiz/Endpoints/AssessmentEndpoints.cs:177:        .RequireWorkspaceRoles(WorkspaceRoles.Instructor, WorkspaceRoles.Admin)
+./Quiz/Endpoints/AssessmentEndpoints.cs:18:            .RequireAuthorization()
+./Quiz/Endpoints/AssessmentEndpoints.cs:199:        .RequireWorkspaceRoles(WorkspaceRoles.Instructor, WorkspaceRoles.Admin)
+./Quiz/Endpoints/AssessmentEndpoints.cs:19:            .RequireWorkspaceContext();
+./Quiz/Endpoints/AssessmentEndpoints.cs:215:        .RequireWorkspaceRoles(WorkspaceRoles.Instructor, WorkspaceRoles.Admin)
+./Quiz/Endpoints/AssessmentEndpoints.cs:38:        .RequireWorkspaceRoles(WorkspaceRoles.Instructor, WorkspaceRoles.Admin)
+./Quiz/Endpoints/AssessmentEndpoints.cs:58:        .RequireAuthorization(Roles.Teacher)
+./Quiz/Endpoints/AssessmentEndpoints.cs:59:        .RequireWorkspaceRoles(WorkspaceRoles.Instructor, WorkspaceRoles.Admin)
+./Quiz/Endpoints/EndpointHelpers.cs:22:            .AddPolicy(Student, p => p.RequireAssertion(ctx => ctx.User.HasHat(WorkspaceHats.Learner)))
+./Quiz/Endpoints/EndpointHelpers.cs:23:            .AddPolicy(Teacher, p => p.RequireAssertion(ctx => ctx.User.HasAnyHat(WorkspaceHats.Teacher, WorkspaceHats.Manager)))
+./Quiz/Endpoints/EndpointHelpers.cs:24:            .AddPolicy(Parent, p => p.RequireAssertion(ctx => ctx.User.HasAnyHat(WorkspaceHats.Guardian, WorkspaceHats.Payer)));
+./Quiz/Endpoints/LibraryEndpoints.cs:131:        .RequireAuthorization(Roles.Teacher)
+./Quiz/Endpoints/LibraryEndpoints.cs:31:        var group = app.MapGroup("/assessments").WithTags("Bibliothèque").RequireAuthorization();
+./Quiz/Endpoints/LibraryEndpoints.cs:84:        .RequireAuthorization(Roles.Teacher)
+./Quiz/Endpoints/ProgressEndpoints.cs:114:        .RequireWorkspaceKindAndRoles(
+./Quiz/Endpoints/ProgressEndpoints.cs:18:            .RequireAuthorization()
+./Quiz/Endpoints/ProgressEndpoints.cs:19:            .RequireWorkspaceContext();
+./Quiz/Endpoints/ProgressEndpoints.cs:69:        .RequireWorkspaceRoles(WorkspaceRoles.Instructor, WorkspaceRoles.Admin)
+./Quiz/Endpoints/ProgressEndpoints.cs:85:        .RequireWorkspaceRoles(WorkspaceRoles.Learner)
+./Quiz/Endpoints/SubmissionEndpoints.cs:143:        .RequireWorkspaceRoles(WorkspaceRoles.Learner)
+./Quiz/Endpoints/SubmissionEndpoints.cs:196:        .RequireWorkspaceRoles(WorkspaceRoles.Instructor, WorkspaceRoles.Admin)
+./Quiz/Endpoints/SubmissionEndpoints.cs:225:        .RequireWorkspaceRoles(WorkspaceRoles.Instructor, WorkspaceRoles.Admin)
+./Quiz/Endpoints/SubmissionEndpoints.cs:268:        .RequireWorkspaceRoles(WorkspaceRoles.Instructor, WorkspaceRoles.Admin)
+./Quiz/Endpoints/SubmissionEndpoints.cs:315:        .RequireWorkspaceRoles(WorkspaceRoles.Learner)
+./Quiz/Endpoints/SubmissionEndpoints.cs:352:        .RequireWorkspaceRoles(WorkspaceRoles.Learner)
+./Quiz/Endpoints/SubmissionEndpoints.cs:37:            .RequireAuthorization()
+./Quiz/Endpoints/SubmissionEndpoints.cs:38:            .RequireWorkspaceContext();
+./Quiz/Endpoints/SubmissionEndpoints.cs:419:        .RequireWorkspaceRoles(WorkspaceRoles.Learner)
+./Quiz/Endpoints/SubmissionEndpoints.cs:89:        .RequireWorkspaceRoles(WorkspaceRoles.Learner)
+./Quiz/Program.cs:62:builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+./User/Endpoints/AccessCodeEndpoints.cs:125:        .RequireAuthorization()
+./User/Endpoints/AccountRecoveryEndpoints.cs:49:        .RequireAuthorization()
+./User/Endpoints/ClassroomEndpoints.cs:24:            .RequireAuthorization()
+./User/Endpoints/McpRuntimeEndpoints.cs:14:            .RequireAuthorization()
+./User/Endpoints/OrganizationEndpoints.cs:22:        var group = app.MapGroup("/organizations").WithTags("Espaces").RequireAuthorization();
+./User/Endpoints/ParentEndpoints.cs:167:            .RequireAuthorization()
+./User/Endpoints/ParentEndpoints.cs:19:            .RequireAuthorization()
+./User/Endpoints/Policies.cs:24:            .AddPolicy(Student, p => p.RequireAssertion(ctx => ctx.User.HasHat(WorkspaceHats.Learner)))
+./User/Endpoints/Policies.cs:25:            .AddPolicy(Teacher, p => p.RequireAssertion(ctx => ctx.User.HasAnyHat(WorkspaceHats.Teacher, WorkspaceHats.Manager)))
+./User/Endpoints/Policies.cs:26:            .AddPolicy(Parent, p => p.RequireAssertion(ctx => ctx.User.HasAnyHat(WorkspaceHats.Guardian, WorkspaceHats.Payer)));
+./User/Endpoints/Policies.cs:39:        builder.RequireAuthorization().AddEndpointFilter(async (context, next) =>
+./User/Endpoints/Policies.cs:59:        builder.RequireAuthorization().AddEndpointFilter(async (context, next) =>
+./User/Endpoints/ProfileEndpoints.cs:164:        var me = app.MapGroup("/auth/me").WithTags("Profil").RequireAuthorization();
+./User/Endpoints/RecommendationEndpoints.cs:13:        var recommendations = app.MapGroup("/auth/me/recommendations").WithTags("Recommandations").RequireAuthorization();
+./User/Endpoints/SharingEndpoints.cs:33:        var me = app.MapGroup("/me").WithTags("Historique et partage").RequireAuthorization();
+./User/Endpoints/SubscriptionEndpoints.cs:18:            .RequireAuthorization()
+./User/Endpoints/WorkspaceEndpoints.cs:18:            .RequireAuthorization();
+./User/Program.cs:311:.RequireAuthorization()
+./User/Program.cs:326:.RequireAuthorization()
+./User/Program.cs:94:builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
