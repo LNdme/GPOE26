@@ -518,6 +518,10 @@ public static class UserSchema
     {
         foreach (var sql in Statements)
             await db.Database.ExecuteSqlRawAsync(sql);
+
+        await db.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""AppUsers"" ALTER COLUMN ""PasswordHash"" DROP NOT NULL");
+        await GPOE26.ActivityEvents.ActivitySchemaSql.EnsureSchemaAsync(db);
+        await GPOE26.Identity.IdentitySchemaSql.EnsureSchemaAsync(db);
     }
 
     /// <summary>

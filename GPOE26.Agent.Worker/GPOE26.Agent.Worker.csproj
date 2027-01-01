@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" Version="13.6.5" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.14" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\GPOE26.ServiceDefaults\GPOE26.ServiceDefaults.csproj" />
+    <ProjectReference Include="..\GPOE26.Activity\GPOE26.Activity.csproj" />
+    <ProjectReference Include="..\GPOE26.Models.Contracts\GPOE26.Models.Contracts.csproj" />
+    <ProjectReference Include="..\GPOE26.Models\GPOE26.Models.csproj" />
+    <ProjectReference Include="..\GPOE26.Agent.Abstractions\GPOE26.Agent.Abstractions.csproj" />
+    <ProjectReference Include="..\GPOE26.Agent.Runtime.Maf\GPOE26.Agent.Runtime.Maf.csproj" />
+    <ProjectReference Include="..\GPOE26.Agent.Execution\GPOE26.Agent.Execution.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,100 @@
+./Chat/Data/TutorContext.cs:10:    public DbSet<TutorImage> Images => Set<TutorImage>();
+./Chat/Data/TutorContext.cs:11:    public DbSet<AgentProfile> AgentProfiles => Set<AgentProfile>();
+./Chat/Data/TutorContext.cs:12:    public DbSet<AgentMemory> AgentMemories => Set<AgentMemory>();
+./Chat/Data/TutorContext.cs:13:    public DbSet<CourseMasteryState> CourseMastery => Set<CourseMasteryState>();
+./Chat/Data/TutorContext.cs:14:    public DbSet<StudySlot> StudySlots => Set<StudySlot>();
+./Chat/Data/TutorContext.cs:15:    public DbSet<StudySession> StudySessions => Set<StudySession>();
+./Chat/Data/TutorContext.cs:16:    public DbSet<AiUsage> AiUsage => Set<AiUsage>();
+./Chat/Data/TutorContext.cs:17:    public DbSet<AssistantMessage> AssistantMessages => Set<AssistantMessage>();
+./Chat/Data/TutorContext.cs:18:    public DbSet<CourseChunk> CourseChunks => Set<CourseChunk>();
+./Chat/Data/TutorContext.cs:24:            e.ToTable("TutorConversations");
+./Chat/Data/TutorContext.cs:31:            e.ToTable("TutorMessages");
+./Chat/Data/TutorContext.cs:37:            e.ToTable("TutorImages");
+./Chat/Data/TutorContext.cs:42:            e.ToTable("AgentProfiles");
+./Chat/Data/TutorContext.cs:47:            e.ToTable("AgentMemories");
+./Chat/Data/TutorContext.cs:52:            e.ToTable("CourseMastery");
+./Chat/Data/TutorContext.cs:57:            e.ToTable("StudySlots");
+./Chat/Data/TutorContext.cs:62:            e.ToTable("StudySessions");
+./Chat/Data/TutorContext.cs:67:            e.ToTable("AssistantMessages");
+./Chat/Data/TutorContext.cs:73:            e.ToTable("CourseChunks");
+./Chat/Data/TutorContext.cs:78:            e.ToTable("AiUsage");
+./Chat/Data/TutorContext.cs:8:    public DbSet<TutorConversation> Conversations => Set<TutorConversation>();
+./Chat/Data/TutorContext.cs:9:    public DbSet<TutorMessage> Messages => Set<TutorMessage>();
+./Cours/Data/CoursContext.cs:10:        public DbSet<CourseSource> CourseSources => Set<CourseSource>();
+./Cours/Data/CoursContext.cs:11:        public DbSet<CourseLabSuggestion> LabSuggestions => Set<CourseLabSuggestion>();
+./Cours/Data/CoursContext.cs:12:        public DbSet<CourseFeedback> Feedback => Set<CourseFeedback>();
+./Cours/Data/CoursContext.cs:13:        public DbSet<CourseVersion> CourseVersions => Set<CourseVersion>();
+./Cours/Data/CoursContext.cs:14:        public DbSet<CourseAnnotation> CourseAnnotations => Set<CourseAnnotation>();
+./Cours/Data/CoursContext.cs:54:                entity.ToTable("CourseLabSuggestions");
+./Cours/Data/CoursContext.cs:61:                entity.ToTable("CourseFeedback");
+./Cours/Data/CoursContext.cs:73:                entity.ToTable("CourseVersions");
+./Cours/Data/CoursContext.cs:83:                entity.ToTable("CourseAnnotations");
+./Cours/Data/CoursContext.cs:8:        public DbSet<Course> Courses => Set<Course>();
+./Cours/Data/CoursContext.cs:9:        public DbSet<CourseSection> CourseSections => Set<CourseSection>();
+./Cours/Migrations/20260307002104_InitialCreted0.Designer.cs:102:                    b.ToTable("CourseSections");
+./Cours/Migrations/20260307002104_InitialCreted0.Designer.cs:72:                    b.ToTable("Courses");
+./Cours/Migrations/20260307010012_InitialCreated.Designer.cs:102:                    b.ToTable("CourseSections");
+./Cours/Migrations/20260307010012_InitialCreated.Designer.cs:72:                    b.ToTable("Courses");
+./Cours/Migrations/CoursContextModelSnapshot.cs:69:                    b.ToTable("Courses");
+./Cours/Migrations/CoursContextModelSnapshot.cs:99:                    b.ToTable("CourseSections");
+./GPOE26.ApiService/Data/ApiServiceContext.cs:11:        public DbSet<NewArticle> NewsArticles { get; set; }
+./GPOE26.ApiService/Data/ApiServiceContext.cs:12:        public DbSet<SchoolEvent> Events { get; set; }
+./GPOE26.ApiService/Data/ApiServiceContext.cs:13:        public DbSet<Speech> Speeches { get; set; }
+./GPOE26.ApiService/Data/ApiServiceContext.cs:14:        public DbSet<SchoolActivity> Activities { get; set; }
+./GPOE26.ApiService/Data/ApiServiceContext.cs:15:        public DbSet<Hierarchy> Hierarchies { get; set; } 
+./GPOE26.ApiService/Data/ApiServiceContext.cs:16:        public DbSet<Contact> Contacts { get; set; }
+./GPOE26.ApiService/Data/ApiServiceContext.cs:17:        public DbSet<SubscriptionPlan> SubscriptionPlans { get; set; }
+./GPOE26.ApiService/Data/ApiServiceContext.cs:18:        public DbSet<ResearcherFollow> ResearcherFollows { get; set; }
+./GPOE26.ApiService/Data/ApiServiceContext.cs:19:        public DbSet<UserStudyStudio> StudyStudios { get; set; }
+./GPOE26.ApiService/Data/ApiServiceContext.cs:20:        public DbSet<StudyDocument> StudyDocuments { get; set; }
+./GPOE26.ApiService/Data/ApiServiceContext.cs:37:                studio.ToTable("UserStudyStudios");
+./GPOE26.ApiService/Data/ApiServiceContext.cs:44:                doc.ToTable("UserStudyDocuments");
+./GPOE26.ApiService/Migrations/20260304181919_InitialCreated.Designer.cs:112:                    b.ToTable("NewsArticles");
+./GPOE26.ApiService/Migrations/20260304181919_InitialCreated.Designer.cs:150:                    b.ToTable("Activities");
+./GPOE26.ApiService/Migrations/20260304181919_InitialCreated.Designer.cs:191:                    b.ToTable("Events");
+./GPOE26.ApiService/Migrations/20260304181919_InitialCreated.Designer.cs:234:                    b.ToTable("Speeches");
+./GPOE26.ApiService/Migrations/20260304181919_InitialCreated.Designer.cs:67:                    b.ToTable("Hierarchies");
+./GPOE26.ApiService/Migrations/20260305190318_InitialCreated0.Designer.cs:140:                    b.ToTable("NewsArticles");
+./GPOE26.ApiService/Migrations/20260305190318_InitialCreated0.Designer.cs:178:                    b.ToTable("Activities");
+./GPOE26.ApiService/Migrations/20260305190318_InitialCreated0.Designer.cs:219:                    b.ToTable("Events");
+./GPOE26.ApiService/Migrations/20260305190318_InitialCreated0.Designer.cs:262:                    b.ToTable("Speeches");
+./GPOE26.ApiService/Migrations/20260305190318_InitialCreated0.Designer.cs:53:                    b.ToTable("Contacts");
+./GPOE26.ApiService/Migrations/20260305190318_InitialCreated0.Designer.cs:95:                    b.ToTable("Hierarchies");
+./GPOE26.ApiService/Migrations/ApiServiceContextModelSnapshot.cs:137:                    b.ToTable("NewsArticles");
+./GPOE26.ApiService/Migrations/ApiServiceContextModelSnapshot.cs:175:                    b.ToTable("Activities");
+./GPOE26.ApiService/Migrations/ApiServiceContextModelSnapshot.cs:216:                    b.ToTable("Events");
+./GPOE26.ApiService/Migrations/ApiServiceContextModelSnapshot.cs:259:                    b.ToTable("Speeches");
+./GPOE26.ApiService/Migrations/ApiServiceContextModelSnapshot.cs:50:                    b.ToTable("Contacts");
+./GPOE26.ApiService/Migrations/ApiServiceContextModelSnapshot.cs:92:                    b.ToTable("Hierarchies");
+./Quiz/Data/EvaluationContext.cs:10:    public DbSet<AssessmentQuestion> AssessmentQuestions => Set<AssessmentQuestion>();
+./Quiz/Data/EvaluationContext.cs:11:    public DbSet<Submission> Submissions => Set<Submission>();
+./Quiz/Data/EvaluationContext.cs:12:    public DbSet<SubmissionAnswer> SubmissionAnswers => Set<SubmissionAnswer>();
+./Quiz/Data/EvaluationContext.cs:13:    public DbSet<AnswerPhoto> AnswerPhotos => Set<AnswerPhoto>();
+./Quiz/Data/EvaluationContext.cs:14:    public DbSet<AiUsage> AiUsage => Set<AiUsage>();
+./Quiz/Data/EvaluationContext.cs:26:            entity.ToTable("AiUsage");
+./Quiz/Data/EvaluationContext.cs:9:    public DbSet<Assessment> Assessments => Set<Assessment>();
+./User/Data/UserContext.cs:10:        public DbSet<AppUser> AppUsers { get; set; }
+./User/Data/UserContext.cs:11:        public DbSet<RecommendationInteraction> RecommendationInteractions { get; set; }
+./User/Data/UserContext.cs:12:        public DbSet<Organization> Organizations { get; set; }
+./User/Data/UserContext.cs:13:        public DbSet<Classroom> Classrooms { get; set; }
+./User/Data/UserContext.cs:14:        public DbSet<ClassroomMember> ClassroomMembers { get; set; }
+./User/Data/UserContext.cs:15:        public DbSet<ParentChildLink> ParentChildLinks { get; set; }
+./User/Data/UserContext.cs:16:        public DbSet<Subscription> Subscriptions { get; set; }
+./User/Data/UserContext.cs:17:        public DbSet<SubscriptionSeat> SubscriptionSeats { get; set; }
+./User/Data/UserContext.cs:18:        public DbSet<SubscriptionKey> SubscriptionKeys { get; set; }
+./User/Data/UserContext.cs:19:        public DbSet<KeyRedemption> KeyRedemptions { get; set; }
+./User/Data/UserContext.cs:20:        public DbSet<AccountToken> AccountTokens { get; set; }
+./User/Data/UserContext.cs:21:        public DbSet<OrganizationMember> OrganizationMembers { get; set; }
+./User/Data/UserContext.cs:22:        public DbSet<SchoolYear> SchoolYears { get; set; }
+./User/Data/UserContext.cs:23:        public DbSet<ClassroomTeacher> ClassroomTeachers { get; set; }
+./User/Data/UserContext.cs:24:        public DbSet<OrganizationStudent> OrganizationStudents { get; set; }
+./User/Data/UserContext.cs:25:        public DbSet<AccessCode> AccessCodes { get; set; }
+./User/Data/UserContext.cs:26:        public DbSet<SharingOptOut> SharingOptOuts { get; set; }
+./User/Data/UserContext.cs:27:        public DbSet<SchemaVersion> SchemaVersions { get; set; }
+./User/Data/UserContext.cs:28:        public DbSet<Workspace> Workspaces { get; set; }
+./User/Data/UserContext.cs:29:        public DbSet<WorkspaceMembership> WorkspaceMemberships { get; set; }
+./User/Data/UserContext.cs:30:        public DbSet<WorkspaceRoleGrant> WorkspaceRoleGrants { get; set; }
+./User/Data/UserContext.cs:31:        public DbSet<McpPermissionGrantRecord> McpPermissionGrants { get; set; }
+./User/Data/UserContext.cs:32:        public DbSet<McpProcessConfiguration> McpProcessConfigurations { get; set; }
+./User/Migrations/20260302151531_InitialCreated.Designer.cs:82:                    b.ToTable("AppUsers");
+./User/Migrations/UserContextModelSnapshot.cs:79:                    b.ToTable("AppUsers");

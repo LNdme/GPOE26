@@ -1,3 +1,5 @@
+using GPOE26.ActivityEvents;
+using GPOE26.Identity;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -78,6 +80,8 @@ builder.Services.AddScoped<GPOE26.Agent.Abstractions.IMcpPermissionGrantStore>(
     services => services.GetRequiredService<McpAuthorizationService>());
 builder.Services.AddScoped<GPOE26.Agent.Abstractions.IMcpServerProcessOptionsStore>(
     services => services.GetRequiredService<McpAuthorizationService>());
+builder.Services.AddActivityOutbox<UserContext>(builder.Configuration, producerName: "user-service");
+builder.Services.AddIdentityV2<UserContext>(builder.Configuration);
 
 // Applique les [Required], [MinLength]… des DTOs aux Minimal APIs (sinon ils sont ignorés)
 builder.Services.AddValidation();
@@ -176,7 +180,7 @@ var auth = app.MapGroup("/auth").WithTags("Auth");
 // ── POST /auth/register ───────────────────────────────────────────────────────
 // Inscription universelle : les capacités sont attribuées après l'inscription dans les espaces.
 auth.MapPost("/register", async (RegisterRequest req, UserContext db, Jwtservice jwt, ProfileService profiles,
-    SubscriptionService subs, WorkspaceService workspaces) =>
+    SubscriptionService subs, WorkspaceService workspaces, IOutboxWriter outbox) =>
 {
     var role = RegistrationRules.ResolveNewAccountRole(req.Role);
 
@@ -243,6 +247,19 @@ auth.MapPost("/register", async (RegisterRequest req, UserContext db, Jwtservice
             ?? activeWorkspace;
     }
 
+    outbox.Stage(
+        eventType: ActivityEventTypes.UserRegisteredV1,
+        aggregateType: "User",
+        aggregateId: user.Id.ToString(),
+        payload: new
+        {
+            method = "local",
+            role = user.Role.ToString(),
+            hasEmail = !string.IsNullOrWhiteSpace(user.Email)
+        },
+        userId: user.Id,
+        workspaceId: activeWorkspace.Id);
+
     await db.SaveChangesAsync();
 
     return Results.Created("/auth/me", await profiles.AuthAsync(user, activeWorkspace: activeWorkspace));
@@ -259,7 +276,8 @@ auth.MapPost("/login", async (
     Jwtservice jwt,
     ProfileService profiles,
     SubscriptionService subs,
-    WorkspaceService workspaces) =>
+    WorkspaceService workspaces,
+    IOutboxWriter outbox) =>
 {
     // Adresse e-mail ou nom d'utilisateur (élève entré par son code, sans adresse)
     var login = req.Email.Trim();
@@ -275,10 +293,20 @@ auth.MapPost("/login", async (
 
     // Message identique que l'email soit inconnu ou que le mdp soit faux
     // → ne pas indiquer à un attaquant lequel des deux est incorrect
-    if (user is null || !BCrypt.Net.BCrypt.Verify(req.Password, user.PasswordHash))
+    if (user is null || string.IsNullOrEmpty(user.PasswordHash) || !BCrypt.Net.BCrypt.Verify(req.Password, user.PasswordHash))
         return Results.Unauthorized();
 
     user.LastLoginAt = DateTime.UtcNow;
+    outbox.Stage(
+        eventType: ActivityEventTypes.UserLoggedInV1,
+        aggregateType: "User",
+        aggregateId: user.Id.ToString(),
+        payload: new
+        {
+            method = "local",
+            identifierKind = login.Contains('@') ? "email" : "username"
+        },
+        userId: user.Id);
     await db.SaveChangesAsync();
     var activeWorkspace = await workspaces.DefaultForAsync(user);
 
@@ -329,6 +357,7 @@ auth.MapGet("/me", async (ClaimsPrincipal principal, UserContext db, ProfileServ
 .Produces(401);
 
 // ─── Classes, parents, abonnements, administration ────────────────────────────
+app.MapIdentityV2Endpoints();
 app.MapAccountRecoveryEndpoints();
 app.MapClassroomEndpoints();
 app.MapParentEndpoints();

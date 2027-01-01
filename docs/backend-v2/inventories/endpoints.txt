@@ -1,0 +1,268 @@
+./Chat/Endpoints/AgentEndpoints.cs:101:        agent.MapPut("/memories/{id:guid}", async (Guid id, UpdateMemoryRequest req, ClaimsPrincipal principal, TutorContext db) =>
+./Chat/Endpoints/AgentEndpoints.cs:115:        agent.MapDelete("/memories/{id:guid}", async (Guid id, ClaimsPrincipal principal, TutorContext db) =>
+./Chat/Endpoints/AgentEndpoints.cs:123:        agent.MapDelete("/memories", async (ClaimsPrincipal principal, TutorContext db) =>
+./Chat/Endpoints/AgentEndpoints.cs:139:        agent.MapGet("/memory-settings", async (ClaimsPrincipal principal, AgentMemoryStore store, CancellationToken ct) =>
+./Chat/Endpoints/AgentEndpoints.cs:148:        agent.MapPut("/memory-settings", async (MemorySettingsDto req, ClaimsPrincipal principal, AgentMemoryStore store, TutorContext db, CancellationToken ct) =>
+./Chat/Endpoints/AgentEndpoints.cs:175:        teacher.MapGet("/profile", async (ClaimsPrincipal principal, AgentMemoryStore store, CancellationToken ct) =>
+./Chat/Endpoints/AgentEndpoints.cs:182:        teacher.MapPut("/profile", async (TeacherProfileDto req, ClaimsPrincipal principal, AgentMemoryStore store, TutorContext db, CancellationToken ct) =>
+./Chat/Endpoints/AgentEndpoints.cs:194:        teacher.MapPost("/compose", async (ComposeRequest req, ClaimsPrincipal principal, AgentMemoryStore store, AgentReflectionQueue reflection,
+./Chat/Endpoints/AgentEndpoints.cs:219:        teacher.MapPost("/learn-style", (LearnStyleRequest req, ClaimsPrincipal principal, AgentReflectionQueue reflection) =>
+./Chat/Endpoints/AgentEndpoints.cs:228:        teacher.MapPost("/classes/{classroomId:guid}/insights", async (Guid classroomId, ClaimsPrincipal principal, AgentContextService context,
+./Chat/Endpoints/AgentEndpoints.cs:250:        teacher.MapGet("/conversation", async (ClaimsPrincipal principal, TutorContext db) =>
+./Chat/Endpoints/AgentEndpoints.cs:263:        teacher.MapDelete("/conversation", async (ClaimsPrincipal principal, TutorContext db) =>
+./Chat/Endpoints/AgentEndpoints.cs:271:        teacher.MapPost("/ask", async (AssistantAskRequest req, ClaimsPrincipal principal, AgentMemoryStore store, AgentContextService context,
+./Chat/Endpoints/AgentEndpoints.cs:44:        agent.MapGet("/schedule", async (ClaimsPrincipal principal, TutorContext db) =>
+./Chat/Endpoints/AgentEndpoints.cs:52:        agent.MapPut("/schedule", async (List<StudySlotDto> slots, ClaimsPrincipal principal, TutorContext db) =>
+./Chat/Endpoints/AgentEndpoints.cs:72:        agent.MapPost("/sessions", async (RecordSessionRequest req, ClaimsPrincipal principal, TutorContext db, AgentContextService context) =>
+./Chat/Endpoints/AgentEndpoints.cs:80:        agent.MapGet("/plan/today", async (ClaimsPrincipal principal, AgentContextService context, CancellationToken ct) =>
+./Chat/Endpoints/AgentEndpoints.cs:89:        agent.MapGet("/memories", async (ClaimsPrincipal principal, TutorContext db) =>
+./Chat/Endpoints/InsightEndpoints.cs:53:        group.MapGet("/classrooms/{classroomId:guid}/weak-points", async (Guid classroomId, TutorContext db, PlatformClients platform, CancellationToken ct) =>
+./Chat/Endpoints/InsightEndpoints.cs:92:        group.MapGet("/children/{childId:guid}/weak-points", async (Guid childId, TutorContext db, PlatformClients platform, CancellationToken ct) =>
+./Chat/Endpoints/PaperAssistantEndpoints.cs:64:        group.MapPost("/{paperId}/chat/stream", async (
+./Chat/Endpoints/PaperAssistantEndpoints.cs:92:        group.MapPost("/chat/stream", async (
+./Chat/Endpoints/ProjectAssistantEndpoints.cs:100:        group.MapPost("/projects/assist", async Task<IResult> (
+./Chat/Endpoints/ProjectAssistantEndpoints.cs:179:        group.MapPost("/studio/propose-note", async Task<IResult> (
+./Chat/Endpoints/ProjectAssistantEndpoints.cs:247:        group.MapPost("/studio/ask-document", async Task<IResult> (
+./Chat/Endpoints/SiteAgentEndpoints.cs:37:        group.MapPost("/ask", async (SiteAgentAskRequest req, ClaimsPrincipal principal, PlatformClients platform,
+./Chat/Endpoints/TutorEndpoints.cs:108:        group.MapGet("/conversations", async (ClaimsPrincipal principal, TutorContext db) =>
+./Chat/Endpoints/TutorEndpoints.cs:129:        group.MapGet("/models", async (LlmClient llm, CancellationToken ct) =>
+./Chat/Endpoints/TutorEndpoints.cs:134:        group.MapGet("/courses/{courseId:guid}", async (Guid courseId, ClaimsPrincipal principal, TutorContext db) =>
+./Chat/Endpoints/TutorEndpoints.cs:153:        group.MapPost("/courses/{courseId:guid}/messages", async (Guid courseId, AskTutorRequest req, ClaimsPrincipal principal,
+./Chat/Endpoints/TutorEndpoints.cs:194:        group.MapGet("/profiles", (IAgentProfileCatalog catalog) =>
+./Chat/Endpoints/TutorEndpoints.cs:207:        group.MapPost("/courses/{courseId:guid}/messages/stream", async (Guid courseId, AskTutorRequest req, ClaimsPrincipal principal,
+./Chat/Endpoints/TutorEndpoints.cs:296:        group.MapPost("/images", async (IFormFile file, ClaimsPrincipal principal, TutorContext db, PlatformClients platform, CancellationToken ct) =>
+./Chat/Endpoints/TutorEndpoints.cs:316:        group.MapGet("/images/{id:guid}", async (Guid id, ClaimsPrincipal principal, TutorContext db) =>
+./Chat/Endpoints/TutorEndpoints.cs:325:        group.MapPut("/messages/{id:guid}/pin", async (Guid id, PinRequest req, ClaimsPrincipal principal, TutorContext db) =>
+./Chat/Endpoints/TutorEndpoints.cs:343:        group.MapGet("/pinned", async (ClaimsPrincipal principal, TutorContext db) =>
+./Chat/Endpoints/TutorEndpoints.cs:367:        group.MapDelete("/courses/{courseId:guid}", async (Guid courseId, ClaimsPrincipal principal, TutorContext db) =>
+./Chat/Endpoints/TutorEndpoints.cs:85:        group.MapGet("/mcp/extensions", (IAgentExtensionRegistry registry) =>
+./Cours/Endpoints/CourseSourceEndpoints.cs:155:        group.MapPost("/pdf", async (
+./Cours/Endpoints/CourseSourceEndpoints.cs:24:        group.MapPost("/link", async (
+./Cours/Endpoints/CourseSourceEndpoints.cs:89:        group.MapPost("/photos", async (
+./Cours/Endpoints/LibraryEndpoints.cs:118:        cours.MapPost("/{id:guid}/copy", async (Guid id, ClaimsPrincipal principal, CoursContext db,
+./Cours/Endpoints/LibraryEndpoints.cs:30:        cours.MapGet("/library/{orgId:guid}", async (Guid orgId, ClaimsPrincipal principal, CoursContext db,
+./Cours/Endpoints/LibraryEndpoints.cs:62:        cours.MapPut("/{id:guid}/library", async (Guid id, LibraryDepositRequest req, ClaimsPrincipal principal,
+./Cours/Endpoints/LibraryEndpoints.cs:90:        cours.MapDelete("/library/{orgId:guid}/{id:guid}", async (Guid orgId, Guid id, ClaimsPrincipal principal,
+./Cours/Endpoints/LivingContentEndpoints.cs:118:        group.MapGet("/{courseId:guid}/versions/{versionNumber:int}", async (
+./Cours/Endpoints/LivingContentEndpoints.cs:159:        group.MapPost("/{courseId:guid}/versions", async (
+./Cours/Endpoints/LivingContentEndpoints.cs:180:        group.MapPost("/{courseId:guid}/versions/{versionNumber:int}/restore", async (
+./Cours/Endpoints/LivingContentEndpoints.cs:219:        group.MapGet("/{courseId:guid}/annotations", async (
+./Cours/Endpoints/LivingContentEndpoints.cs:248:        group.MapPost("/{courseId:guid}/annotations", async (
+./Cours/Endpoints/LivingContentEndpoints.cs:290:        group.MapPut("/{courseId:guid}/annotations/{annotationId:guid}", async (
+./Cours/Endpoints/LivingContentEndpoints.cs:322:        group.MapDelete("/{courseId:guid}/annotations/{annotationId:guid}", async (
+./Cours/Endpoints/LivingContentEndpoints.cs:68:        group.MapPost("/import-document", async (
+./Cours/Endpoints/LivingContentEndpoints.cs:95:        group.MapGet("/{courseId:guid}/versions", async (
+./Cours/Program.cs:267:cours.MapGet("", async (
+./Cours/Program.cs:293:cours.MapGet("/shared", async (CoursContext db, UserDirectoryClient users, string? subject) =>
+./Cours/Program.cs:315:cours.MapGet("/classrooms/{classroomId:guid}", async (Guid classroomId, CoursContext db, UserDirectoryClient users) =>
+./Cours/Program.cs:334:cours.MapGet("/{id:guid}", async (Guid id, ClaimsPrincipal principal, CoursContext db, UserDirectoryClient users) =>
+./Cours/Program.cs:353:cours.MapGet("/{id:guid}/sources/{sourceId:guid}/file", async (
+./Cours/Program.cs:384:cours.MapGet("/{id:guid}/feedback", async (Guid id, ClaimsPrincipal principal, CoursContext db, UserDirectoryClient users) =>
+./Cours/Program.cs:395:cours.MapPut("/{id:guid}/feedback", async (Guid id, CourseFeedbackRequest req, ClaimsPrincipal principal, CoursContext db, UserDirectoryClient users) =>
+./Cours/Program.cs:413:cours.MapDelete("/{id:guid}/feedback", async (Guid id, ClaimsPrincipal principal, CoursContext db) =>
+./Cours/Program.cs:423:cours.MapPost("", async (
+./Cours/Program.cs:474:cours.MapPost("/{id:guid}/upload", async (
+./Cours/Program.cs:571:cours.MapPost("/import-link", async (ImportLinkRequest req, ClaimsPrincipal principal, CoursContext db, CourseImportService importer,
+./Cours/Program.cs:610:cours.MapPost("/import-photos", async (IFormFileCollection files, ClaimsPrincipal principal, CoursContext db, CourseImportService importer,
+./Cours/Program.cs:653:cours.MapGet("/{id:guid}/lab-suggestions", async (Guid id, ClaimsPrincipal principal, CoursContext db) =>
+./Cours/Program.cs:695:cours.MapPost("/{id:guid}/lab-suggestions/accept-all", (Guid id, ClaimsPrincipal principal, CoursContext db) => AcceptLabsAsync(id, null, principal, db))
+./Cours/Program.cs:699:cours.MapPost("/{id:guid}/lab-suggestions/{suggestionId:guid}/accept", (Guid id, Guid suggestionId, ClaimsPrincipal principal, CoursContext db) =>
+./Cours/Program.cs:704:cours.MapPost("/{id:guid}/lab-suggestions/{suggestionId:guid}/refuse", async (Guid id, Guid suggestionId, ClaimsPrincipal principal, CoursContext db) =>
+./Cours/Program.cs:718:cours.MapPost("/{id:guid}/restructure", async (
+./Cours/Program.cs:763:cours.MapPut("/{id:guid}", async (
+./Cours/Program.cs:827:cours.MapPatch("/{id:guid}", async (
+./Cours/Program.cs:861:cours.MapPut("/{id:guid}/sharing", async (Guid id, ShareCourseRequest req, ClaimsPrincipal principal,
+./Cours/Program.cs:901:cours.MapDelete("/{id:guid}", async (
+./Cours/Program.cs:945:cours.MapGet("/{id:guid}/images/{folderId:guid}/{file}", async Task<IResult> (
+./GPOE26.ApiService/Explorer/ExplorerEndpoints.cs:103:        explorer.MapGet("/researchers/suggested", async Task<IResult> (
+./GPOE26.ApiService/Explorer/ExplorerEndpoints.cs:113:        explorer.MapGet("/researchers/search", async Task<IResult> (
+./GPOE26.ApiService/Explorer/ExplorerEndpoints.cs:124:        explorer.MapGet("/researchers/following", async Task<IResult> (
+./GPOE26.ApiService/Explorer/ExplorerEndpoints.cs:149:        explorer.MapGet("/researchers/{id}", async Task<IResult> (
+./GPOE26.ApiService/Explorer/ExplorerEndpoints.cs:15:        explorer.MapGet("/papers/{id}", async Task<IResult> (
+./GPOE26.ApiService/Explorer/ExplorerEndpoints.cs:164:        explorer.MapPost("/researchers/{id}/follow", async Task<IResult> (
+./GPOE26.ApiService/Explorer/ExplorerEndpoints.cs:195:        explorer.MapDelete("/researchers/{id}/follow", async Task<IResult> (
+./GPOE26.ApiService/Explorer/ExplorerEndpoints.cs:31:        explorer.MapGet("/papers/{id}/content", async Task<IResult> (
+./GPOE26.ApiService/Explorer/ExplorerEndpoints.cs:56:        explorer.MapGet("/papers/{id}/overview", async Task<IResult> (
+./GPOE26.ApiService/Explorer/ExplorerEndpoints.cs:74:        explorer.MapGet("/papers/{id}/related", async Task<IResult> (
+./GPOE26.ApiService/Explorer/ExplorerEndpoints.cs:87:        explorer.MapGet("/papers/{id}/pdf", async Task<IResult> (
+./GPOE26.ApiService/Program.cs:169:app.MapGet("/api/branding", (Microsoft.Extensions.Options.IOptions<GPOE26.ServiceDefaults.Branding.PlatformBrandingOptions> branding) =>
+./GPOE26.ApiService/Program.cs:190:app.MapPost("/api/upload", async (IFormFile file, IWebHostEnvironment env) =>
+./GPOE26.ApiService/Program.cs:233:app.MapPost("/api/admin/demo-content", async (ApiServiceContext db) =>
+./GPOE26.ApiService/Program.cs:249:explorer.MapPost("/search", async Task<IResult> (
+./GPOE26.ApiService/Program.cs:289:plans.MapGet("", async (ApiServiceContext db) =>
+./GPOE26.ApiService/Program.cs:292:plans.MapGet("/{code}", async Task<IResult> (string code, ApiServiceContext db) =>
+./GPOE26.ApiService/Program.cs:299:news.MapGet("", NewsGetAll);
+./GPOE26.ApiService/Program.cs:300:news.MapGet("/{id:guid}", NewsGetById);
+./GPOE26.ApiService/Program.cs:301:news.MapGet("/slug/{slug}", NewsGetBySlug);
+./GPOE26.ApiService/Program.cs:302:news.MapPost("", NewsCreate).RequireAuthorization(ContentPolicy.Editor);
+./GPOE26.ApiService/Program.cs:303:news.MapPut("/{id:guid}", NewsUpdate).RequireAuthorization(ContentPolicy.Editor);
+./GPOE26.ApiService/Program.cs:304:news.MapDelete("/{id:guid}", NewsDelete).RequireAuthorization(ContentPolicy.Editor);
+./GPOE26.ApiService/Program.cs:305:news.MapPatch("/{id:guid}/publish", NewsPublish).RequireAuthorization(ContentPolicy.Editor);
+./GPOE26.ApiService/Program.cs:308:events.MapGet("", EventsGetAll);
+./GPOE26.ApiService/Program.cs:309:events.MapGet("/upcoming", EventsGetUpcoming);
+./GPOE26.ApiService/Program.cs:310:events.MapGet("/{id:guid}", EventsGetById);
+./GPOE26.ApiService/Program.cs:311:events.MapPost("", EventsCreate).RequireAuthorization(ContentPolicy.Editor);
+./GPOE26.ApiService/Program.cs:312:events.MapPut("/{id:guid}", EventsUpdate).RequireAuthorization(ContentPolicy.Editor);
+./GPOE26.ApiService/Program.cs:313:events.MapDelete("/{id:guid}", EventsDelete).RequireAuthorization(ContentPolicy.Editor);
+./GPOE26.ApiService/Program.cs:316:speeches.MapGet("", SpeechesGetAll);
+./GPOE26.ApiService/Program.cs:317:speeches.MapGet("/latest", SpeechesGetLatest);
+./GPOE26.ApiService/Program.cs:318:speeches.MapGet("/{id:guid}", SpeechesGetById);
+./GPOE26.ApiService/Program.cs:319:speeches.MapPost("", SpeechesCreate).RequireAuthorization(ContentPolicy.Editor);
+./GPOE26.ApiService/Program.cs:320:speeches.MapPut("/{id:guid}", SpeechesUpdate).RequireAuthorization(ContentPolicy.Editor);
+./GPOE26.ApiService/Program.cs:321:speeches.MapDelete("/{id:guid}", SpeechesDelete).RequireAuthorization(ContentPolicy.Editor);
+./GPOE26.ApiService/Program.cs:324:activities.MapGet("", ActivitiesGetAll);
+./GPOE26.ApiService/Program.cs:325:activities.MapGet("/{id:guid}", ActivitiesGetById);
+./GPOE26.ApiService/Program.cs:326:activities.MapPost("", ActivitiesCreate).RequireAuthorization(ContentPolicy.Editor);
+./GPOE26.ApiService/Program.cs:327:activities.MapPut("/{id:guid}", ActivitiesUpdate).RequireAuthorization(ContentPolicy.Editor);
+./GPOE26.ApiService/Program.cs:328:activities.MapDelete("/{id:guid}", ActivitiesDelete).RequireAuthorization(ContentPolicy.Editor);
+./GPOE26.ApiService/Program.cs:331:hierarchy.MapGet("", HierarchyGetAll);
+./GPOE26.ApiService/Program.cs:332:hierarchy.MapGet("/{id:int}", HierarchyGetById);
+./GPOE26.ApiService/Program.cs:333:hierarchy.MapGet("/role/{role}", HierarchyGetByRole);
+./GPOE26.ApiService/Program.cs:334:hierarchy.MapPost("", HierarchyCreate).RequireAuthorization(ContentPolicy.Editor);
+./GPOE26.ApiService/Program.cs:335:hierarchy.MapPut("/{id:int}", HierarchyUpdate).RequireAuthorization(ContentPolicy.Editor);
+./GPOE26.ApiService/Program.cs:336:hierarchy.MapDelete("/{id:int}", HierarchyDelete).RequireAuthorization(ContentPolicy.Editor);
+./GPOE26.ApiService/Program.cs:339:contacts.MapGet("", async (ApiServiceContext db) =>
+./GPOE26.ApiService/Program.cs:341:contacts.MapPost("", async (Contact contact, ApiServiceContext db) =>
+./GPOE26.ApiService/Program.cs:359:contacts.MapPut("/{id:int}", UpdateContact).RequireAuthorization(ContentPolicy.Admin);
+./GPOE26.ApiService/Program.cs:361:contacts.MapDelete("/{id:int}", DeleteContact).RequireAuthorization(ContentPolicy.Admin);
+./GPOE26.ApiService/Studio/StudyStudioEndpoints.cs:101:        studio.MapDelete("/notes/{noteId}", async Task<IResult> (
+./GPOE26.ApiService/Studio/StudyStudioEndpoints.cs:121:        studio.MapPost("/projects", async Task<IResult> (
+./GPOE26.ApiService/Studio/StudyStudioEndpoints.cs:142:        studio.MapPost("/projects/{projectId}/plan", async Task<IResult> (
+./GPOE26.ApiService/Studio/StudyStudioEndpoints.cs:160:        studio.MapPost("/projects/{projectId}/journal", async Task<IResult> (
+./GPOE26.ApiService/Studio/StudyStudioEndpoints.cs:180:        studio.MapPost("/projects/{projectId}/deliverables", async Task<IResult> (
+./GPOE26.ApiService/Studio/StudyStudioEndpoints.cs:201:        studio.MapGet("/documents", async Task<IResult> (
+./GPOE26.ApiService/Studio/StudyStudioEndpoints.cs:20:        studio.MapGet("", async Task<IResult> (ClaimsPrincipal user, ApiServiceContext db, CancellationToken ct) =>
+./GPOE26.ApiService/Studio/StudyStudioEndpoints.cs:223:        studio.MapGet("/documents/{docId:guid}", async Task<IResult> (
+./GPOE26.ApiService/Studio/StudyStudioEndpoints.cs:241:        studio.MapGet("/documents/{docId:guid}/file", async Task<IResult> (
+./GPOE26.ApiService/Studio/StudyStudioEndpoints.cs:259:        studio.MapPost("/documents/upload", async Task<IResult> (
+./GPOE26.ApiService/Studio/StudyStudioEndpoints.cs:367:        studio.MapDelete("/documents/{docId:guid}", async Task<IResult> (
+./GPOE26.ApiService/Studio/StudyStudioEndpoints.cs:43:        studio.MapPut("", async Task<IResult> (
+./GPOE26.ApiService/Studio/StudyStudioEndpoints.cs:84:        studio.MapPost("/notes", async Task<IResult> (
+./GPOE26.Web/Program.cs:129:app.MapGet("/uploads/images/{*path}", async (string path, IHttpClientFactory factory) =>
+./GPOE26.Web/Program.cs:142:app.MapGet("/api/explorer/pdf/{*id}", async (string id, IHttpClientFactory factory, CancellationToken ct) =>
+./Quiz/Endpoints/AssessmentEndpoints.cs:104:        group.MapGet("/{id:guid}", async (Guid id, ClaimsPrincipal principal, EvaluationContext db, UserDirectoryClient users) =>
+./Quiz/Endpoints/AssessmentEndpoints.cs:125:        group.MapPut("/{id:guid}", async (Guid id, AssessmentInput input, ClaimsPrincipal principal, EvaluationContext db, UserDirectoryClient users) =>
+./Quiz/Endpoints/AssessmentEndpoints.cs:154:        group.MapPost("/{id:guid}/publish", async (Guid id, ClaimsPrincipal principal, EvaluationContext db, UserDirectoryClient users) =>
+./Quiz/Endpoints/AssessmentEndpoints.cs:184:        group.MapPost("/{id:guid}/close", async (Guid id, ClaimsPrincipal principal, EvaluationContext db) =>
+./Quiz/Endpoints/AssessmentEndpoints.cs:203:        group.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal principal, EvaluationContext db) =>
+./Quiz/Endpoints/AssessmentEndpoints.cs:22:        group.MapPost("", async (AssessmentInput input, ClaimsPrincipal principal, EvaluationContext db, UserDirectoryClient users) =>
+./Quiz/Endpoints/AssessmentEndpoints.cs:44:        group.MapGet("/authored", async (ClaimsPrincipal principal, EvaluationContext db) =>
+./Quiz/Endpoints/AssessmentEndpoints.cs:66:        group.MapGet("/mine", async (ClaimsPrincipal principal, EvaluationContext db, UserDirectoryClient users) =>
+./Quiz/Endpoints/LibraryEndpoints.cs:118:        group.MapPost("/{id:guid}/copy", async (Guid id, ClaimsPrincipal principal, EvaluationContext db, UserDirectoryClient users) =>
+./Quiz/Endpoints/LibraryEndpoints.cs:34:        group.MapGet("/library/{orgId:guid}", async (Guid orgId, ClaimsPrincipal principal, EvaluationContext db, UserDirectoryClient users) =>
+./Quiz/Endpoints/LibraryEndpoints.cs:65:        group.MapPut("/{id:guid}/library", async (Guid id, LibraryDepositRequest req, ClaimsPrincipal principal,
+./Quiz/Endpoints/LibraryEndpoints.cs:92:        group.MapDelete("/library/{orgId:guid}/{id:guid}", async (Guid orgId, Guid id, ClaimsPrincipal principal,
+./Quiz/Endpoints/ProgressEndpoints.cs:25:        group.MapGet("/classrooms/{classroomId:guid}", async (Guid classroomId, ClaimsPrincipal principal,
+./Quiz/Endpoints/ProgressEndpoints.cs:75:        group.MapGet("/me", async (ClaimsPrincipal principal, EvaluationContext db, UserDirectoryClient users, ProgressService progress) =>
+./Quiz/Endpoints/ProgressEndpoints.cs:91:        group.MapGet("/students/{studentId:guid}", async (Guid studentId, ClaimsPrincipal principal,
+./Quiz/Endpoints/SubmissionEndpoints.cs:121:        group.MapPost("/attempts/{submissionId:guid}/submit", async (Guid id, Guid submissionId, SubmitAttemptRequest req,
+./Quiz/Endpoints/SubmissionEndpoints.cs:151:        group.MapGet("/submissions/{submissionId:guid}", async (Guid id, Guid submissionId, ClaimsPrincipal principal, EvaluationContext db) =>
+./Quiz/Endpoints/SubmissionEndpoints.cs:172:        group.MapGet("/submissions", async (Guid id, ClaimsPrincipal principal, EvaluationContext db, UserDirectoryClient users) =>
+./Quiz/Endpoints/SubmissionEndpoints.cs:202:        group.MapPut("/submissions/{submissionId:guid}/answers/{questionId:guid}/grade", async (Guid id, Guid submissionId,
+./Quiz/Endpoints/SubmissionEndpoints.cs:231:        group.MapPost("/submissions/{submissionId:guid}/answers/{questionId:guid}/ai-suggestion", async (Guid id, Guid submissionId,
+./Quiz/Endpoints/SubmissionEndpoints.cs:277:        group.MapPost("/attempts/{submissionId:guid}/questions/{questionId:guid}/photos", async (Guid id, Guid submissionId,
+./Quiz/Endpoints/SubmissionEndpoints.cs:321:        group.MapGet("/attempts/{submissionId:guid}/photos", async (Guid id, Guid submissionId, ClaimsPrincipal principal, EvaluationContext db) =>
+./Quiz/Endpoints/SubmissionEndpoints.cs:332:        group.MapDelete("/attempts/{submissionId:guid}/photos/{photoId:guid}", async (Guid id, Guid submissionId, Guid photoId,
+./Quiz/Endpoints/SubmissionEndpoints.cs:356:        group.MapGet("/submissions/{submissionId:guid}/photos/{photoId:guid}", async (Guid id, Guid submissionId, Guid photoId,
+./Quiz/Endpoints/SubmissionEndpoints.cs:379:        group.MapPost("/submissions/{submissionId:guid}/answers/{questionId:guid}/ai-feedback", async (Guid id, Guid submissionId,
+./Quiz/Endpoints/SubmissionEndpoints.cs:44:        group.MapPost("/attempts", async (Guid id, ClaimsPrincipal principal, EvaluationContext db, UserDirectoryClient users) =>
+./Quiz/Endpoints/SubmissionEndpoints.cs:97:        group.MapPut("/attempts/{submissionId:guid}/draft", async (Guid id, Guid submissionId, SubmitAttemptRequest req,
+./User/Endpoints/AccessCodeEndpoints.cs:107:        app.MapPost("/access-codes/redeem", async (CodeRequest req, ClaimsPrincipal principal, UserContext db, AccessCodeService codes,
+./User/Endpoints/AccessCodeEndpoints.cs:22:        auth.MapPost("/check", async (CodeRequest req, AccessCodeService codes) =>
+./User/Endpoints/AccessCodeEndpoints.cs:41:        auth.MapPost("/activate", async (ActivateCodeRequest req, UserContext db, AccessCodeService codes,
+./User/Endpoints/AccessCodeEndpoints.cs:88:        app.MapPost("/auth/login-matricule", async (MatriculeLoginRequest req, AccessCodeService codes, Jwtservice jwt, ProfileService profiles,
+./User/Endpoints/AccountRecoveryEndpoints.cs:14:        group.MapPost("/forgot-password", async (ForgotPasswordRequest req, AccountRecoveryService recovery, CancellationToken ct) =>
+./User/Endpoints/AccountRecoveryEndpoints.cs:25:        group.MapPost("/reset-password", async (ResetPasswordRequest req, AccountRecoveryService recovery, CancellationToken ct) =>
+./User/Endpoints/AccountRecoveryEndpoints.cs:36:        group.MapPost("/verify-email/request", async (ClaimsPrincipal principal, AccountRecoveryService recovery, CancellationToken ct) =>
+./User/Endpoints/AccountRecoveryEndpoints.cs:55:        group.MapPost("/verify-email/confirm", async (VerifyEmailRequest req, AccountRecoveryService recovery, CancellationToken ct) =>
+./User/Endpoints/AdminEndpoints.cs:104:        admin.MapPost("/mcp/process-configurations/{workspaceId:guid}/{userId:guid}/{extensionId}/verify", async (
+./User/Endpoints/AdminEndpoints.cs:123:        admin.MapDelete("/mcp/process-configurations/{workspaceId:guid}/{userId:guid}/{extensionId}", async (
+./User/Endpoints/AdminEndpoints.cs:143:        admin.MapPost("/organizations", async (
+./User/Endpoints/AdminEndpoints.cs:161:        admin.MapGet("/organizations", async (UserContext db) =>
+./User/Endpoints/AdminEndpoints.cs:183:        admin.MapPut("/organizations/{id:guid}/owners", async (Guid id, AddSpaceMemberRequest req, UserContext db, SpaceService spaces) =>
+./User/Endpoints/AdminEndpoints.cs:202:        admin.MapPut("/organizations/{id:guid}/short-code", async (Guid id, ShortCodeRequest req, UserContext db) =>
+./User/Endpoints/AdminEndpoints.cs:219:        admin.MapPost("/organizations/{id:guid}/owner-code", async (Guid id, ClaimsPrincipal me, UserContext db, AccessCodeService codes) =>
+./User/Endpoints/AdminEndpoints.cs:232:        admin.MapDelete("/organizations/{id:guid}/owners/{userId:guid}", async (Guid id, Guid userId, UserContext db, SpaceService spaces) =>
+./User/Endpoints/AdminEndpoints.cs:23:        admin.MapGet("/users", async (UserContext db, string? search, bool staffOnly = false) =>
+./User/Endpoints/AdminEndpoints.cs:243:        admin.MapPost("/organizations/{id:guid}/licenses", async (Guid id, CreateLicenseRequest req, UserContext db, SubscriptionService subs) =>
+./User/Endpoints/AdminEndpoints.cs:265:        admin.MapGet("/subscriptions", async (UserContext db, SubscriptionStatus? status) =>
+./User/Endpoints/AdminEndpoints.cs:292:        admin.MapPost("/subscriptions/{id:guid}/activate", async (Guid id, ActivateSubscriptionRequest req, UserContext db, SubscriptionService subs) =>
+./User/Endpoints/AdminEndpoints.cs:50:        admin.MapPut("/users/{id:guid}/access", async (Guid id, UpdateAccessRequest req, ClaimsPrincipal me, UserContext db) =>
+./User/Endpoints/AdminEndpoints.cs:77:        admin.MapGet("/mcp/process-configurations", async (
+./User/Endpoints/AdminEndpoints.cs:84:        admin.MapPost("/mcp/process-configurations", async (
+./User/Endpoints/ClassroomEndpoints.cs:111:        group.MapGet("/{id:guid}", async (Guid id, ClaimsPrincipal principal, UserContext db, ClassroomService classrooms, SpaceService spaces) =>
+./User/Endpoints/ClassroomEndpoints.cs:134:        group.MapGet("/{id:guid}/members", async (Guid id, [FromQuery] string? include, ClaimsPrincipal principal, UserContext db,
+./User/Endpoints/ClassroomEndpoints.cs:192:        group.MapDelete("/{id:guid}/members/{studentId:guid}", async (Guid id, Guid studentId, ClaimsPrincipal principal,
+./User/Endpoints/ClassroomEndpoints.cs:209:        group.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal principal, UserContext db, ClassroomService classrooms) =>
+./User/Endpoints/ClassroomEndpoints.cs:30:        group.MapPost("", async (CreateClassroomRequest req, ClaimsPrincipal principal, UserContext db, ClassroomService classrooms) =>
+./User/Endpoints/ClassroomEndpoints.cs:57:        group.MapGet("/mine", async ([FromQuery(Name = "as")] string? view, [FromQuery] string? include, ClaimsPrincipal principal, UserContext db) =>
+./User/Endpoints/McpRuntimeEndpoints.cs:18:        group.MapGet("/grant", async (
+./User/Endpoints/McpRuntimeEndpoints.cs:40:        group.MapGet("/options", async (
+./User/Endpoints/OrganizationEndpoints.cs:109:        space.MapPost("/managers", async (Guid orgId, AddSpaceMemberRequest req, UserContext db, SpaceService spaces) =>
+./User/Endpoints/OrganizationEndpoints.cs:121:        space.MapDelete("/managers/{userId:guid}", async (Guid orgId, Guid userId, UserContext db, SpaceService spaces) =>
+./User/Endpoints/OrganizationEndpoints.cs:130:        space.MapPost("/teachers", async (Guid orgId, AddSpaceMemberRequest req, UserContext db, SpaceService spaces) =>
+./User/Endpoints/OrganizationEndpoints.cs:146:        space.MapDelete("/teachers/{userId:guid}", async (Guid orgId, Guid userId, UserContext db, SpaceService spaces, ClassroomService classrooms) =>
+./User/Endpoints/OrganizationEndpoints.cs:164:        space.MapGet("/years", async (Guid orgId, UserContext db) =>
+./User/Endpoints/OrganizationEndpoints.cs:171:        space.MapPost("/years", async (Guid orgId, CreateSchoolYearRequest req, UserContext db) =>
+./User/Endpoints/OrganizationEndpoints.cs:195:        space.MapPost("/years/{yearId:guid}/current", async (Guid orgId, Guid yearId, UserContext db) =>
+./User/Endpoints/OrganizationEndpoints.cs:211:        space.MapGet("/classes", async (Guid orgId, Guid? yearId, UserContext db) =>
+./User/Endpoints/OrganizationEndpoints.cs:231:        space.MapPost("/classes", async (Guid orgId, SpaceClassRequest req, UserContext db, ClassroomService classrooms, WorkspaceService workspaces) =>
+./User/Endpoints/OrganizationEndpoints.cs:25:        group.MapGet("/mine", async (ClaimsPrincipal principal, UserContext db) =>
+./User/Endpoints/OrganizationEndpoints.cs:260:        space.MapPut("/classes/{classId:guid}", async (Guid orgId, Guid classId, SpaceClassRequest req, UserContext db) =>
+./User/Endpoints/OrganizationEndpoints.cs:277:        space.MapDelete("/classes/{classId:guid}", async (Guid orgId, Guid classId, UserContext db) =>
+./User/Endpoints/OrganizationEndpoints.cs:286:        space.MapPut("/classes/{classId:guid}/teachers", async (Guid orgId, Guid classId, AssignTeacherRequest req,
+./User/Endpoints/OrganizationEndpoints.cs:302:        space.MapDelete("/classes/{classId:guid}/teachers/{teacherId:guid}", async (Guid orgId, Guid classId, Guid teacherId, string? subject,
+./User/Endpoints/OrganizationEndpoints.cs:42:        space.MapGet("", async (Guid orgId, UserContext db, SpaceService spaces) =>
+./User/Endpoints/OrganizationEndpoints.cs:77:        space.MapGet("/library", async (Guid orgId, ClaimsPrincipal principal, UserContext db, SpaceService spaces) =>
+./User/Endpoints/OrganizationEndpoints.cs:94:        space.MapGet("/members", async (Guid orgId, UserContext db) =>
+./User/Endpoints/ParentEndpoints.cs:117:        parents.MapGet("", async (ClaimsPrincipal principal, UserContext db, SubscriptionService subs, VisibilityService visibility) =>
+./User/Endpoints/ParentEndpoints.cs:143:        parents.MapDelete("/{linkId:guid}", async (
+./User/Endpoints/ParentEndpoints.cs:171:        mine.MapGet("", async (ClaimsPrincipal principal, UserContext db) =>
+./User/Endpoints/ParentEndpoints.cs:186:        mine.MapPost("/{linkId:guid}/{decision:regex(^(approve|reject)$)}",
+./User/Endpoints/ParentEndpoints.cs:24:        parents.MapPost("/link", async (
+./User/Endpoints/ParentEndpoints.cs:65:        parents.MapPost("", async (
+./User/Endpoints/ProfileEndpoints.cs:168:        app.MapGet("/auth/learning-context/presets", () => Results.Ok(LearningContextRules.Presets))
+./User/Endpoints/ProfileEndpoints.cs:175:        me.MapPut("/profile", async (EditProfileRequest req, ClaimsPrincipal principal, UserContext db, ProfileService profiles) =>
+./User/Endpoints/ProfileEndpoints.cs:206:        me.MapPost("/password", async (ChangePasswordRequest req, ClaimsPrincipal principal, UserContext db) =>
+./User/Endpoints/ProfileEndpoints.cs:225:        me.MapPost("/first-password", async (FirstPasswordRequest req, ClaimsPrincipal principal, UserContext db) =>
+./User/Endpoints/RecommendationEndpoints.cs:15:        recommendations.MapGet("/context", async (
+./User/Endpoints/RecommendationEndpoints.cs:50:        recommendations.MapPost("/interactions", async (
+./User/Endpoints/RecommendationEndpoints.cs:83:        recommendations.MapDelete("/interactions", async (ClaimsPrincipal principal, UserContext db) =>
+./User/Endpoints/SharingEndpoints.cs:36:        me.MapGet("/history", async (ClaimsPrincipal principal, UserContext db, VisibilityService visibility) =>
+./User/Endpoints/SharingEndpoints.cs:47:        me.MapDelete("/sharing/{kind}/{id:guid}/{scope}", async (string kind, Guid id, string scope, ClaimsPrincipal principal,
+./User/Endpoints/SharingEndpoints.cs:53:        me.MapPut("/sharing/{kind}/{id:guid}/{scope}", async (string kind, Guid id, string scope, ClaimsPrincipal principal,
+./User/Endpoints/StudentEndpoints.cs:109:        space.MapDelete("/students/{studentId:guid}", async (Guid orgId, Guid studentId, UserContext db) =>
+./User/Endpoints/StudentEndpoints.cs:124:        space.MapPost("/students/import", async (Guid orgId, ImportStudentsRequest req, UserContext db, SpaceService spaces) =>
+./User/Endpoints/StudentEndpoints.cs:131:        space.MapPost("/students/import-file", async (Guid orgId, IFormFile file, UserContext db, SpaceService spaces) =>
+./User/Endpoints/StudentEndpoints.cs:146:        space.MapGet("/codes", async (Guid orgId, Guid? classId, AccessCodeKind? kind, UserContext db) =>
+./User/Endpoints/StudentEndpoints.cs:151:        space.MapPost("/students/{studentId:guid}/code", async (Guid orgId, Guid studentId, ClaimsPrincipal principal,
+./User/Endpoints/StudentEndpoints.cs:168:        space.MapPost("/classes/{classId:guid}/codes", async (Guid orgId, Guid classId, ClaimsPrincipal principal,
+./User/Endpoints/StudentEndpoints.cs:184:        space.MapPost("/codes/blank", async (Guid orgId, BlankCodesRequest req, ClaimsPrincipal principal, UserContext db, AccessCodeService codes) =>
+./User/Endpoints/StudentEndpoints.cs:196:        space.MapPost("/codes/teacher", async (Guid orgId, ClaimsPrincipal principal, UserContext db, AccessCodeService codes) =>
+./User/Endpoints/StudentEndpoints.cs:205:        space.MapDelete("/codes/{codeId:guid}", async (Guid orgId, Guid codeId, UserContext db) =>
+./User/Endpoints/StudentEndpoints.cs:26:        space.MapGet("/students", async (Guid orgId, Guid? classId, StudentStatus? status, UserContext db) =>
+./User/Endpoints/StudentEndpoints.cs:31:        space.MapPost("/students", async (Guid orgId, StudentRequest req, UserContext db, SpaceService spaces) =>
+./User/Endpoints/StudentEndpoints.cs:55:        space.MapPut("/students/{studentId:guid}", async (Guid orgId, Guid studentId, StudentRequest req, UserContext db, AccessCodeService codes) =>
+./User/Endpoints/StudentEndpoints.cs:80:        space.MapPost("/students/{studentId:guid}/status", async (Guid orgId, Guid studentId, StudentStatusRequest req,
+./User/Endpoints/SubscriptionEndpoints.cs:100:        group.MapPost("/simulate-payment", async (SimulatePaymentRequest req, ClaimsPrincipal principal, UserContext db,
+./User/Endpoints/SubscriptionEndpoints.cs:133:        group.MapGet("/{id:guid}/seats", async (Guid id, ClaimsPrincipal principal, SubscriptionService subs, CancellationToken ct) =>
+./User/Endpoints/SubscriptionEndpoints.cs:143:        group.MapPost("/{id:guid}/seats", async (Guid id, AssignSeatRequest req, ClaimsPrincipal principal, SubscriptionService subs, CancellationToken ct) =>
+./User/Endpoints/SubscriptionEndpoints.cs:161:        group.MapDelete("/{id:guid}/seats/{userId:guid}", async (Guid id, Guid userId, ClaimsPrincipal principal, SubscriptionService subs, CancellationToken ct) =>
+./User/Endpoints/SubscriptionEndpoints.cs:179:        group.MapPost("/trial", async (ClaimsPrincipal principal, UserContext db, SubscriptionService subs) =>
+./User/Endpoints/SubscriptionEndpoints.cs:23:        group.MapGet("/me", async (ClaimsPrincipal principal, UserContext db, SubscriptionService subs) =>
+./User/Endpoints/SubscriptionEndpoints.cs:43:        group.MapPost("/redeem", async (RedeemKeyRequest req, ClaimsPrincipal principal, UserContext db, SubscriptionService subs) =>
+./User/Endpoints/SubscriptionEndpoints.cs:64:        group.MapPost("/checkout", async (
+./User/Endpoints/WorkspaceEndpoints.cs:100:        group.MapGet("/{workspaceId:guid}/membership", async (
+./User/Endpoints/WorkspaceEndpoints.cs:117:        group.MapGet("/context", async (
+./User/Endpoints/WorkspaceEndpoints.cs:151:        group.MapPost("/{workspaceId:guid}/select", async (
+./User/Endpoints/WorkspaceEndpoints.cs:183:        group.MapGet("/{workspaceId:guid}/mcp/members", async (
+./User/Endpoints/WorkspaceEndpoints.cs:202:        group.MapGet("/{workspaceId:guid}/mcp/grants/{targetUserId:guid}", async (
+./User/Endpoints/WorkspaceEndpoints.cs:20:        group.MapGet("/mine", async (
+./User/Endpoints/WorkspaceEndpoints.cs:221:        group.MapPost("/{workspaceId:guid}/mcp/extensions/{extensionId}/approve", async (
+./User/Endpoints/WorkspaceEndpoints.cs:246:        group.MapPost("/{workspaceId:guid}/mcp/extensions/{extensionId}/revoke", async (
+./User/Endpoints/WorkspaceEndpoints.cs:38:        group.MapPost("/family", async (
+./User/Endpoints/WorkspaceEndpoints.cs:56:        group.MapPost("/organization", async (
+./User/Program.cs:178:auth.MapPost("/register", async (RegisterRequest req, UserContext db, Jwtservice jwt, ProfileService profiles,
+./User/Program.cs:256:auth.MapPost("/login", async (
+./User/Program.cs:296:auth.MapPost("/refresh", async (ClaimsPrincipal principal, UserContext db, Jwtservice jwt, ProfileService profiles, SubscriptionService subs,
+./User/Program.cs:319:auth.MapGet("/me", async (ClaimsPrincipal principal, UserContext db, ProfileService profiles) =>

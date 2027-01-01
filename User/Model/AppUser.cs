@@ -13,10 +13,10 @@ namespace User.Model
         public required string Username { get; set; }
 
         /// <summary>
-        /// Le mot de passe n'est JAMAIS stocké en clair.
-        /// On stocke uniquement le hash BCrypt.
+        /// Le mot de passe n'est JAMAIS stocké en clair (hash BCrypt).
+        /// Null pour les comptes créés uniquement via un fournisseur OAuth (Google / GitHub).
         /// </summary>
-        public required string PasswordHash { get; set; }
+        public string? PasswordHash { get; set; }
 
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

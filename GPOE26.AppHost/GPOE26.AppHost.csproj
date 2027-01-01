@@ -13,6 +13,7 @@
     <ProjectReference Include="..\Chat\Chat.csproj" />
     <ProjectReference Include="..\Cours\Cours.csproj" />
     <ProjectReference Include="..\GPOE26.ApiService\GPOE26.ApiService.csproj" />
+    <ProjectReference Include="..\GPOE26.Agent.Worker\GPOE26.Agent.Worker.csproj" />
     <ProjectReference Include="..\GPOE26.Web\GPOE26.Web.csproj" />
     <ProjectReference Include="..\Quiz\Quiz.csproj" />
     <ProjectReference Include="..\User\User.csproj" />

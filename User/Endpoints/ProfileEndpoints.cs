@@ -122,7 +122,7 @@ public static class ProfileRules
     /// <summary>Vérifie le changement de mot de passe. Renvoie un message d'erreur, ou null si valide.</summary>
     public static string? CheckPasswordChange(AppUser user, ChangePasswordRequest req)
     {
-        if (string.IsNullOrEmpty(req.CurrentPassword) || !BCrypt.Net.BCrypt.Verify(req.CurrentPassword, user.PasswordHash))
+        if (string.IsNullOrEmpty(req.CurrentPassword) || string.IsNullOrEmpty(user.PasswordHash) || !BCrypt.Net.BCrypt.Verify(req.CurrentPassword, user.PasswordHash))
             return "Le mot de passe actuel est incorrect.";
         if (string.IsNullOrEmpty(req.NewPassword) || req.NewPassword.Length < MinPasswordLength)
             return $"Le nouveau mot de passe doit contenir au moins {MinPasswordLength} caractères.";

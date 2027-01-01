@@ -1,9 +1,11 @@
+using GPOE26.ActivityEvents;
+using GPOE26.Identity;
 using Microsoft.EntityFrameworkCore;
 using User.Model;
 
 namespace User.Data
 {
-    public class UserContext : DbContext
+    public class UserContext : DbContext, IActivityOutboxDbContext, IIdentityDbContext
     {
         public UserContext(DbContextOptions<UserContext> op) : base(op) { }
 
@@ -30,6 +32,15 @@ namespace User.Data
         public DbSet<WorkspaceRoleGrant> WorkspaceRoleGrants { get; set; }
         public DbSet<McpPermissionGrantRecord> McpPermissionGrants { get; set; }
         public DbSet<McpProcessConfiguration> McpProcessConfigurations { get; set; }
+        public DbSet<OutboxMessage> OutboxMessages { get; set; }
+        public DbSet<ProcessedActivityEvent> ProcessedActivityEvents { get; set; }
+        public DbSet<ActivityEventRecord> ActivityEvents { get; set; }
+        public DbSet<ExternalIdentity> ExternalIdentities { get; set; }
+        public DbSet<UserSession> UserSessions { get; set; }
+        public DbSet<RefreshTokenRecord> RefreshTokens { get; set; }
+        public DbSet<OAuthStateRecord> OAuthStates { get; set; }
+        public DbSet<LoginAttemptRecord> LoginAttempts { get; set; }
+        public DbSet<IdentityAuditEntry> IdentityAuditLog { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -298,6 +309,9 @@ namespace User.Data
                     .HasForeignKey(configuration => configuration.UserId)
                     .OnDelete(DeleteBehavior.Cascade);
             });
+
+            modelBuilder.ConfigureActivityOutbox();
+            modelBuilder.ConfigureIdentityV2();
         }
     }
 }

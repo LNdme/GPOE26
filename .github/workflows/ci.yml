@@ -45,8 +45,17 @@ jobs:
       - name: Build
         run: dotnet build GPOE26.slnx --no-restore
 
-      - name: Test
+      - name: Test (incl. Architecture & Activity Outbox)
         run: dotnet test --solution GPOE26.slnx --no-build --no-restore --filter "Category!=Integration"
+
+      - name: Audit NuGet vulnerabilities
+        run: |
+          output=$(dotnet list GPOE26.slnx package --vulnerable --include-transitive)
+          echo "$output"
+          if echo "$output" | grep -qE "Critical|High"; then
+            echo "::error::Vulnérabilité NuGet critique ou haute détectée."
+            exit 1
+          fi
 
   windows-build:
     name: Build Windows (WinUI 3)
